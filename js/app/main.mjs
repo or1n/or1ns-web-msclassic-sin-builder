@@ -3,7 +3,7 @@ import { initShell } from "../../../../../shared/js/shell.mjs";
 import { mountSourceBar } from "../../../../../shared/js/source-bar.mjs";
 import { renderEquipWindow } from "../../../../../shared/js/equip-window.mjs";
 import { renderStatWindow } from "../../../../../shared/js/stat-window.mjs";
-import { hub, hubUrl } from "../../../../../shared/js/hub.mjs";
+import { hub, hubUrl, getNewData } from "../../../../../shared/js/hub.mjs";
 import { computeBuild, suggestUpgrades, slotsLeft, itemById, scrollFor, TIERS, pricePerStar, setsFor } from "../planner/build.mjs";
 import { comparePaths } from "../planner/math.mjs";
 import { parseMarketExport } from "../planner/math.mjs";
@@ -97,6 +97,7 @@ function renderSlotDetail(b) {
   host.innerHTML = tile(it.name, `<div class="slot-detail">
       <div class="stat-chips">${statChips(it.base, { slots: it.slots, level: it.level }).map((c) => `<span class="stat-chip"><small>${esc(c.label)}</small>${esc(c.value)}</span>`).join("")}</div>
       <p class="small">Price ${price != null ? meso(price) : "unknown"} ${statusChip(it.status)} <span class="muted">· ${esc(it.source)}${it.asof ? " · " + esc(ago(it.asof)) : ""}</span></p>
+      ${(it.hubId || it.live?.hubId) ? `<p class="small"><a href="http://127.0.0.1:8770/scroll-lab/?item=${it.hubId || it.live.hubId}&stat=${(D.kb.scroll_stats[slot] || ["watk"])[0]}">Open in Scroll Lab: buy, scroll or resell this item</a></p>` : ""}
       ${stats.length ? `<div class="form-row">
         <label class="field"><span class="field__label">Scroll stat</span><select id="sc-stat">${stats.map((s) => `<option${s === stat ? " selected" : ""}>${esc(s)}</option>`).join("")}</select></label>
         ${TIERS.map((t) => { const sc = scrollFor(D.kb, slot, stat, t); return sc ? `<label class="field"><span class="field__label">${esc(t)} ${Math.round(sc.success * 100)}% · ${meso(sc.price)}</span><input class="sc-n" data-t="${t}" type="number" min="0" max="10" value="${e.scrolls?.[t] || 0}"></label>` : ""; }).join("")}
@@ -226,12 +227,14 @@ async function renderMarket() {
 // ---------- Sources ----------
 function renderSources() {
   const host = $("#view-sources");
+  setTimeout(() => $("#eqdb")?.addEventListener("click", async () => { const m = $("#eqdb-msg"); try { const j = await getNewData({ kind: "equip-db", params: { url: "https://cozy.markets/items?cat=Equip&job=Thief&sort=level", max_level: 60 } }, { onProgress: (t) => { m.textContent = t; } }); m.textContent = `Done: ${j.result?.count} items saved.`; } catch (e) { m.textContent = e.message; } }));
   const o = D.hub.overview;
   const srcs = new Map();
   for (const r of [...D.kb.items, ...D.kb.scrolls, ...D.kb.stars]) { const k = r.source; const e = srcs.get(k) || { source: k, rows: 0, status: new Set() }; e.rows++; e.status.add(r.status); srcs.set(k, e); }
   host.innerHTML = tile("Where the numbers come from", table({ columns: [{ key: "source", label: "Source" }, { key: "rows", label: "Rows", num: true }, { key: "status", label: "Status", cell: (r) => [...r.status].map(statusChip).join(" ") }], rows: [...srcs.values()], sort: { key: "rows", dir: -1 } }), { sub: `Knowledge file generated ${esc(D.kb.generated_at || "")}. Rows marked “workbook” come from the spreadsheet; “site data” from the hub; unverified values stay empty.` })
     + tile("Formula", `<p class="small">${esc(typeof D.kb.formula === "string" ? D.kb.formula : JSON.stringify(D.kb.formula))}</p>`)
     + tile("Hub", o ? `<div class="kpis">${Object.entries({ Items: o.items, "Price points": o.price_points?.n, Scans: o.scans?.n, "Icons cached": o.with_icon }).map(([k, v]) => `<div class="kpi"><b>${fmt(Number(v))}</b><small>${esc(k)}</small></div>`).join("")}</div>` : `<p class="empty">${D.hub.online ? "The hub returned no overview." : "The hub is off. Start it from the tray menu."}</p>`)
+    + tile("Equipment database", '<p class="small">Reads every thief and any-job equip up to level 60 (Claw, Gloves, Cape, Earring, Hat, Top, Bottom, Overall, Shoes) from cozy.markets: prices, base stats with ranges, icons. Takes a few minutes; the extension must be on.</p><button id="eqdb" class="btn btn--primary" type="button">Get equipment database</button> <span id="eqdb-msg" class="small muted"></span>')
     + (D.notes.length ? tile("Notes", `<ul>${D.notes.map((n) => `<li>${esc(n)}</li>`).join("")}</ul>`) : "")
     + (D.wb?.sheets?.Notes ? tile("Workbook notes", `<ul>${D.wb.sheets.Notes.filter((r) => r.cells.B && r.cells.C).map((r) => `<li><b>${esc(r.cells.B)}:</b> ${esc(r.cells.C)}</li>`).join("")}</ul>`) : "");
 }
