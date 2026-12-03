@@ -19,11 +19,13 @@ export const scrollFor = (kb, slot, stat, tier) => kb.scrolls.find((s) => s.slot
 export const starSet = (kb, id) => kb.stars.find((s) => s.id === id) || null;
 
 /** Scrolls the slot's item can take: the item's slots minus the ones already used (null slots = unknown, no cap). */
+export const itemSlots = (item, entry) => (entry?.override?.slots != null ? entry.override.slots : item?.slots ?? null);
 export function slotsLeft(kb, slot, entry) {
   const item = itemById(kb, entry?.item);
-  if (!item || item.slots == null) return null;
+  const total = itemSlots(item, entry);
+  if (!item || total == null) return null;
   const used = TIERS.reduce((a, t) => a + num(entry.scrolls?.[t]), 0);
-  return item.slots - used;
+  return total - used;
 }
 
 /** Expected stat gain and cost of the scrolls on one slot. A failed scroll still costs its price and burns its slot. */
@@ -51,7 +53,8 @@ export function baseDexNeeded({ gearDexFree = 0, gearDexReq = 0, clawReq = 50, c
 export function computeBuild(kb, state) {
   const c = { ...kb.character, ...(state.character || {}) };
   const parts = [];
-  let watk = 0, gearLuk = 0, dexFree = 0, dexReq = 0, critRate = num(c.critRate ?? c.base_crit_rate), critDmg = num(c.critDmg ?? c.base_crit_dmg);
+  const critOn = c.critSkill !== false;
+  let watk = 0, gearLuk = 0, gearStr = 0, gearInt = 0, dexFree = 0, dexReq = 0, critRate = critOn ? num(c.critRate ?? c.base_crit_rate) : 0, critDmg = critOn ? num(c.critDmg ?? c.base_crit_dmg) : 0;
   let itemCost = 0, scrollCost = 0, starCost = 0;
   const missing = [];
   for (const slot of SLOT_ORDER) {
@@ -59,14 +62,14 @@ export function computeBuild(kb, state) {
     const item = itemById(kb, e?.item);
     if (!item) continue;
     const fx = scrollEffect(kb, slot, e);
-    const b = item.base || {};
-    const part = { slot, item, scrolls: fx, watk: num(b.watk), luk: num(b.luk), dex: num(b.dex), critRate: num(b.critRate), critDmg: num(b.critDmg) };
+    const b = { ...(item.base || {}), ...(e.override?.base || {}) };
+    const part = { slot, item, scrolls: fx, watk: num(b.watk), luk: num(b.luk), str: num(b.str), int: num(b.int), dex: num(b.dex), critRate: num(b.critRate), critDmg: num(b.critDmg) };
     if (fx.stat === "watk") part.watk += fx.gain;
     if (fx.stat === "luk") part.luk += fx.gain;
     if (fx.stat === "dex") part.dex += fx.gain;
     if (fx.stat === "critRate") part.critRate += fx.gain;
     if (fx.stat === "critDmg") part.critDmg += fx.gain;
-    watk += part.watk; gearLuk += part.luk; critRate += part.critRate; critDmg += part.critDmg;
+    watk += part.watk; gearLuk += part.luk; gearStr += part.str; gearInt += part.int; critRate += part.critRate; critDmg += part.critDmg;
     if (DEX_FREE_SLOTS.has(slot)) dexFree += part.dex; else dexReq += part.dex;
     if (item.price == null) missing.push(`${item.name}: no price`); else itemCost += item.price;
     if (fx.missingPrice) missing.push(`${slot} scroll: no price`);
@@ -83,17 +86,22 @@ export function computeBuild(kb, state) {
     starCost = sets * star.price_per_set;
     starsTotal = star.per_set ? sets * star.per_set : null;
   }
-  const baseDex = baseDexNeeded({ gearDexFree: dexFree, gearDexReq: dexReq, clawReq: c.claw_dex_req ?? 50, clothesReq: c.clothes_dex_req ?? 40 });
-  const luk = num(c.pool) - baseDex + gearLuk;
+  const autoBaseDex = baseDexNeeded({ gearDexFree: dexFree, gearDexReq: dexReq, clawReq: c.claw_dex_req ?? 50, clothesReq: c.clothes_dex_req ?? 40 });
+  // Stats: either you set your own base stats (manual) or the best split of the pool is worked out for you.
+  const manual = !!c.manual;
+  const baseDex = manual ? num(c.baseDex) : autoBaseDex;
+  const baseLuk = manual ? num(c.baseLuk) : num(c.pool) - autoBaseDex;
+  const baseStr = num(c.baseStr ?? c.base_str);
+  const luk = baseLuk + gearLuk;
   const dex = baseDex + dexFree + dexReq;
-  const str = num(c.baseStr ?? c.base_str);
-  const ap = num(c.attackPower ?? c.attack_power) + (c.cider ? 5 : 0);
+  const str = baseStr + gearStr;
+  const ap = c.mastery != null ? num(c.mastery) + (c.warriorPot ? num(c.warriorPotValue ?? 10) : 0) + (c.cider ? 5 : 0) : num(c.attackPower ?? c.attack_power) + (c.cider ? 5 : 0);
   const dmg = starDamage({ wAtk: watk, luk, strDex: str + dex, attackPower: ap, crit: critRate, critDmg });
   const wear = [];
   if (state.equips?.claw?.item && dex < (c.claw_dex_req ?? 50)) wear.push(`Claw needs ${c.claw_dex_req ?? 50} DEX, you have ${dex}`);
   if (baseDex + dexFree < (c.clothes_dex_req ?? 40) && (state.equips?.top || state.equips?.bottom || state.equips?.hat)) wear.push(`Level 50 clothes need ${c.clothes_dex_req ?? 40} DEX before you wear them`);
   return {
-    watk, luk, dex, str, strDex: str + dex, baseDex, critRate, critDmg, attackPower: ap, starWatk, starsTotal,
+    watk, luk, dex, str, strDex: str + dex, baseDex, baseLuk, baseStr, autoBaseDex, gear: { luk: gearLuk, str: gearStr, int: gearInt, dex: dexFree + dexReq }, critRate, critDmg, attackPower: ap, starWatk, starsTotal,
     min: dmg.min, max: dmg.max, avg: dmg.avg, parts, wear, missing,
     cost: { items: itemCost, scrolls: scrollCost, stars: starCost, total: itemCost + scrollCost + starCost },
   };

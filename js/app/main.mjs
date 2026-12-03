@@ -1,7 +1,6 @@
 // Sin Builder: one app. Sections: Build, Budget plan, Items & prices, Scroll routes, Stars, Market, Sources & data.
 import { initShell } from "../../../../../shared/js/shell.mjs";
 import { mountSourceBar } from "../../../../../shared/js/source-bar.mjs";
-import { renderEquipWindow } from "../../../../../shared/js/equip-window.mjs";
 import { renderPiecePicker } from "../../../../../shared/js/piece-picker.mjs";
 import { renderStatWindow } from "../../../../../shared/js/stat-window.mjs";
 import { hub, hubUrl, getNewData } from "../../../../../shared/js/hub.mjs";
@@ -18,7 +17,7 @@ const KEY = "sin-builder.state.v1";
 const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || null; } catch { return null; } };
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { /* storage blocked */ } };
 
-const S = Object.assign({ character: {}, equips: {}, stars: { id: "wolbi", sets: 5 }, budget: 10000000, selected: "claw", planBudget: 10 }, load() || {});
+const S = Object.assign({ character: {}, equips: {}, stars: { id: "wolbi", sets: 5 }, starsCustom: {}, budget: 10000000, selected: "claw", planBudget: 10 }, load() || {});
 let D = null;          // everything loaded (knowledge, workbook, hub)
 const sorts = { items: { key: "slot", dir: 1 }, plan: { key: "A", dir: 1 }, hunt: { key: "price", dir: 1 } };
 let hunt = { rows: [], note: "" };
@@ -28,101 +27,184 @@ const status = (t) => { $("#status").textContent = t; };
 const setStarsInPlan = () => D.kb.stars.find((s) => s.id === S.stars?.id);
 
 // ---------- Build ----------
+const CHAR0 = { level: 50, baseStr: 4, baseDex: 60, baseLuk: 193, baseInt: 4, apPerLevel: 5, manual: true, mastery: 20, warriorPot: true, cider: false, critSkill: true };
+const charOf = () => ({ ...CHAR0, ...S.character });
+const SLOT_ORDER_UI = ["hat", "earring", "overall", "top", "bottom", "cape", "gloves", "shoes", "claw", "stars", "pet"];
+const UI_LABEL = { hat: "Hat", earring: "Earring", overall: "Overall", top: "Top", bottom: "Bottom", cape: "Cape", gloves: "Gloves", shoes: "Shoes", claw: "Weapon (claw)", stars: "Stars", pet: "Pet equip" };
+const HUB = "http://127.0.0.1:8770";
+const iconUrl = (u) => (u ? (u.startsWith("http") ? u : HUB + u) : null);
+
+function applyStarsCustom() {
+  D.kb.stars = D.starsBase.map((s) => ({ ...s, ...(S.starsCustom?.[s.id] || {}) }));
+}
+const starPrice = (s) => s.live_price ?? s.price_per_set;
+
+function avatarUrl() {
+  const ids = [2000, 12000, 30000, 20000];
+  for (const slot of Object.keys(S.equips)) { const it = itemById(D.kb, S.equips[slot].item); const g = it?.game_id; if (g) ids.push(g); }
+  const parts = ids.map((itemId) => ({ itemId, version: "83", region: "GMS" }));
+  return "https://maplestory.io/api/character/" + encodeURIComponent(parts.map((p) => JSON.stringify(p)).join(",")) + "/stand1/0?showears=false&resize=2";
+}
+
 function statRows(b) {
-  const c = { ...D.kb.character, ...S.character };
+  const c = charOf();
+  const totalAp = c.apPerLevel * (c.level - 1);
+  const spent = (c.baseStr - 4) + (c.baseDex - 4) + (c.baseInt - 4) + (c.baseLuk - 4);
+  const left = totalAp - spent;
+  const g = b.gear;
   return [
-    { kind: "pink", label: "LEVEL", value: String(c.level) },
-    { kind: "pink", label: "JOB", value: c.job },
+    { kind: "pink", label: "LEVEL", input: { id: "level", value: c.level, min: 1, max: 200 } },
+    { kind: "pink", label: "JOB", value: D.kb.character.job },
+    { kind: "pink", label: "AP LEFT", value: String(left), note: left < 0 ? "over by " + -left : `of ${totalAp}` },
     { kind: "sep" },
-    { kind: "green", label: "AP POOL", input: { id: "pool", value: c.pool, min: 0, max: 999 }, note: "LUK + DEX to share" },
-    { kind: "green", label: "BASE STR", input: { id: "baseStr", value: c.base_str, min: 0, max: 999 } },
-    { kind: "green", label: "ATK POWER", input: { id: "attackPower", value: c.attack_power, min: 0, max: 200 }, note: "mastery + potion" },
+    { kind: "green", label: "BASE STR", input: { id: "baseStr", value: c.baseStr, min: 4, max: 999 }, note: `+${g.str} gear` },
+    { kind: "green", label: "BASE DEX", input: { id: "baseDex", value: c.baseDex, min: 4, max: 999 }, note: `+${g.dex} gear` },
+    { kind: "green", label: "BASE INT", input: { id: "baseInt", value: c.baseInt, min: 4, max: 999 }, note: `+${g.int} gear` },
+    { kind: "green", label: "BASE LUK", input: { id: "baseLuk", value: c.baseLuk, min: 4, max: 999 }, note: `+${g.luk} gear` },
     { kind: "sep" },
-    { kind: "blue", label: "LUK", value: fmt(b.luk, 1), note: `${fmt(b.luk - (c.pool - b.baseDex), 1)} gear` },
-    { kind: "blue", label: "DEX", value: fmt(b.dex), note: `${b.baseDex} base` },
-    { kind: "blue", label: "STR", value: fmt(b.str) },
-    { kind: "blue", label: "W.ATK", value: fmt(b.watk, 1), note: b.starWatk ? `${b.starWatk} stars` : "" },
-    { kind: "blue", label: "CRIT", value: pct(b.critRate, 0) },
+    { kind: "blue", label: "STR", value: fmt(b.str), note: "total" },
+    { kind: "blue", label: "DEX", value: fmt(b.dex), note: "total" },
+    { kind: "blue", label: "LUK", value: fmt(b.luk, 1), note: "total" },
+    { kind: "blue", label: "W.ATK", value: fmt(b.watk, 1), note: b.starWatk ? `${b.starWatk} from stars` : "" },
+    { kind: "blue", label: "ATK POWER", value: fmt(b.attackPower) },
+    { kind: "blue", label: "CRIT RATE", value: pct(b.critRate, 0) },
     { kind: "blue", label: "CRIT DMG", value: pct(b.critDmg, 0) },
   ];
 }
 
+function pieceOf(it) {
+  return { id: it.id, slot: it.slot, name: it.name, level: it.level, job: it.job ?? null, price: it.live?.usual ?? it.price, icon: iconUrl(it.icon_url), stats: statChips(it.base, { slots: it.slots }) };
+}
+function starPiece(s) {
+  return { id: s.id, slot: "stars", name: s.name + " stars", level: null, job: "Any", price: starPrice(s), icon: iconUrl(s.icon_url), stats: [s.watk != null ? { label: "W.ATK", value: "+" + s.watk, tone: "good" } : { label: "W.ATK", value: "?" }, ...(s.per_set ? [{ label: "per set", value: String(s.per_set) }] : [])] };
+}
+
 function renderBuild() {
+  applyStarsCustom();
   const host = $("#view-build");
+  S.character = { ...CHAR0, ...S.character };
   const b = computeBuild(D.kb, S);
-  const adv = suggestUpgrades(D.kb, S, { budgetLeft: Math.max(0, S.budget - b.cost.total), limit: 8 });
-  const star = setStars();
-  host.innerHTML = `<div class="build-grid">
-    <div class="col"><div id="statw"></div>
-      ${tile("Totals", `<div class="kpis"><div class="kpi"><b>${meso(b.cost.total)}</b><small>spent</small></div><div class="kpi"><b>${meso(Math.max(0, S.budget - b.cost.total))}</b><small>left of ${meso(S.budget)}</small></div></div>
-        <label class="field"><span class="field__label">Budget (meso)</span><input id="budget" type="number" min="0" step="100000" value="${esc(S.budget)}"></label>`, { sub: `items ${meso(b.cost.items)} · scrolls ${meso(b.cost.scrolls)} · stars ${meso(b.cost.stars)}` })}
+  const left = Math.max(0, S.budget - b.cost.total);
+  const adv = suggestUpgrades(D.kb, S, { budgetLeft: left, limit: 8 });
+  const budgetK = Math.round(S.budget / 1000);
+  host.innerHTML = `<div class="build3">
+    <div class="col build3__left"><div id="eq"></div><div id="slot-detail"></div>
+      ${tile("Best next upgrade", adv.suggestions.length ? table({ columns: [
+        { key: "icon", label: "", cell: (r) => (r.icon ? `<img class="item-icon" src="${esc(r.icon)}" alt="" loading="lazy">` : ""), value: () => 0 },
+        { key: "label", label: "Buy" }, { key: "cost", label: "Cost", num: true, cell: (r) => meso(r.cost) },
+        { key: "gain", label: "Avg dmg", num: true, cell: (r) => "+" + fmt(r.gain, 1) }, { key: "gainPct", label: "%", num: true, cell: (r) => (r.gainPct == null ? "—" : "+" + fmt(r.gainPct * 100, 1) + "%") }, { key: "perMillion", label: "Per 1M", num: true, cell: (r) => "+" + fmt(r.perMillion, 1) },
+      ], rows: adv.suggestions.map((r) => ({ ...r, icon: iconUrl((r.kind === "item" ? itemById(D.kb, r.item)?.icon_url : r.kind === "stars" ? D.kb.stars.find((x) => x.id === r.star)?.icon_url : itemById(D.kb, S.equips[r.slot]?.item)?.icon_url)) })), sort: { key: "perMillion", dir: -1 } }) : `<p class="empty">Nothing affordable adds damage within ${meso(left)}. Raise the budget or fill an empty slot.</p>`,
+        { sub: "Every item swap, extra scroll and star set the budget left can pay, ranked by average damage per million meso. Expected values; a failed scroll burns its slot." })}
     </div>
-    <div class="build-main">
-      <div class="col"><div class="seg" role="group" aria-label="Equipment view"><button type="button" class="seg__btn" data-eqview="pieces" aria-pressed="${S.eqView !== "window"}">Pieces</button><button type="button" class="seg__btn" data-eqview="window" aria-pressed="${S.eqView === "window"}">Equip window</button></div><div id="eqw"></div><div id="slot-detail"></div></div>
-      <div class="col">
-        ${tile("Damage per star throw", `<div class="kpis"><div class="kpi"><b>${fmt(b.avg, 1)}</b><small>average (crit-weighted)</small></div><div class="kpi"><b>${fmt(b.min, 1)}</b><small>min</small></div><div class="kpi"><b>${fmt(b.max, 1)}</b><small>max</small></div></div>
-          ${b.wear.length ? `<ul class="warn-list">${b.wear.map((w) => `<li>${esc(w)}</li>`).join("")}</ul>` : ""}
-          ${b.missing.length ? `<p class="small muted">Missing prices: ${esc(b.missing.join("; "))}. They count as 0 in the total.</p>` : ""}`, { sub: "Workbook formula, verified against the spreadsheet." })}
-        ${tile("Best next upgrade", adv.suggestions.length ? table({ columns: [
-          { key: "label", label: "Buy" }, { key: "cost", label: "Cost", num: true, cell: (r) => meso(r.cost) },
-          { key: "gain", label: "Avg dmg", num: true, cell: (r) => "+" + fmt(r.gain, 1) }, { key: "perMillion", label: "Per 1M", num: true, cell: (r) => "+" + fmt(r.perMillion, 1) },
-        ], rows: adv.suggestions, sort: { key: "perMillion", dir: -1 } }) : `<p class="empty">Nothing affordable adds damage within ${meso(Math.max(0, S.budget - b.cost.total))}. Raise the budget or fill an empty slot.</p>`,
-          { sub: "Every item swap, extra scroll and star set the budget left can pay, ranked by average damage per million meso. Expected values; a failed scroll burns its slot." })}
-      </div>
+    <div class="col build3__right">
+      <section class="tile-surface avatar-tile"><img id="avatar" class="avatar" src="${esc(avatarUrl())}" alt="Your character wearing the equipment" width="96" height="96"><p class="small muted">Preview from maplestory.io (GMS v83 sprites; some Classic items may not show).</p></section>
+      <div id="statw"></div>
+      ${tile("Buffs and skills", `<div class="form-grid">
+        <label class="field"><span class="field__label">Claw Mastery attack</span><input data-c="mastery" type="number" min="0" max="100" value="${c0().mastery}"></label>
+        <label class="field"><span class="field__label">AP per level</span><input data-c="apPerLevel" type="number" min="0" max="20" value="${c0().apPerLevel}"></label></div>
+        <label class="view-menu__check"><input type="checkbox" data-cb="warriorPot"${c0().warriorPot ? " checked" : ""}> Warrior potion (+10 attack power)</label>
+        <label class="view-menu__check"><input type="checkbox" data-cb="cider"${c0().cider ? " checked" : ""}> Cider (+5 attack power)</label>
+        <label class="view-menu__check"><input type="checkbox" data-cb="critSkill"${c0().critSkill ? " checked" : ""}> Critical skill (crit rate ${pct(D.kb.character.base_crit_rate, 0)}, crit damage ${pct(D.kb.character.base_crit_dmg, 0)})</label>
+        <button id="auto-split" class="btn btn--sm" type="button" title="Keeps the DEX needed to wear the claw and clothes, puts every other point into LUK">Best LUK / DEX split</button>`, { sub: "Warrior potion and Cider values come from your spec sheet (attack power 30 = mastery 20 + potion 10)." })}
+      ${tile("Budget", `<div class="kpis"><div class="kpi"><b>${meso(b.cost.total)}</b><small>spent</small></div><div class="kpi"><b>${meso(left)}</b><small>left</small></div></div>
+        <label class="field"><span class="field__label">Budget in thousands (1K – 100,000K)</span><input id="budget" type="number" min="1" max="100000" step="1" value="${budgetK}"></label>
+        <div class="cluster">${[1000, 5000, 10000, 25000, 50000, 100000].map((k) => `<button type="button" class="btn btn--sm bud-q" data-k="${k}">${k >= 1000 ? k / 1000 + "M" : k + "K"}</button>`).join("")}</div>`, { sub: `items ${meso(b.cost.items)} · scrolls ${meso(b.cost.scrolls)} · stars ${meso(b.cost.stars)}` })}
+      ${tile("Damage per star throw", `<div class="kpis"><div class="kpi"><b>${fmt(b.avg, 1)}</b><small>average (crit-weighted)</small></div><div class="kpi"><b>${fmt(b.min, 1)}</b><small>min</small></div><div class="kpi"><b>${fmt(b.max, 1)}</b><small>max</small></div></div>
+        ${b.wear.length ? `<ul class="warn-list">${b.wear.map((w) => `<li>${esc(w)}</li>`).join("")}</ul>` : ""}
+        ${b.missing.length ? `<p class="small muted">Missing prices: ${esc(b.missing.join("; "))}. They count as 0 in the total.</p>` : ""}`, { sub: "Workbook formula, verified against the spreadsheet." })}
     </div></div>`;
   renderStatWindow($("#statw"), { rows: statRows(b), onInput: (id, v) => { S.character[id] = v; save(); renderBuild(); } });
-  const worn = {};
-  for (const [slot, e] of Object.entries(S.equips)) { const it = itemById(D.kb, e.item); if (it && SLOT_CELL[slot]) worn[SLOT_CELL[slot]] = { name: it.id }; }
-  document.querySelectorAll("[data-eqview]").forEach((bt) => bt.addEventListener("click", () => { S.eqView = bt.dataset.eqview; save(); renderBuild(); }));
-  if (S.eqView === "window") {
-  renderEquipWindow($("#eqw"), {
-    slots: worn, choices: D.choices, selected: SLOT_CELL[S.selected] || null,
-    stars: { sets: S.stars?.sets || 0, perSet: star?.per_set || 0, total: b.starsTotal || 0, watk: star?.watk ?? null },
-    note: "Pick an item per slot from everything known (workbook prices and the hub's cozy.markets data).",
-    onChange: (cell, id) => { const slot = CELL_SLOT[cell]; if (!id) delete S.equips[slot]; else S.equips[slot] = { item: id, scrolls: {} }; S.selected = slot; save(); renderBuild(); },
-    onSelect: (cell) => { S.selected = CELL_SLOT[cell]; save(); renderBuild(); },
-    onStarsClick: () => switchView("stars"),
+  host.querySelectorAll("[data-c]").forEach((i) => i.addEventListener("change", () => { S.character[i.dataset.c] = Number(i.value) || 0; save(); renderBuild(); }));
+  host.querySelectorAll("[data-cb]").forEach((i) => i.addEventListener("change", () => { S.character[i.dataset.cb] = i.checked; save(); renderBuild(); }));
+  $("#avatar").addEventListener("error", (e) => { e.target.style.opacity = ".25"; });
+  $("#auto-split").addEventListener("click", () => {
+    const c = charOf(); const auto = computeBuild(D.kb, { ...S, character: { ...c, manual: false } });
+    const total = c.apPerLevel * (c.level - 1) + 16, baseDex = Math.max(4, auto.autoBaseDex);
+    S.character.baseDex = baseDex; S.character.baseLuk = Math.max(4, total - baseDex - c.baseStr - c.baseInt); save(); renderBuild();
   });
-  } else {
-    const slotsList = Object.keys(D.kb.slot_labels).filter((k) => k !== "overall" || D.kb.items.some((i) => i.slot === "overall")).map((k) => ({ key: k, label: D.kb.slot_labels[k] }));
-    const asPiece = (it) => ({ id: it.id, slot: it.slot, name: it.name, level: it.level, price: it.live?.usual ?? it.price, icon: it.icon_url ? "http://127.0.0.1:8770" + it.icon_url : null, stats: statChips(it.base, { slots: it.slots }) });
-    const wornMap = {};
-    for (const [slot, e] of Object.entries(S.equips)) { const it = itemById(D.kb, e.item); if (it) wornMap[slot] = asPiece(it); }
-    const draw = (keepFocus = false) => renderPiecePicker($("#eqw"), {
-      slots: slotsList, worn: wornMap, pieces: D.kb.items.map(asPiece), category: S.pieceCat || S.selected || "all", query: S.pieceQ || "", keepFocus,
-      onWear: (slot, id) => { S.equips[slot] = { item: id, scrolls: {} }; S.selected = slot; save(); renderBuild(); },
-      onClear: (slot) => { delete S.equips[slot]; save(); renderBuild(); },
-      onCategory: (c) => { S.pieceCat = c; if (c !== "all") S.selected = c; save(); draw(); },
-      onQuery: (t) => { S.pieceQ = t; draw(true); },
-      onSelect: (slot) => { S.selected = slot; save(); renderSlotDetail(computeBuild(D.kb, S)); },
-    });
-    draw();
-  }
+  $("#budget").addEventListener("change", (e) => { S.budget = Math.min(100000, Math.max(1, Number(e.target.value) || 1)) * 1000; save(); renderBuild(); });
+  host.querySelectorAll(".bud-q").forEach((bt) => bt.addEventListener("click", () => { S.budget = Number(bt.dataset.k) * 1000; save(); renderBuild(); }));
+
+  // Equipment: every piece on the left, what you wear on the right (Overall and Top+Bottom exclude each other)
+  const hasOverall = !!S.equips.overall;
+  const slotsList = SLOT_ORDER_UI.map((k) => ({ key: k, label: UI_LABEL[k], disabled: hasOverall && (k === "top" || k === "bottom") ? "Overall worn (click to use top and bottom)" : "" }));
+  const wornMap = {};
+  for (const [slot, e] of Object.entries(S.equips)) { const it = itemById(D.kb, e.item); if (it) wornMap[slot] = pieceOf(it); }
+  const star = D.kb.stars.find((s) => s.id === S.stars?.id);
+  if (star) wornMap.stars = { ...starPiece(star), name: `${star.name} × ${S.stars.sets || 0} sets` };
+  const pieces = [...D.kb.items.filter((i) => SLOT_ORDER_UI.includes(i.slot)).map(pieceOf), ...D.kb.stars.map(starPiece)];
+  const filters = { job: S.pieceJob || "usable", lvMin: S.pieceLvMin || 0, lvMax: S.pieceLvMax || 0 };
+  const draw = (keepFocus = false) => renderPiecePicker($("#eq"), {
+    slots: slotsList, worn: wornMap, pieces, category: S.pieceCat || S.selected || "all", query: S.pieceQ || "", keepFocus, filters, allFirst: true, wornTitle: "Equipment",
+    onWear: (slot, id) => {
+      if (slot === "stars") S.stars = { id, sets: S.stars?.sets || 3 };
+      else { S.equips[slot] = { item: id, scrolls: {} }; if (slot === "overall") { delete S.equips.top; delete S.equips.bottom; } if (slot === "top" || slot === "bottom") delete S.equips.overall; }
+      S.selected = slot; save(); renderBuild();
+    },
+    onClear: (slot) => { if (slot === "stars") S.stars = { id: null, sets: 0 }; else delete S.equips[slot]; save(); renderBuild(); },
+    onCategory: (c) => { S.pieceCat = c; if (c !== "all") S.selected = c; save(); draw(); renderSlotDetail(computeBuild(D.kb, S)); },
+    onQuery: (t) => { S.pieceQ = t; draw(true); },
+    onFilter: (f) => { S.pieceJob = f.job; S.pieceLvMin = f.lvMin; S.pieceLvMax = f.lvMax; save(); draw(); },
+    onSelect: (slot) => { S.selected = slot; save(); renderSlotDetail(computeBuild(D.kb, S)); },
+    onEnable: () => { delete S.equips.overall; save(); renderBuild(); },
+  });
+  draw();
   renderSlotDetail(b);
-  $("#budget").addEventListener("change", (e) => { S.budget = Math.max(0, Number(e.target.value) || 0); save(); renderBuild(); });
 }
+const c0 = () => charOf();
 const setStars = () => D.kb.stars.find((s) => s.id === S.stars?.id) || null;
+
+const OV_FIELDS = [["watk", "W.ATK"], ["str", "STR"], ["dex", "DEX"], ["int", "INT"], ["luk", "LUK"], ["wdef", "W.DEF"], ["mdef", "M.DEF"], ["acc", "ACC"], ["avoid", "AVOID"]];
+function renderStarsEditor(host) {
+  const star = setStars();
+  host.innerHTML = tile("Stars", `<div class="form-row">
+      <label class="field"><span class="field__label">Which star</span><select id="st-pick"><option value="">none</option>${D.kb.stars.map((s) => `<option value="${esc(s.id)}"${s.id === star?.id ? " selected" : ""}>${esc(s.name)}</option>`).join("")}</select></label>
+      <label class="field"><span class="field__label">Sets</span><input id="st-sets" type="number" min="0" max="50" value="${S.stars?.sets || 0}"></label></div>
+    <p class="small muted">Edit what is unknown or changed; it adjusts your attack at once. Values you type are marked as yours.</p>
+    <div id="st-table"></div>`, { sub: "Each set is a stack of stars; price is per set." });
+  const rows = D.kb.stars.map((s) => ({ ...s, price: starPrice(s), custom: !!S.starsCustom?.[s.id] }));
+  $("#st-table").innerHTML = table({ columns: [
+    { key: "name", label: "Star", cell: (r) => `<span class="tt-row-icon">${r.icon_url ? `<img class="item-icon" src="${esc(iconUrl(r.icon_url))}" alt="">` : ""}${esc(r.name)}</span>` },
+    { key: "watk", label: "W.ATK", num: true, cell: (r) => `<input class="st-f" data-id="${esc(r.id)}" data-f="watk" type="number" min="0" value="${r.watk ?? ""}" placeholder="?" style="width:5rem">` },
+    { key: "per_set", label: "Stars per set", num: true, cell: (r) => `<input class="st-f" data-id="${esc(r.id)}" data-f="per_set" type="number" min="0" value="${r.per_set ?? ""}" placeholder="?" style="width:5.5rem">` },
+    { key: "price", label: "Price per set", num: true, cell: (r) => `<input class="st-f" data-id="${esc(r.id)}" data-f="price_per_set" type="number" min="0" value="${r.price ?? ""}" placeholder="?" style="width:8rem">` },
+    { key: "pps", label: "Per star", num: true, cell: (r) => (r.per_set && r.price ? fmt(r.price / r.per_set, 2) : "—") },
+    { key: "status", label: "Source", cell: (r) => (r.custom ? chip("yours", "info") : statusChip(r.status)) },
+  ], rows, sort: { key: "watk", dir: 1 } });
+  $("#st-pick").addEventListener("change", (e) => { S.stars = { id: e.target.value || null, sets: S.stars?.sets || 3 }; save(); renderBuild(); });
+  $("#st-sets").addEventListener("change", (e) => { S.stars = { ...S.stars, sets: Math.max(0, Number(e.target.value) || 0) }; save(); renderBuild(); });
+  host.querySelectorAll(".st-f").forEach((i) => i.addEventListener("change", () => { S.starsCustom = S.starsCustom || {}; const o = (S.starsCustom[i.dataset.id] = S.starsCustom[i.dataset.id] || {}); o[i.dataset.f] = i.value === "" ? null : Number(i.value); if (i.dataset.f === "price_per_set") o.live_price = null; save(); renderBuild(); }));
+}
 
 function renderSlotDetail(b) {
   const host = $("#slot-detail");
-  const slot = S.selected, e = S.equips[slot];
+  const slot = S.selected;
+  if (slot === "stars") return renderStarsEditor(host);
+  const e = S.equips[slot];
   const it = itemById(D.kb, e?.item);
-  if (!it) { host.innerHTML = tile(`${D.kb.slot_labels[slot] || slot}`, `<p class="empty">Nothing worn here. Pick an item in the equip window.</p>`); return; }
+  if (!it) { host.innerHTML = tile(UI_LABEL[slot] || slot, `<p class="empty">${slot === "pet" ? "No pet equip worn. The hub has few pet items so far: scan them from cozy.markets to see their stats and scroll options." : "Nothing worn here. Pick a piece from All pieces."}</p>`); return; }
   const stats = D.kb.scroll_stats[slot] || [];
   const left = slotsLeft(D.kb, slot, e);
   const stat = e.scrollStat || stats[0];
   const price = it.live?.usual ?? it.price;
+  const base = { ...(it.base || {}), ...(e.override?.base || {}) };
+  const slots = e.override?.slots != null ? e.override.slots : it.slots;
   host.innerHTML = tile(it.name, `<div class="slot-detail">
-      <div class="stat-chips">${statChips(it.base, { slots: it.slots, level: it.level }).map((c) => `<span class="stat-chip"><small>${esc(c.label)}</small>${esc(c.value)}</span>`).join("")}</div>
-      <p class="small">Price ${price != null ? meso(price) : "unknown"} ${statusChip(it.status)} <span class="muted">· ${esc(it.source)}${it.asof ? " · " + esc(ago(it.asof)) : ""}</span></p>
-      ${(it.hubId || it.live?.hubId) ? `<p class="small"><a href="http://127.0.0.1:8770/scroll-lab/?item=${it.hubId || it.live.hubId}&stat=${(D.kb.scroll_stats[slot] || ["watk"])[0]}">Open in Scroll Lab: buy, scroll or resell this item</a></p>` : ""}
-      ${stats.length ? `<div class="form-row">
+      <div class="slot-hero">${it.icon_url ? `<img class="item-icon item-icon--lg" src="${esc(iconUrl(it.icon_url))}" alt="">` : ""}<div><p class="small">Price ${price != null ? meso(price) : "unknown"} ${statusChip(it.status)} <span class="muted">· ${esc(it.source)}${it.asof ? " · " + esc(ago(it.asof)) : ""}</span></p>
+      ${(it.hubId || it.live?.hubId) ? `<p class="small"><a href="http://127.0.0.1:8770/scroll-lab/?item=${it.hubId || it.live.hubId}&stat=${(D.kb.scroll_stats[slot] || ["watk"])[0]}">Open in Scroll Lab: buy, scroll or resell this item</a></p>` : ""}</div></div>
+      <h3 class="small">Stats and slots <span class="muted">(change them to match your item; the character stats follow)</span></h3>
+      <div class="ov-grid">${OV_FIELDS.map(([k, l]) => `<label class="field"><span class="field__label">${l}</span><input class="ov" data-k="${k}" type="number" value="${base[k] ?? 0}"></label>`).join("")}<label class="field"><span class="field__label">Upgrade slots</span><input id="ov-slots" type="number" min="0" max="12" value="${slots ?? ""}" placeholder="?"></label></div>
+      ${e.override ? `<button id="ov-reset" class="btn btn--sm" type="button">Back to the item's own data</button>` : ""}
+      ${stats.length ? `<h3 class="small">Scrolls you can apply here</h3><div class="form-row">
         <label class="field"><span class="field__label">Scroll stat</span><select id="sc-stat">${stats.map((s) => `<option${s === stat ? " selected" : ""}>${esc(s)}</option>`).join("")}</select></label>
-        ${TIERS.map((t) => { const sc = scrollFor(D.kb, slot, stat, t); return sc ? `<label class="field"><span class="field__label">${esc(t)} ${Math.round(sc.success * 100)}% · ${meso(sc.price)}</span><input class="sc-n" data-t="${t}" type="number" min="0" max="10" value="${e.scrolls?.[t] || 0}"></label>` : ""; }).join("")}
-      </div><p class="small muted">${left == null ? "Slot count unknown" : left + " slot(s) left"}. Expected gain ${signed(b.parts.find((p) => p.slot === slot)?.scrolls.gain, 2)} ${esc(stat || "")}.</p>` : `<p class="small muted">No scroll route known for this slot.</p>`}
-    </div>`, { sub: D.kb.slot_labels[slot] });
+        ${TIERS.map((t) => { const sc = scrollFor(D.kb, slot, stat, t); return sc ? `<label class="field"><span class="field__label">${esc(t)} ${Math.round(sc.success * 100)}% · ${meso(sc.price)}</span><input class="sc-n" data-t="${t}" type="number" min="0" max="12" value="${e.scrolls?.[t] || 0}"></label>` : ""; }).join("")}
+      </div><p class="small muted">${left == null ? "Slot count unknown" : left + " slot(s) left"}. Expected gain ${signed(b.parts.find((p) => p.slot === slot)?.scrolls.gain, 2)} ${esc(stat || "")}.</p>` : `<p class="small muted">No scroll route known for this slot yet.</p>`}
+    </div>`, { sub: UI_LABEL[slot] });
   $("#sc-stat")?.addEventListener("change", (ev) => { e.scrollStat = ev.target.value; e.scrolls = {}; save(); renderBuild(); });
   host.querySelectorAll(".sc-n").forEach((i) => i.addEventListener("change", () => { e.scrolls = e.scrolls || {}; e.scrolls[i.dataset.t] = Math.max(0, Number(i.value) || 0); e.scrollStat = $("#sc-stat")?.value || stat; save(); renderBuild(); }));
+  host.querySelectorAll(".ov").forEach((i) => i.addEventListener("change", () => { e.override = e.override || { base: {} }; e.override.base = { ...(e.override.base || {}), [i.dataset.k]: Number(i.value) || 0 }; save(); renderBuild(); }));
+  $("#ov-slots")?.addEventListener("change", (ev) => { e.override = e.override || { base: {} }; e.override.slots = ev.target.value === "" ? null : Math.max(0, Number(ev.target.value)); save(); renderBuild(); });
+  $("#ov-reset")?.addEventListener("click", () => { delete e.override; save(); renderBuild(); });
 }
 
 // ---------- Budget plan (workbook) ----------
@@ -258,7 +340,7 @@ function renderSources() {
 }
 
 // ---------- plumbing ----------
-const renderers = { build: renderBuild, plan: renderPlan, items: renderItems, routes: renderRoutes, stars: renderStars, market: renderMarket, sources: renderSources };
+const renderers = { build: renderBuild, items: renderItems, routes: renderRoutes, stars: renderStars, market: renderMarket, sources: renderSources };
 function switchView(v) {
   document.querySelectorAll(".tab").forEach((t) => { const on = t.dataset.view === v; t.classList.toggle("is-active", on); t.setAttribute("aria-selected", String(on)); });
   document.querySelectorAll(".view").forEach((s) => s.classList.toggle("is-active", s.id === "view-" + v));
@@ -275,7 +357,7 @@ async function main() {
   status("Loading…");
   D = await loadAll();
   if (!D.kb) { $("#view-build").innerHTML = tile("Cannot start", `<p class="empty">The knowledge file is missing: ${esc(D.notes.join("; "))}</p>`); return; }
-  D.choices = equipChoices(D.kb);
+  D.starsBase = JSON.parse(JSON.stringify(D.kb.stars));
   status(D.hub.online ? "Hub connected." : "Hub is off: showing workbook data only.");
   mountSourceBar($("#source-bar"), { label: "Prices", source: { name: "cozy.markets", url: "https://cozy.markets/items?cat=Equip" }, job: { kind: "list-prices", params: { url: "https://cozy.markets/items?sort=level&cat=Equip&job=Thief" } },
     load: async () => { const o = await hub("/api/overview", { ttl: 5000 }); return { capturedAt: o.price_points?.newest || o.scans?.newest, count: o.items }; }, getLabel: "Get new prices" });

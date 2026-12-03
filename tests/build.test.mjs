@@ -64,3 +64,14 @@ assert.equal(pricePerStar(kb.stars.find((s) => s.id === "kumbi")), null);
 for (const row of [...kb.items, ...kb.scrolls, ...kb.stars]) assert.ok(row.source && row.status, `source or status missing on ${row.id || row.slot + row.stat + row.tier}`);
 
 console.log("build tests passed");
+
+// Manual base stats and per-item overrides.
+import { itemSlots } from "../js/planner/build.mjs";
+const man = computeBuild(kb, { character: { manual: true, baseDex: 60, baseLuk: 190, baseStr: 4, mastery: 20, warriorPot: true }, equips: { claw: { item: "steel-slain-clean-34" } } });
+assert.equal(man.luk, 190); assert.equal(man.dex, 60); assert.equal(man.attackPower, 30);
+const over = computeBuild(kb, { character: { manual: true, baseDex: 50, baseLuk: 200, baseStr: 4 }, equips: { claw: { item: "steel-slain-clean-34", override: { base: { watk: 40 }, slots: 5 } } } });
+assert.equal(over.watk, 40);
+assert.equal(itemSlots(kb.items.find((i) => i.id === "steel-slain-clean-34"), { override: { slots: 5 } }), 5);
+const noCrit = computeBuild(kb, { character: { critSkill: false }, equips: {} });
+assert.equal(noCrit.critRate, 0);
+console.log("manual stats tests passed");
