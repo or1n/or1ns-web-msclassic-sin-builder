@@ -54,24 +54,44 @@ function chartSvg(points, now) {
   </svg>`;
 }
 
-/** Render the builder under the character page. */
+const SLOTS = [["hat", "Hat"], ["earring", "Earring"], ["overall", "Overall"], ["top", "Top"], ["bottom", "Bottom"], ["cape", "Cape"], ["gloves", "Gloves"], ["shoes", "Shoes"], ["claw", "Claw"], ["stars", "Stars"]];
+
+/** Render the builder: columns = pieces, rows = budgets, click a cell for the steps to get that piece. */
 export function renderPlanner(host, ctx) {
   const { kb, S, suggestUpgrades, computeBuild, canWear, itemById, iconUrl } = ctx;
   const base = computeBuild(kb, S);
   const mults = [0.5, 1, 2, 3, 5];
-  const plans = mults.map((m) => ({ m, ...planFor({ kb, state: S, budget: S.budget * m, suggestUpgrades, computeBuild, canWear }) }));
+  const plans = [{ m: 0, label: "Now", budget: base.cost.total, end: base, state: S, steps: [], spent: base.cost.total }, ...mults.map((m) => ({ m, label: m + "× budget", ...planFor({ kb, state: S, budget: S.budget * m, suggestUpgrades, computeBuild, canWear }) }))];
   const N = 10, pts = [];
   for (let i = 1; i <= N; i++) { const bud = (S.budget * 5 * i) / N; const p = planFor({ kb, state: S, budget: bud, suggestUpgrades, computeBuild, canWear, maxSteps: 40 }); pts.push({ budget: bud, avg: p.end.avg }); }
-  const stepRow = (s) => {
-    const it = s.item ? itemById(kb, s.item) : s.slot ? itemById(kb, S.equips[s.slot]?.item) : null;
-    const star = s.star ? kb.stars.find((x) => x.id === s.star) : null;
-    const ico = iconUrl((it || star)?.icon_url);
-    return `<li class="pstep"><span class="pstep__ico">${ico ? `<img class="item-icon" src="${esc(ico)}" alt="">` : ""}</span><div class="pstep__main"><b>${esc(s.label)}</b><small>${esc(howTo(kb, s, itemById))}</small></div><div class="pstep__nums"><span>${meso(s.cost)}</span><span class="pos">+${fmt(s.gain, 1)}</span></div></li>`;
+  const cellOf = (p, slot) => {
+    if (slot === "stars") { const st = kb.stars.find((x) => x.id === p.state.stars?.id); return st ? { key: st.id + ":" + (p.state.stars.sets || 0), name: `${st.name} × ${p.state.stars.sets || 0}`, icon: iconUrl(st.icon_url), extra: "" } : null; }
+    const e = p.state.equips?.[slot], it = e && itemById(kb, e.item);
+    if (!it) return null;
+    const n = Object.values(e.scrolls || {}).reduce((a, v) => a + (Number(v) || 0), 0);
+    return { key: it.id + ":" + JSON.stringify(e.scrolls || {}), name: it.name, icon: iconUrl(it.icon_url), extra: n ? `+${n} scroll${n === 1 ? "" : "s"}` : "" };
   };
-  const card = (p) => `<article class="pcard${p.m === 1 ? " is-main" : ""}"><header class="pcard__head"><h3>${p.m}× budget</h3><span class="pcard__bud">${meso(p.budget)}</span></header>
-      <div class="pcard__kpis"><div><b>${fmt(p.end.avg, 1)}</b><small>avg damage${base.avg ? ` (${p.end.avg >= base.avg ? "+" : ""}${pct((p.end.avg - base.avg) / base.avg, 0)})` : ""}</small></div><div><b>${meso(p.spent)}</b><small>spent in total</small></div><div><b>${p.steps.length}</b><small>steps</small></div></div>
-      ${p.steps.length ? `<ol class="psteps">${p.steps.map(stepRow).join("")}</ol>` : `<p class="empty">Nothing affordable adds damage at this budget.</p>`}</article>`;
-  host.innerHTML = tile("Builder: what to buy for your budget", `<p class="small muted">From your current character, the best next step again and again (most extra damage per meso), only items you can wear at your level and stats. Change the budget in the Budget box on the right; the graph shows how much damage each budget buys.</p>
+  const head = SLOTS.map(([, l]) => `<th scope="col">${l}</th>`).join("");
+  const rows = plans.map((p, ri) => {
+    const prev = ri > 1 ? plans[ri - 1] : plans[0];
+    const cells = SLOTS.map(([slot]) => {
+      const c = cellOf(p, slot), was = cellOf(prev, slot), changed = ri > 0 && (c?.key !== was?.key);
+      return `<td class="bcell${changed ? " is-changed" : ""}${c ? "" : " is-empty"}" data-row="${ri}" data-slot="${slot}" tabindex="0" role="button" aria-label="${p.label} ${slot}: ${c ? c.name : "nothing"}">${c ? `${c.icon ? `<img class="item-icon" src="${esc(c.icon)}" alt="">` : ""}<b>${esc(c.name)}</b>${c.extra ? `<small>${esc(c.extra)}</small>` : ""}` : "—"}</td>`;
+    }).join("");
+    return `<tr class="${ri === 0 ? "brow--now" : p.m === 1 ? "brow--main" : ""}"><th scope="row"><b>${esc(p.label)}</b><small>${meso(p.budget)}</small></th><td class="bdmg"><b>${fmt(p.end.avg, 1)}</b><small>${base.avg && ri ? (p.end.avg >= base.avg ? "+" : "") + pct((p.end.avg - base.avg) / base.avg, 0) : ""}</small></td>${cells}</tr>`;
+  }).join("");
+  host.innerHTML = tile("Builder: what to wear at each budget", `<p class="small muted">From your character, the best next step again and again (most extra damage per meso), only pieces you can wear. Highlighted cells changed from the row above. <b>Click a cell</b> for the steps to get that piece. Budget is set in the Budget box on the right.</p>
       <div class="plan-chart-wrap">${chartSvg(pts, base.avg)}</div>
-      <div class="pcards">${plans.map(card).join("")}</div>`, { sub: `Now: ${fmt(base.avg, 1)} average damage, ${meso(base.cost.total)} worth of gear.` });
+      <div class="table-wrap"><table class="builder-grid"><thead><tr><th scope="col">Budget</th><th scope="col">Avg dmg</th>${head}</tr></thead><tbody>${rows}</tbody></table></div>
+      <div id="bdetail" class="bdetail"><p class="empty">Pick a cell to see how to get that piece.</p></div>`, { sub: `Now: ${fmt(base.avg, 1)} average damage, ${meso(base.cost.total)} worth of gear.` });
+  host.onclick = (e) => {
+    const td = e.target.closest(".bcell"); if (!td) return;
+    host.querySelectorAll(".bcell.is-sel").forEach((x) => x.classList.remove("is-sel")); td.classList.add("is-sel");
+    const p = plans[Number(td.dataset.row)], slot = td.dataset.slot, c = cellOf(p, slot);
+    const mine = p.steps.filter((s) => (s.kind === "stars" ? "stars" : s.slot) === slot);
+    const it = slot !== "stars" ? itemById(kb, p.state.equips?.[slot]?.item) : null;
+    const lines = mine.length ? mine.map((s) => `<li class="pstep"><span class="pstep__ico">${c?.icon ? `<img class="item-icon" src="${esc(c.icon)}" alt="">` : ""}</span><div class="pstep__main"><b>${esc(s.label)}</b><small>${esc(howTo(kb, s, itemById))}</small></div><div class="pstep__nums"><span>${meso(s.cost)}</span><span class="pos">+${fmt(s.gain, 1)}</span></div></li>`).join("") : `<li class="small muted">${c ? "You already wear this piece: nothing to do for it at this budget." : "Nothing at this budget."}</li>`;
+    $d(host.querySelector("#bdetail"), `<h3>${esc(c ? c.name : slot)} · ${esc(p.label)} (${meso(p.budget)})</h3>${it ? `<p class="small muted">${it.level != null ? "Level " + it.level + ". " : ""}${it.slots ? it.slots + " slots. " : ""}Price about ${meso(it.live?.usual ?? it.price)} (${esc(it.live?.usual != null ? "cozy.markets usual price" : it.source || "workbook")}).</p>` : ""}<ol class="psteps">${lines}</ol>`);
+  };
 }
+const $d = (el, html) => { if (el) el.innerHTML = html; };

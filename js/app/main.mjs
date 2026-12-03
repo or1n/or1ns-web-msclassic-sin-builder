@@ -8,6 +8,7 @@ import { computeBuild, suggestUpgrades, slotsLeft, itemById, scrollFor, TIERS, p
 import { comparePaths } from "../planner/math.mjs";
 import { parseMarketExport } from "../planner/math.mjs";
 import { renderPlanner } from "./planner-view.mjs";
+import { hubPost } from "../../../../../shared/js/hub.mjs";
 import { avatarSrc, suggestNames, SKINS } from "./avatar.mjs";
 import { esc, fmt, meso, pct, signed, ago, ageClass, tile, chip, statusChip, table, bindSort, statChips } from "./ui.mjs";
 import { loadAll, equipChoices } from "./data.mjs";
@@ -17,7 +18,7 @@ const CELL_SLOT = { weapon: "claw", ear: "earring", hat: "hat", top: "top", bott
 const SLOT_CELL = Object.fromEntries(Object.entries(CELL_SLOT).map(([c, s]) => [s, c]));
 const KEY = "sin-builder.state.v3";
 const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || null; } catch { return null; } };
-let pushTimer = null;
+let pushTimer = null, planTimer = null;
 // Everything is kept in this browser AND in the local hub (so it survives clearing the browser and follows you between browsers).
 const save = () => {
   try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { /* storage blocked */ }
@@ -62,15 +63,17 @@ function statRows(b) {
   const spent = c.baseStr + c.baseDex + c.baseInt + c.baseLuk;
   const left = totalAp - spent;
   const g = b.gear;
+  // where each gear bonus comes from, so the numbers can be checked piece by piece
+  const src = (k) => b.parts.filter((p) => p[k]).map((p) => `${p.item.name} ${p[k] > 0 ? "+" : ""}${Math.round(p[k] * 100) / 100}`).join(", ") || "no gear gives this";
   return [
     { kind: "pink", label: "LEVEL", input: { id: "level", value: c.level, min: 1, max: 200 } },
     { kind: "pink", label: "JOB", value: D.kb.character.job },
     { kind: "pink", label: "AP LEFT", value: String(left), note: left < 0 ? "over by " + -left : `of ${totalAp} points` },
     { kind: "sep" },
-    { kind: "green", label: "BASE STR", input: { id: "baseStr", value: c.baseStr, min: 4, max: 999 }, note: `+${g.str} gear` },
-    { kind: "green", label: "BASE DEX", input: { id: "baseDex", value: c.baseDex, min: 4, max: 999 }, note: `+${g.dex} gear` },
-    { kind: "green", label: "BASE INT", input: { id: "baseInt", value: c.baseInt, min: 4, max: 999 }, note: `+${g.int} gear` },
-    { kind: "green", label: "BASE LUK", input: { id: "baseLuk", value: c.baseLuk, min: 4, max: 999 }, note: `+${g.luk} gear` },
+    { kind: "green", label: "BASE STR", input: { id: "baseStr", value: c.baseStr, min: 4, max: 999 }, note: `+${g.str} gear`, title: "Gear STR: " + src("str") },
+    { kind: "green", label: "BASE DEX", input: { id: "baseDex", value: c.baseDex, min: 4, max: 999 }, note: `+${g.dex} gear`, title: "Gear DEX: " + src("dex") },
+    { kind: "green", label: "BASE INT", input: { id: "baseInt", value: c.baseInt, min: 4, max: 999 }, note: `+${g.int} gear`, title: "Gear INT: " + src("int") },
+    { kind: "green", label: "BASE LUK", input: { id: "baseLuk", value: c.baseLuk, min: 4, max: 999 }, note: `+${g.luk} gear`, title: "Gear LUK: " + src("luk") },
     { kind: "sep" },
     { kind: "blue", label: "STR", value: fmt(b.str), note: "total" },
     { kind: "blue", label: "DEX", value: fmt(b.dex), note: "total" },
@@ -114,16 +117,10 @@ function renderBuild() {
   const b = computeBuild(D.kb, S);
   const left = Math.max(0, S.budget - b.cost.total);
   const canWear = makeCanWear();
-  const adv = suggestUpgrades(D.kb, S, { budgetLeft: left, limit: 8, canWear });
   const budgetK = Math.round(S.budget / 1000);
   host.innerHTML = `<div class="build3">
     <div class="col build3__left"><div class="cluster"><button id="preset" class="btn btn--sm" type="button" title="Fills the equipment with the gear you listed (level 47 Assassin). Items the hub does not know yet are skipped.">Load my level 47 Sin</button><span id="preset-msg" class="small muted" role="status"></span></div><div id="eq"></div><div id="slot-detail"></div>
-      ${tile("Best next upgrade", adv.suggestions.length ? table({ columns: [
-        { key: "icon", label: "", cell: (r) => (r.icon ? `<img class="item-icon" src="${esc(r.icon)}" alt="" loading="lazy">` : ""), value: () => 0 },
-        { key: "label", label: "Buy" }, { key: "cost", label: "Cost", num: true, cell: (r) => meso(r.cost) },
-        { key: "gain", label: "Avg dmg", num: true, cell: (r) => "+" + fmt(r.gain, 1) }, { key: "gainPct", label: "%", num: true, cell: (r) => (r.gainPct == null ? "—" : "+" + fmt(r.gainPct * 100, 1) + "%") }, { key: "perMillion", label: "Per 1M", num: true, cell: (r) => "+" + fmt(r.perMillion, 1) },
-      ], rows: adv.suggestions.map((r) => ({ ...r, icon: iconUrl((r.kind === "item" ? itemById(D.kb, r.item)?.icon_url : r.kind === "stars" ? D.kb.stars.find((x) => x.id === r.star)?.icon_url : itemById(D.kb, S.equips[r.slot]?.item)?.icon_url)) })), sort: { key: "perMillion", dir: -1 } }) : `<p class="empty">Nothing affordable adds damage within ${meso(left)}. Raise the budget or fill an empty slot.</p>`,
-        { sub: "Every item swap, extra scroll and star set the budget left can pay, ranked by average damage per million meso. Expected values; a failed scroll burns its slot." })}
+
     </div>
     <div class="col build3__right">
       <section class="tile-surface avatar-tile"><img id="avatar" class="avatar" src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==" alt="Your character wearing the equipment" width="96" height="96"><div class="form-grid"><label class="field"><span class="field__label">Skin</span><select data-look="skinId">${SKINS.map(([n, id]) => `<option value="${id}"${((S.look || {}).skinId ?? 2000) === id ? " selected" : ""}>${n}</option>`).join("")}</select></label><label class="field"><span class="field__label">Hair</span><input data-look="hairName" list="dl-hair" value="${esc((S.look || {}).hairName || "")}" placeholder="e.g. Antagonist"></label><label class="field"><span class="field__label">Face</span><input data-look="faceName" list="dl-face" value="${esc((S.look || {}).faceName || "")}" placeholder="e.g. Overjoyed Smile"></label></div><datalist id="dl-hair"></datalist><datalist id="dl-face"></datalist><p id="avatar-note" class="small muted">Drawn from maplestory.io by item name (GMS v83); pieces it does not know are left off.</p></section>
@@ -176,14 +173,14 @@ function renderBuild() {
       ["top", ["marine shadow"], { base: { dex: 4 } }],
       ["bottom", ["marine shadow"], { base: { dex: 4 } }],
       ["cape", ["black justice"], { base: { luk: 2 }, slots: 4 }],
-      ["gloves", ["dark cleave"], { base: { dex: 4 } }],
+      ["gloves", ["dark cleave"], null],
       ["shoes", ["black green-lined"], { base: { dex: 4 }, slots: 0 }],
       ["earring", ["emerald"], { base: { luk: 2, critDmg: 0.02 }, slots: 2 }],
       ["claw", ["steel avarice"], { base: { watk: 35 }, slots: 0 }],
     ];
     const missing = [];
     S.equips = {};
-    for (const [slot, names, ov] of want) { const it = find(slot, ...names); if (it) S.equips[slot] = { item: it.id, scrolls: {}, override: ov }; else missing.push(names[0]); }
+    for (const [slot, names, ov] of want) { const it = find(slot, ...names); if (it) S.equips[slot] = ov ? { item: it.id, scrolls: {}, override: ov } : { item: it.id, scrolls: {} }; else missing.push(names[0]); }
     S.character = { ...S.character, level: 47, baseStr: 4, baseDex: 28, baseInt: 4, baseLuk: 219 };
     save(); renderBuild();
     $("#preset-msg").textContent = missing.length ? `Not in the hub yet: ${missing.join(", ")}.` : "Loaded.";
@@ -218,7 +215,9 @@ function renderBuild() {
   });
   draw();
   renderSlotDetail(b);
-  renderPlanner($("#planner"), { kb: D.kb, S, suggestUpgrades, computeBuild, canWear, itemById, iconUrl });
+  const pl = $("#planner"); if (pl) pl.innerHTML = tile("Builder", `<p class="empty">Calculating plans…</p>`);
+  clearTimeout(planTimer);
+  planTimer = setTimeout(() => { if ($("#planner")) renderPlanner($("#planner"), { kb: D.kb, S, suggestUpgrades, computeBuild, canWear, itemById, iconUrl }); }, 250);   // after the click has been drawn, not before
   renderMarket();
 }
 const c0 = () => charOf();
@@ -391,14 +390,32 @@ async function renderMarket() {
       let note = "";
       if (!(r.rows || []).length) { const all = await hub(`/api/hunt?${q(0)}`, { ttl: 0 }); if ((all.rows || []).length) { r = all; note = `<p class="small neg">Nothing matching was listed in the last ${S.hunt.within} h in the saved scan. These are the newest matches that are saved (${all.rows.length}); the scan itself is older than your window, so scan again for fresh ones.</p>`; } }
       const rows = (r.rows || r.items || []).map((x) => ({ ...x, price: x.price ?? x.unit_price }));
+      const slotKey = S.hunt.category.toLowerCase();
+      const cur = computeBuild(D.kb, S).avg;
+      const dmgDelta = (x) => {
+        const it = D.kb.items.find((i) => i.slot === slotKey && (i.hubId === x.item_id || i.live?.hubId === x.item_id));
+        if (!it) return null;
+        const key = S.hunt.stat === "critDamage" ? "critDmg" : S.hunt.stat, val = key === "critDmg" ? x.value / 100 : x.value;
+        const next = JSON.parse(JSON.stringify(S));
+        next.equips[slotKey] = { item: it.id, scrolls: {}, override: { base: { ...(it.base || {}), [key]: val } } };
+        return computeBuild(D.kb, next).avg - cur;      // every stat counts: a +LUK piece can lose crit damage or accuracy and end up worse
+      };
+      rows.forEach((x) => { x.delta = dmgDelta(x); });
       const draw = () => { $("#hunt-out").innerHTML = rows.length ? table({ columns: [
-        { key: "name", label: "Item" }, { key: "level", label: "Lv", num: true }, { key: "value", label: S.hunt.stat.toUpperCase(), num: true, cell: (x) => fmt(x.value ?? x.stat_value) },
-        { key: "price", label: "Price", num: true, cell: (x) => meso(x.price) }, { key: "listed_at", label: "Listed", cell: (x) => (x.listed_at ? esc(ago(x.listed_at)) : "—") }, { key: "stock", label: "Stock", num: true },
+        { key: "name", label: "Item", cell: (x) => `<span class="tt-row-icon">${x.icon_url ? `<img class="item-icon" src="${esc(hubUrl(x.icon_url))}" alt="">` : ""}<b>${esc(x.name)}</b></span>`, value: (x) => x.name },
+        { key: "level", label: "Lv", num: true }, { key: "value", label: S.hunt.stat.toUpperCase(), num: true, cell: (x) => fmt(x.value ?? x.stat_value) },
+        { key: "delta", label: "Your damage", num: true, title: "Average damage change if you swapped it in, counting every stat you would gain or lose", cell: (x) => (x.delta == null ? "—" : `<b class="${x.delta >= 0 ? "pos" : "neg"}">${x.delta >= 0 ? "+" : ""}${fmt(x.delta, 1)}</b>`) },
+        { key: "price", label: "Price", num: true, cell: (x) => meso(x.price) },
+        { key: "shop", label: "Seller / shop", cell: (x) => `${x.shop ? "🏪 " + esc(x.shop) : '<span class="muted">unknown</span>'}${x.shop_title ? `<br><small class="muted">“${esc(x.shop_title)}”</small>` : ""}` },
+        { key: "channel", label: "Where", cell: (x) => (x.channel != null ? "Ch " + x.channel : "—") + (x.room != null ? " · Room " + x.room : "") + (x.map_name ? "<br><small class=\"muted\">" + esc(x.map_name) + "</small>" : "") },
+        { key: "listed_at", label: "Listed", cell: (x) => (x.listed_at ? esc(ago(x.listed_at)) : "—") },
+        { key: "act", label: "", cell: (x, i) => `<button type="button" class="btn btn--sm btn--ghost" data-gone="${esc(x.sig)}" data-item="${x.item_id}" data-price="${x.price}" title="Gone, sold or fake: remove it for good">Unavailable</button>`, value: () => 0 },
       ], rows, sort: sorts.hunt }) : `<p class="empty">No saved listing has that stat at all. Scan this category first (Scroll Lab: “Scan the shown …”).</p>`; };
       draw(); bindSort($("#hunt-out"), sorts.hunt, draw);
       if (note) $("#hunt-out").insertAdjacentHTML("afterbegin", note);
     } catch (e) { $("#hunt-out").innerHTML = `<p class="empty">Could not read the hunt from the hub: ${esc(e.message)}</p>`; }
   };
+  $("#hunt-out").addEventListener("click", async (e) => { const b = e.target.closest("[data-gone]"); if (!b) return; await hubPost("/api/listing-flags", { item_id: Number(b.dataset.item), sig: b.dataset.gone, price: Number(b.dataset.price), reason: "unavailable" }); run(); });
   $("#h-go").addEventListener("click", run);
   ["#h-cat", "#h-stat", "#h-min", "#h-lvl", "#h-win"].forEach((id) => $(id).addEventListener("change", run));
   run();
@@ -430,7 +447,7 @@ function switchView(v) {
 }
 
 async function main() {
-  await initShell({ appId: "sin-builder", defaultNav: "left", defaultShape: "soft", footer: { about: "Plans gear, scrolls and stars for a level 50 Assassin. Your data stays on your computer.", sources: [
+  await initShell({ appId: "sin-builder", liveInputs: true, defaultNav: "left", defaultShape: "soft", footer: { about: "Plans gear, scrolls and stars for a level 50 Assassin. Your data stays on your computer.", sources: [
     { name: "cozy.markets", url: "https://cozy.markets/", used: "Item prices and listings", ageFrom: "cozy" },
     { name: "meso.watch", url: "https://meso.watch/", used: "Typical sale prices (workbook, 26 Nov 2026)" },
     { name: "meowdb", url: "https://meowdb.com/msclassic", used: "Item stats", ageFrom: "meowdb" },
@@ -439,6 +456,8 @@ async function main() {
   // first visit in this browser: bring back what the hub kept
   if (!load()) { try { const p = await (await fetch("http://127.0.0.1:8770/api/prefs?keys=sinState")).json(); if (p.prefs?.sinState?.value) Object.assign(S, JSON.parse(p.prefs.sinState.value)); } catch { /* hub off */ } }
   D = await loadAll();
+  // an earlier version of the preset gave Dark Cleave a DEX +4 it does not have (its bonus is LUK): drop that leftover
+  if (S.equips.gloves?.override?.base?.dex === 4) { delete S.equips.gloves.override; save(); }
   if (!D.kb) { $("#view-build").innerHTML = tile("Cannot start", `<p class="empty">The knowledge file is missing: ${esc(D.notes.join("; "))}</p>`); return; }
   D.starsBase = JSON.parse(JSON.stringify(D.kb.stars));
   status(D.hub.online ? "Hub connected." : "Hub is off: showing workbook data only.");
