@@ -40,7 +40,8 @@ function applyStarsCustom() {
 const starPrice = (s) => s.live_price ?? s.price_per_set;
 
 function avatarUrl() {
-  const ids = [2000, 12000, 30000, 20000];
+  const look = { skin: 2000, hair: 30000, face: 20000, ...(S.look || {}) };
+  const ids = [look.skin, look.skin + 10000, look.hair, look.face];
   for (const slot of Object.keys(S.equips)) { const it = itemById(D.kb, S.equips[slot].item); const g = it?.game_id; if (g) ids.push(g); }
   const parts = ids.map((itemId) => ({ itemId, version: "83", region: "GMS" }));
   return "https://maplestory.io/api/character/" + encodeURIComponent(parts.map((p) => JSON.stringify(p)).join(",")) + "/stand1/0?showears=false&resize=2";
@@ -98,7 +99,7 @@ function renderBuild() {
         { sub: "Every item swap, extra scroll and star set the budget left can pay, ranked by average damage per million meso. Expected values; a failed scroll burns its slot." })}
     </div>
     <div class="col build3__right">
-      <section class="tile-surface avatar-tile"><img id="avatar" class="avatar" src="${esc(avatarUrl())}" alt="Your character wearing the equipment" width="96" height="96"><p class="small muted">Preview from maplestory.io (GMS v83 sprites; some Classic items may not show).</p></section>
+      <section class="tile-surface avatar-tile"><img id="avatar" class="avatar" src="${esc(avatarUrl())}" alt="Your character wearing the equipment" width="96" height="96"><div class="form-grid"><label class="field"><span class="field__label">Skin id</span><input data-look="skin" type="number" value="${(S.look || {}).skin ?? 2000}"></label><label class="field"><span class="field__label">Hair id</span><input data-look="hair" type="number" value="${(S.look || {}).hair ?? 30000}"></label><label class="field"><span class="field__label">Face id</span><input data-look="face" type="number" value="${(S.look || {}).face ?? 20000}"></label></div><p class="small muted">Preview from maplestory.io (GMS v83 sprites; some Classic items may not show). Hair and face are game ids: 3xxxx hair (last digit = colour), 2xxxx face.</p></section>
       <div id="statw"></div>
       ${tile("Buffs and skills", `<div class="form-grid">
         <label class="field"><span class="field__label">Claw Mastery attack</span><input data-c="mastery" type="number" min="0" max="100" value="${c0().mastery}"></label>
@@ -121,6 +122,7 @@ function renderBuild() {
   } });
   host.querySelectorAll("[data-c]").forEach((i) => i.addEventListener("change", () => { S.character[i.dataset.c] = Number(i.value) || 0; save(); renderBuild(); }));
   host.querySelectorAll("[data-cb]").forEach((i) => i.addEventListener("change", () => { S.character[i.dataset.cb] = i.checked; save(); renderBuild(); }));
+  host.querySelectorAll("[data-look]").forEach((i) => i.addEventListener("change", () => { S.look = { ...(S.look || {}), [i.dataset.look]: Number(i.value) || 0 }; save(); $("#avatar").src = avatarUrl(); }));
   $("#avatar").addEventListener("error", (e) => { e.target.style.opacity = ".25"; });
   $("#auto-split").addEventListener("click", () => {
     const c = charOf(); const auto = computeBuild(D.kb, { ...S, character: { ...c, manual: false } });
