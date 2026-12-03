@@ -1,6 +1,7 @@
 // Thief Planner page wiring. Maths lives in math.mjs; reference data in ../../data/planner-data.json.
 import { initTabs, initTheme, initNavSwitch } from "../../../shared/js/ui.mjs";
 import { initMapleCursor, bindCursorSize } from "../../../shared/js/cursor.mjs";
+import { hubItems, hubOnline } from "../../../shared/js/hub.mjs";
 import { starDamage } from "./damage.mjs";
 import { renderEquipWindow } from "../../../shared/js/equip-window.mjs";
 import { expectedCostToFinish, comparePaths, buyPartialCost, starSets, maxDamage, chance, cozyItemUrl, parseMarketExport, lowestPrice } from "./math.mjs";
@@ -77,6 +78,19 @@ const SLOTS = [
   ["top", "Top", "dex / luk"], ["bottom", "Bottom", "—"], ["shoes", "Shoes", "jump"],
 ];
 // Equip window: shared vector layout (shared/js/equip-window.mjs). Keys map planner slots to window cells.
+// Item lists per equip slot come from the hub database (items scanned or added through the extension).
+const CELL_CATEGORY = { hat: "Hat", ear: "Earring", cape: "Cape", top: "Top", bottom: "Bottom", weapon: "Claw", gloves: "Gloves", shoes: "Shoes", pet: "Pet" };
+let equipChoices = {};
+async function loadEquipChoices() {
+  if (!(await hubOnline())) { $("status").textContent = "Hub is off: item lists are empty. Turn it on in the tray."; return; }
+  for (const [cell, category] of Object.entries(CELL_CATEGORY)) {
+    try {
+      const items = await hubItems({ category, limit: 500 });
+      equipChoices[cell] = items.filter((i) => i.name && !/^Item d+$/.test(i.name)).map((i) => ({ id: i.id, name: i.name, usual: i.usual }));
+    } catch { equipChoices[cell] = []; }
+  }
+  renderEquip();
+}
 const WINDOW_KEY = { hat: "hat", earring: "ear", cape: "cape", top: "top", bottom: "bottom", claw: "weapon", gloves: "gloves", shoes: "shoes" };
 function renderEquip() {
   const slots = {};
@@ -87,6 +101,7 @@ function renderEquip() {
   const sets = starSets(num("st-target"), num("st-size"));
   renderEquipWindow($("equip-window"), {
     slots,
+    choices: equipChoices,
     stars: { sets: sets.sets, perSet: num("st-size"), total: sets.total },
     onChange: (cell, v) => {
       const key = Object.keys(WINDOW_KEY).find((k) => WINDOW_KEY[k] === cell);
@@ -190,3 +205,4 @@ fetch("/data/workbook/planner-data.json").then((r) => r.json()).then((data) => {
   renderEquip();
 }).catch(() => renderEquip());
 renderScrolls(); renderDamage(); renderBudgets(); renderStars(); renderMarket();
+loadEquipChoices();
