@@ -18,6 +18,7 @@ function fromHub(slot, h) {
   for (const [k, v] of Object.entries(h.stats || {})) {
     if (SITE_STAT[k] && Number.isFinite(v.value)) base[SITE_STAT[k]] = v.value;
     if (k === "critDamage" && Number.isFinite(v.value)) base.critDmg = v.value / 100;
+    if (k === "critRate" && Number.isFinite(v.value)) base.critRate = v.value / 100;
   }
   return { id: `hub-${h.id}`, slot, name: h.name, hubId: h.id, base, slots: h.stats?.slots?.value ?? null, price: h.usual ?? null, source: "cozy.markets item data (hub)", job: h.job ?? null, game_id: h.game_id ?? null, status: "site data", asof: h.last_scanned, level: h.level ?? h.stats?.req_level?.value ?? null, icon_url: h.icon_url, note: h.stats?.npc_price?.value ? `NPC price ${h.stats.npc_price.value.toLocaleString("en-US")}` : "" };
 }
