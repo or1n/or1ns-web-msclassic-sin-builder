@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en" data-cursor="maplestory" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Assassin (Sin) damage workbook for MapleStory Classic, imported and re-checked in the browser.">
+<title>MSClassic Assassin Workbook</title>
+<link rel="stylesheet" href="/shared/design/tokens.css">
+<link rel="stylesheet" href="/shared/design/layout.css?v=2">
+<link rel="stylesheet" href="/shared/design/components.css?v=7">
+<link rel="stylesheet" href="/shared/design/themes/maplestory.css?v=1">
+<link rel="stylesheet" href="css/planner.css?v=3">
+</head>
+<body>
+<div class="frame">
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand__mark" aria-hidden="true">✦</span>
+      <div>
+        <h1>Assassin Workbook</h1>
+        <p class="brand__sub">Level 50 Sin, best damage per budget</p>
+      </div>
+    </div>
+    <div class="topbar__actions">
+      <a class="btn" href="planner.html">Thief Planner</a>
+      <a class="btn" href="http://127.0.0.1:8765/">Pot checker</a>
+    </div>
+  </header>
+  <div class="infobar" role="status" aria-live="polite"><span id="status" class="muted small"></span></div>
+
+  <main>
+    <section class="tile-surface">
+      <header class="tile__head"><h2 class="tile__title">Data and age</h2></header>
+      <div class="tile__body" id="fresh"></div>
+    </section>
+
+    <section class="tile-surface">
+      <header class="tile__head"><h2 class="tile__title">Build for a budget</h2></header>
+      <div class="tile__body">
+        <div class="form-grid"><label class="field"><span class="field__label">Budget</span><select id="budget"></select></label></div>
+        <div id="budget-out"></div>
+        <div id="gear"></div>
+      </div>
+    </section>
+
+    <section class="tile-surface">
+      <header class="tile__head"><h2 class="tile__title">Plan 1 M to 30 M</h2><p class="tile__sub">Damage re-checked with js/planner/damage.mjs</p></header>
+      <div class="tile__body" id="plan"></div>
+    </section>
+
+    <section class="tile-surface">
+      <header class="tile__head"><h2 class="tile__title">Claws: scroll yourself or buy pre-scrolled</h2></header>
+      <div class="tile__body" id="selfbuy"></div>
+    </section>
+
+    <section class="tile-surface">
+      <header class="tile__head"><h2 class="tile__title">Research findings and status</h2><p class="tile__sub">From the claude.ai research conversation. Each item says its source and how far it is verified.</p></header>
+      <div class="tile__body" id="findings"></div>
+    </section>
+
+    <section class="tile-surface">
+      <header class="tile__head"><h2 class="tile__title">Prices (from the workbook)</h2></header>
+      <div class="tile__body" id="prices"></div>
+    </section>
+
+    <section class="tile-surface">
+      <header class="tile__head"><h2 class="tile__title">Inputs</h2></header>
+      <div class="tile__body" id="inputs"></div>
+    </section>
+
+    <section class="tile-surface">
+      <header class="tile__head"><h2 class="tile__title">Method, assumptions and caveats</h2></header>
+      <div class="tile__body" id="notes"></div>
+    </section>
+  </main>
+
+  <div id="site-footer"></div>
+</div>
+<script type="module" src="js/planner/workbook.mjs"></script>
+</body>
+</html>
