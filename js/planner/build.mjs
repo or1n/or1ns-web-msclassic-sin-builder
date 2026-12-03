@@ -113,19 +113,19 @@ const clone = (o) => JSON.parse(JSON.stringify(o));
  * The best next buys: every swap of an item and every extra scroll, scored by the average damage it adds per million
  * meso it costs, limited to what the budget left can pay. Expected values only: a failed scroll burns its slot.
  */
-export function suggestUpgrades(kb, state, { budgetLeft = Infinity, limit = 10 } = {}) {
+export function suggestUpgrades(kb, state, { budgetLeft = Infinity, limit = 10, canWear = null } = {}) {
   const base = computeBuild(kb, state);
   const out = [];
   const push = (label, cost, next, extra = {}) => {
     const b = computeBuild(kb, next);
     const gain = b.avg - base.avg;
     if (!(gain > 0.001) || !(cost > 0) || cost > budgetLeft) return;
-    out.push({ label, cost, gain, gainPct: base.avg ? gain / base.avg : null, perMillion: gain / (cost / 1e6), after: b.avg, ...extra });
+    out.push({ label, cost, gain, gainPct: base.avg ? gain / base.avg : null, perMillion: gain / (cost / 1e6), after: b.avg, next, ...extra });
   };
   // 1) swap the item in a slot
   for (const slot of SLOT_ORDER) {
     const cur = itemById(kb, state.equips?.[slot]?.item);
-    for (const it of kb.items.filter((i) => i.slot === slot && i.id !== cur?.id && i.price != null)) {
+    for (const it of kb.items.filter((i) => i.slot === slot && i.id !== cur?.id && i.price != null && (!canWear || canWear(i, slot, state)))) {
       const next = clone(state);
       next.equips = next.equips || {};
       const keep = next.equips[slot]?.scrolls || {};
@@ -134,7 +134,11 @@ export function suggestUpgrades(kb, state, { budgetLeft = Infinity, limit = 10 }
       let left = cap;
       for (const t of TIERS) { const n = Math.min(num(keep[t]), left); if (n) scrolls[t] = n; left -= n; }
       next.equips[slot] = { item: it.id, scrolls, scrollStat: next.equips[slot]?.scrollStat };
-      const cost = it.price - (cur?.price ?? 0);
+      // an overall replaces top and bottom (and the other way round): the pieces that go off are refunded in the net cost
+      let freed = cur?.price ?? 0;
+      const drop = (s2) => { const o = itemById(kb, next.equips[s2]?.item); if (o) { freed += o.price ?? 0; delete next.equips[s2]; } };
+      if (slot === "overall") { drop("top"); drop("bottom"); } else if (slot === "top" || slot === "bottom") drop("overall");
+      const cost = it.price - freed;
       push(`${cur ? "Swap" : "Add"} ${kb.slot_labels[slot]}: ${it.name}`, cost, next, { slot, kind: "item", item: it.id });
     }
   }

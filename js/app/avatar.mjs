@@ -1,0 +1,46 @@
+// The character preview, by NAME. Item ids differ between Classic and GMS, so every worn piece, the hair and the face are
+// looked up by name on maplestory.io (GMS v83) and drawn from the id it finds. A name it cannot find is simply skipped.
+const API = "https://maplestory.io/api/GMS/83";
+const CACHE_KEY = "sin-builder.nameIds.v1";
+let cache = {};
+try { cache = JSON.parse(localStorage.getItem(CACHE_KEY)) || {}; } catch { cache = {}; }
+const saveCache = () => { try { localStorage.setItem(CACHE_KEY, JSON.stringify(cache)); } catch { /* storage blocked */ } };
+const norm = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+
+async function search(q, category) {
+  const url = `${API}/item?searchFor=${encodeURIComponent(q)}&count=12${category ? "&categoryFilter=" + encodeURIComponent(category) : ""}`;
+  const r = await fetch(url);
+  if (!r.ok) return [];
+  const j = await r.json();
+  return Array.isArray(j) ? j.map((x) => ({ id: x.id, name: x.name || x.description?.name || "" })).filter((x) => x.id && x.name) : [];
+}
+
+/** Game id for an exact item name (cached, also when nothing was found). */
+export async function idForName(name, category = "") {
+  if (!name) return null;
+  const key = category + "|" + norm(name);
+  if (key in cache) return cache[key];
+  let id = null;
+  try { const hits = await search(name, category); id = hits.find((h) => norm(h.name) === norm(name))?.id ?? null; } catch { return null; }   // network trouble: do not cache
+  cache[key] = id; saveCache();
+  return id;
+}
+
+/** Names that match what you typed, for a suggestion list (hair, face). */
+export async function suggestNames(q, category) {
+  if (!q || q.length < 2) return [];
+  try { return [...new Set((await search(q, category)).map((h) => h.name))].slice(0, 12); } catch { return []; }
+}
+
+/** The preview image address for a look and a list of worn item names. */
+export async function avatarSrc({ skinId = 2000, hairName = "", faceName = "", wornNames = [] }) {
+  const ids = [skinId, skinId + 10000];
+  const hair = hairName ? await idForName(hairName, "Hair") : null, face = faceName ? await idForName(faceName, "Face") : null;
+  ids.push(hair ?? 30000, face ?? 20000);
+  const found = await Promise.all(wornNames.map((n) => idForName(n)));
+  for (const id of found) if (id) ids.push(id);
+  const parts = ids.map((itemId) => JSON.stringify({ itemId, version: "83", region: "GMS" }));
+  return { src: `https://maplestory.io/api/character/${encodeURIComponent(parts.join(","))}/stand1/0?showears=false&resize=2`, resolved: { hair: !!hair || !hairName, face: !!face || !faceName, worn: wornNames.filter((_, i) => found[i]).length, total: wornNames.length } };
+}
+
+export const SKINS = [["Light", 2000], ["Tanned", 2001], ["Dark", 2002], ["Pale", 2003], ["Blue", 2004], ["Green", 2005], ["Ghostly", 2009], ["Clay", 2010]];

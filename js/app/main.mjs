@@ -7,18 +7,27 @@ import { hub, hubUrl, getNewData } from "../../../../../shared/js/hub.mjs";
 import { computeBuild, suggestUpgrades, slotsLeft, itemById, scrollFor, TIERS, pricePerStar, setsFor } from "../planner/build.mjs";
 import { comparePaths } from "../planner/math.mjs";
 import { parseMarketExport } from "../planner/math.mjs";
+import { renderPlanner } from "./planner-view.mjs";
+import { avatarSrc, suggestNames, SKINS } from "./avatar.mjs";
 import { esc, fmt, meso, pct, signed, ago, ageClass, tile, chip, statusChip, table, bindSort, statChips } from "./ui.mjs";
 import { loadAll, equipChoices } from "./data.mjs";
 
 const $ = (s, r = document) => r.querySelector(s);
 const CELL_SLOT = { weapon: "claw", ear: "earring", hat: "hat", top: "top", bottom: "bottom", gloves: "gloves", cape: "cape", shoes: "shoes", pet: "pet" };
 const SLOT_CELL = Object.fromEntries(Object.entries(CELL_SLOT).map(([c, s]) => [s, c]));
-const KEY = "sin-builder.state.v2";
+const KEY = "sin-builder.state.v3";
 const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || null; } catch { return null; } };
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { /* storage blocked */ } };
+let pushTimer = null;
+// Everything is kept in this browser AND in the local hub (so it survives clearing the browser and follows you between browsers).
+const save = () => {
+  try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { /* storage blocked */ }
+  clearTimeout(pushTimer);
+  pushTimer = setTimeout(() => { fetch("http://127.0.0.1:8770/api/prefs", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ key: "sinState", value: JSON.stringify(S) }) }).catch(() => {}); }, 700);
+};
 
 const S = Object.assign({ character: {}, equips: {}, stars: { id: "wolbi", sets: 5 }, starsCustom: {}, budget: 10000000, selected: "claw", planBudget: 10 }, load() || {});
 let D = null;          // everything loaded (knowledge, workbook, hub)
+window.__sin = { S, get D() { return D; } };
 const sorts = { items: { key: "slot", dir: 1 }, plan: { key: "A", dir: 1 }, hunt: { key: "price", dir: 1 } };
 let hunt = { rows: [], note: "" };
 let imported = null;
@@ -27,7 +36,7 @@ const status = (t) => { $("#status").textContent = t; };
 const setStarsInPlan = () => D.kb.stars.find((s) => s.id === S.stars?.id);
 
 // ---------- Build ----------
-const CHAR0 = { level: 47, baseStr: 4, baseDex: 28, baseLuk: 219, baseInt: 4, apPerLevel: 5, extraAp: 9, manual: true, mastery: 20, warriorPot: true, cider: false, critSkill: true };
+const CHAR0 = { level: 47, baseStr: 4, baseDex: 28, baseLuk: 219, baseInt: 4, apPerLevel: 5, startPoints: 25, manual: true, mastery: 20, warriorPot: true, cider: false, critSkill: true };
 const charOf = () => ({ ...CHAR0, ...S.character });
 const SLOT_ORDER_UI = ["hat", "earring", "overall", "top", "bottom", "cape", "gloves", "shoes", "claw", "stars", "pet"];
 const UI_LABEL = { hat: "Hat", earring: "Earring", overall: "Overall", top: "Top", bottom: "Bottom", cape: "Cape", gloves: "Gloves", shoes: "Shoes", claw: "Weapon (claw)", stars: "Stars", pet: "Pet equip" };
@@ -49,15 +58,14 @@ function avatarUrl() {
 
 function statRows(b) {
   const c = charOf();
-  const totalAp = c.apPerLevel * (c.level - 1) + (c.extraAp || 0);
-  const spent = (c.baseStr - 4) + (c.baseDex - 4) + (c.baseInt - 4) + (c.baseLuk - 4);
+  const totalAp = c.startPoints + c.apPerLevel * (c.level - 1);          // every character starts with 25 points and gets 5 per level
+  const spent = c.baseStr + c.baseDex + c.baseInt + c.baseLuk;
   const left = totalAp - spent;
   const g = b.gear;
   return [
     { kind: "pink", label: "LEVEL", input: { id: "level", value: c.level, min: 1, max: 200 } },
     { kind: "pink", label: "JOB", value: D.kb.character.job },
-    { kind: "pink", label: "AP LEFT", value: String(left), note: left < 0 ? "over by " + -left : `of ${totalAp}` },
-    { kind: "pink", label: "EXTRA AP", input: { id: "extraAp", value: c.extraAp || 0, min: 0, max: 100 }, note: "quests etc." },
+    { kind: "pink", label: "AP LEFT", value: String(left), note: left < 0 ? "over by " + -left : `of ${totalAp} points` },
     { kind: "sep" },
     { kind: "green", label: "BASE STR", input: { id: "baseStr", value: c.baseStr, min: 4, max: 999 }, note: `+${g.str} gear` },
     { kind: "green", label: "BASE DEX", input: { id: "baseDex", value: c.baseDex, min: 4, max: 999 }, note: `+${g.dex} gear` },
@@ -74,8 +82,26 @@ function statRows(b) {
   ];
 }
 
-function pieceOf(it) {
-  return { id: it.id, slot: it.slot, name: it.name, level: it.level, job: it.job ?? null, price: it.live?.usual ?? it.price, icon: iconUrl(it.icon_url), stats: statChips(it.base, { slots: it.slots }) };
+function pieceOf(it, ov = null) {
+  const c = charOf();
+  const tooHigh = it.level != null && it.level > c.level;
+  return { id: it.id, slot: it.slot, name: it.name, level: it.level, job: it.job ?? null, price: it.live?.usual ?? it.price, icon: iconUrl(it.icon_url), stats: statChips({ ...(it.base || {}), ...(ov?.base || {}) }, { slots: ov?.slots ?? it.slots }), dim: tooHigh };
+}
+
+// Can this piece be worn? Level, and the stat it needs (and every other worn piece still needs) must be met by base + the other gear.
+function makeCanWear() {
+  const c = charOf(), b = computeBuild(D.kb, S);
+  const totals = { str: b.str, dex: b.dex, luk: b.luk, int: c.baseInt + b.gear.int };
+  return (it, slot) => {
+    if (it.level != null && it.level > c.level) return false;
+    const cur = itemById(D.kb, S.equips[slot]?.item), curBase = { ...(cur?.base || {}), ...(S.equips[slot]?.override?.base || {}) };
+    const t = Object.fromEntries(Object.keys(totals).map((k) => [k, totals[k] - (curBase[k] || 0)]));   // gear without the piece in this slot
+    const need = it.req || {};
+    for (const k of ["str", "dex", "luk", "int"]) if ((need[k] || 0) > t[k]) return false;
+    const after = Object.fromEntries(Object.keys(t).map((k) => [k, t[k] + (it.base?.[k] || 0)]));
+    for (const [sl, e] of Object.entries(S.equips)) { if (sl === slot) continue; const w = itemById(D.kb, e.item); const r = w?.req || {}; for (const k of ["str", "dex", "luk", "int"]) if ((r[k] || 0) > after[k] - (w.base?.[k] || 0)) return false; }
+    return true;
+  };
 }
 function starPiece(s) {
   return { id: s.id, slot: "stars", name: s.name + " stars", level: null, job: "Any", price: starPrice(s), icon: iconUrl(s.icon_url), stats: [s.watk != null ? { label: "W.ATK", value: "+" + s.watk, tone: "good" } : { label: "W.ATK", value: "?" }, ...(s.per_set ? [{ label: "per set", value: String(s.per_set) }] : [])] };
@@ -87,7 +113,8 @@ function renderBuild() {
   S.character = { ...CHAR0, ...S.character };
   const b = computeBuild(D.kb, S);
   const left = Math.max(0, S.budget - b.cost.total);
-  const adv = suggestUpgrades(D.kb, S, { budgetLeft: left, limit: 8 });
+  const canWear = makeCanWear();
+  const adv = suggestUpgrades(D.kb, S, { budgetLeft: left, limit: 8, canWear });
   const budgetK = Math.round(S.budget / 1000);
   host.innerHTML = `<div class="build3">
     <div class="col build3__left"><div class="cluster"><button id="preset" class="btn btn--sm" type="button" title="Fills the equipment with the gear you listed (level 47 Assassin). Items the hub does not know yet are skipped.">Load my level 47 Sin</button><span id="preset-msg" class="small muted" role="status"></span></div><div id="eq"></div><div id="slot-detail"></div>
@@ -99,7 +126,7 @@ function renderBuild() {
         { sub: "Every item swap, extra scroll and star set the budget left can pay, ranked by average damage per million meso. Expected values; a failed scroll burns its slot." })}
     </div>
     <div class="col build3__right">
-      <section class="tile-surface avatar-tile"><img id="avatar" class="avatar" src="${esc(avatarUrl())}" alt="Your character wearing the equipment" width="96" height="96"><div class="form-grid"><label class="field"><span class="field__label">Skin id</span><input data-look="skin" type="number" value="${(S.look || {}).skin ?? 2000}"></label><label class="field"><span class="field__label">Hair id</span><input data-look="hair" type="number" value="${(S.look || {}).hair ?? 30000}"></label><label class="field"><span class="field__label">Face id</span><input data-look="face" type="number" value="${(S.look || {}).face ?? 20000}"></label></div><p class="small muted">Preview from maplestory.io (GMS v83 sprites; some Classic items may not show). Hair and face are game ids: 3xxxx hair (last digit = colour), 2xxxx face.</p></section>
+      <section class="tile-surface avatar-tile"><img id="avatar" class="avatar" src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==" alt="Your character wearing the equipment" width="96" height="96"><div class="form-grid"><label class="field"><span class="field__label">Skin</span><select data-look="skinId">${SKINS.map(([n, id]) => `<option value="${id}"${((S.look || {}).skinId ?? 2000) === id ? " selected" : ""}>${n}</option>`).join("")}</select></label><label class="field"><span class="field__label">Hair</span><input data-look="hairName" list="dl-hair" value="${esc((S.look || {}).hairName || "")}" placeholder="e.g. Antagonist"></label><label class="field"><span class="field__label">Face</span><input data-look="faceName" list="dl-face" value="${esc((S.look || {}).faceName || "")}" placeholder="e.g. Overjoyed Smile"></label></div><datalist id="dl-hair"></datalist><datalist id="dl-face"></datalist><p id="avatar-note" class="small muted">Drawn from maplestory.io by item name (GMS v83); pieces it does not know are left off.</p></section>
       <div id="statw"></div>
       ${tile("Buffs and skills", `<div class="form-grid">
         <label class="field"><span class="field__label">Claw Mastery attack</span><input data-c="mastery" type="number" min="0" max="100" value="${c0().mastery}"></label>
@@ -109,27 +136,36 @@ function renderBuild() {
         <label class="view-menu__check"><input type="checkbox" data-cb="critSkill"${c0().critSkill ? " checked" : ""}> Critical skill (crit rate ${pct(D.kb.character.base_crit_rate, 0)}, crit damage ${pct(D.kb.character.base_crit_dmg, 0)})</label>
         <button id="auto-split" class="btn btn--sm" type="button" title="Keeps the DEX needed to wear the claw and clothes, puts every other point into LUK">Best LUK / DEX split</button>`, { sub: "Warrior potion and Cider values come from your spec sheet (attack power 30 = mastery 20 + potion 10)." })}
       ${tile("Budget", `<div class="kpis"><div class="kpi"><b>${meso(b.cost.total)}</b><small>spent</small></div><div class="kpi"><b>${meso(left)}</b><small>left</small></div></div>
-        <label class="field"><span class="field__label">Budget in thousands (1K – 100,000K)</span><input id="budget" type="number" min="1" max="100000" step="1" value="${budgetK}"></label>
+        <label class="field"><span class="field__label">Budget in thousands (1K and up)</span><input id="budget" type="number" min="1" step="1" value="${budgetK}"></label>
         <div class="cluster">${[1000, 5000, 10000, 25000, 50000, 100000].map((k) => `<button type="button" class="btn btn--sm bud-q" data-k="${k}">${k >= 1000 ? k / 1000 + "M" : k + "K"}</button>`).join("")}</div>`, { sub: `items ${meso(b.cost.items)} · scrolls ${meso(b.cost.scrolls)} · stars ${meso(b.cost.stars)}` })}
       ${tile("Damage per star throw", `<div class="kpis"><div class="kpi"><b>${fmt(b.avg, 1)}</b><small>average (crit-weighted)</small></div><div class="kpi"><b>${fmt(b.min, 1)}</b><small>min</small></div><div class="kpi"><b>${fmt(b.max, 1)}</b><small>max</small></div></div>
         ${b.wear.length ? `<ul class="warn-list">${b.wear.map((w) => `<li>${esc(w)}</li>`).join("")}</ul>` : ""}
         ${b.missing.length ? `<p class="small muted">Missing prices: ${esc(b.missing.join("; "))}. They count as 0 in the total.</p>` : ""}`, { sub: "Workbook formula, verified against the spreadsheet." })}
-    </div></div>`;
+    </div></div><div id="planner" class="planner"></div><div id="bargains"></div>`;
   renderStatWindow($("#statw"), { rows: statRows(b), onInput: (id, v) => {
     const c = charOf(); const base = ["baseStr", "baseDex", "baseInt", "baseLuk"];
-    if (base.includes(id)) { const total = c.apPerLevel * (c.level - 1) + (c.extraAp || 0); const others = base.filter((k) => k !== id).reduce((a, k) => a + (c[k] - 4), 0); v = Math.max(4, Math.min(v, 4 + total - others)); }   // you cannot spend more AP than you have
+    if (base.includes(id)) { const total = c.startPoints + c.apPerLevel * (c.level - 1); const others = base.filter((k) => k !== id).reduce((a, k) => a + c[k], 0); v = Math.max(4, Math.min(v, total - others)); }   // you cannot spend more AP than you have
     S.character[id] = v; save(); renderBuild();
   } });
   host.querySelectorAll("[data-c]").forEach((i) => i.addEventListener("change", () => { S.character[i.dataset.c] = Number(i.value) || 0; save(); renderBuild(); }));
   host.querySelectorAll("[data-cb]").forEach((i) => i.addEventListener("change", () => { S.character[i.dataset.cb] = i.checked; save(); renderBuild(); }));
-  host.querySelectorAll("[data-look]").forEach((i) => i.addEventListener("change", () => { S.look = { ...(S.look || {}), [i.dataset.look]: Number(i.value) || 0 }; save(); $("#avatar").src = avatarUrl(); }));
+  const refreshAvatar = async () => {
+    const look = S.look || {};
+    const worn = Object.values(S.equips).map((e) => itemById(D.kb, e.item)?.name).filter(Boolean);
+    const r = await avatarSrc({ skinId: look.skinId ?? 2000, hairName: look.hairName, faceName: look.faceName, wornNames: worn });
+    const img = $("#avatar"); if (img) { img.src = r.src; img.style.opacity = "1"; }
+    const note = $("#avatar-note"); if (note) note.textContent = `Drawn from maplestory.io by item name (GMS v83). ${r.resolved.worn} of ${r.resolved.total} worn pieces found${look.hairName && !r.resolved.hair ? "; hair name not found" : ""}${look.faceName && !r.resolved.face ? "; face name not found" : ""}.`;
+  };
+  host.querySelectorAll("[data-look]").forEach((i) => i.addEventListener("change", () => { S.look = { ...(S.look || {}), [i.dataset.look]: i.tagName === "SELECT" ? Number(i.value) : i.value }; save(); refreshAvatar(); }));
+  [["hairName", "dl-hair", "Hair"], ["faceName", "dl-face", "Face"]].forEach(([k, dl, cat]) => { const inp = host.querySelector('[data-look="' + k + '"]'); inp?.addEventListener("input", async () => { const names = await suggestNames(inp.value, cat); $("#" + dl).innerHTML = names.map((n) => '<option value="' + esc(n) + '">').join(""); }); });
+  refreshAvatar();
   $("#avatar").addEventListener("error", (e) => { e.target.style.opacity = ".25"; });
   $("#auto-split").addEventListener("click", () => {
     const c = charOf(); const auto = computeBuild(D.kb, { ...S, character: { ...c, manual: false } });
-    const total = c.apPerLevel * (c.level - 1) + (c.extraAp || 0) + 16, baseDex = Math.max(4, auto.autoBaseDex);
+    const total = c.startPoints + c.apPerLevel * (c.level - 1), baseDex = Math.max(4, auto.autoBaseDex);
     S.character.baseDex = baseDex; S.character.baseLuk = Math.max(4, total - baseDex - c.baseStr - c.baseInt); save(); renderBuild();
   });
-  $("#budget").addEventListener("change", (e) => { S.budget = Math.min(100000, Math.max(1, Number(e.target.value) || 1)) * 1000; save(); renderBuild(); });
+  $("#budget").addEventListener("change", (e) => { S.budget = Math.max(1, Number(e.target.value) || 1) * 1000; save(); renderBuild(); });
   host.querySelectorAll(".bud-q").forEach((bt) => bt.addEventListener("click", () => { S.budget = Number(bt.dataset.k) * 1000; save(); renderBuild(); }));
 
   // Equipment: every piece on the left, what you wear on the right (Overall and Top+Bottom exclude each other)
@@ -148,18 +184,18 @@ function renderBuild() {
     const missing = [];
     S.equips = {};
     for (const [slot, names, ov] of want) { const it = find(slot, ...names); if (it) S.equips[slot] = { item: it.id, scrolls: {}, override: ov }; else missing.push(names[0]); }
-    S.character = { ...S.character, level: 47, baseStr: 4, baseDex: 28, baseInt: 4, baseLuk: 219, extraAp: 9 };
+    S.character = { ...S.character, level: 47, baseStr: 4, baseDex: 28, baseInt: 4, baseLuk: 219 };
     save(); renderBuild();
     $("#preset-msg").textContent = missing.length ? `Not in the hub yet: ${missing.join(", ")}.` : "Loaded.";
   });
   const hasOverall = !!S.equips.overall;
   const slotsList = SLOT_ORDER_UI.map((k) => ({ key: k, label: UI_LABEL[k], disabled: hasOverall && (k === "top" || k === "bottom") ? "Overall worn (click to use top and bottom)" : "" }));
   const wornMap = {};
-  for (const [slot, e] of Object.entries(S.equips)) { const it = itemById(D.kb, e.item); if (it) wornMap[slot] = pieceOf(it); }
+  for (const [slot, e] of Object.entries(S.equips)) { const it = itemById(D.kb, e.item); if (it) wornMap[slot] = pieceOf(it, e.override); }
   const star = D.kb.stars.find((s) => s.id === S.stars?.id);
   if (star) wornMap.stars = { ...starPiece(star), name: `${star.name} × ${S.stars.sets || 0} sets` };
   const pieces = [...D.kb.items.filter((i) => SLOT_ORDER_UI.includes(i.slot)).map(pieceOf), ...D.kb.stars.map(starPiece)];
-  const filters = { job: S.pieceJob || "usable", lvMin: S.pieceLvMin || 0, lvMax: S.pieceLvMax || 0 };
+  const filters = { job: S.pieceJob || "usable", lvMin: S.pieceLvMin || 0, lvMax: S.pieceLvMax || charOf().level };
   const draw = (keepFocus = false) => renderPiecePicker($("#eq"), {
     slots: slotsList, worn: wornMap, pieces, category: S.pieceCat || S.selected || "all", query: S.pieceQ || "", keepFocus, filters, allFirst: true, wornTitle: "Equipment",
     onWear: (slot, id) => {
@@ -176,11 +212,20 @@ function renderBuild() {
   });
   draw();
   renderSlotDetail(b);
+  renderPlanner($("#planner"), { kb: D.kb, S, suggestUpgrades, computeBuild, canWear, itemById, iconUrl });
+  renderMarket();
 }
 const c0 = () => charOf();
 const setStars = () => D.kb.stars.find((s) => s.id === S.stars?.id) || null;
 
-const OV_FIELDS = [["watk", "W.ATK"], ["critDmg", "Crit dmg (fraction)"], ["str", "STR"], ["dex", "DEX"], ["int", "INT"], ["luk", "LUK"], ["wdef", "W.DEF"], ["mdef", "M.DEF"], ["acc", "ACC"], ["avoid", "AVOID"]];
+// Only stats the item itself has, or that a scroll for this slot can add; the clean roll range is the item's own value ±10% (rounded outward).
+const SCROLL_STATS = { claw: ["watk"], gloves: ["watk", "acc", "critRate"], cape: ["dex", "luk", "str", "int", "acc", "wdef", "mdef"], earring: ["dex", "luk", "str", "int", "critDmg", "avoid"], hat: ["acc", "hp", "mp"], top: ["wdef"], bottom: ["wdef"], overall: ["wdef", "dex", "int", "luk", "str"], shoes: ["avoid", "jump", "speed"], pet: ["jump", "speed"] };
+function ovFields(it, slot, cur) {
+  const label = Object.fromEntries(OV_FIELDS);
+  const keys = new Set([...Object.keys(it.base || {}).filter((k) => it.base[k]), ...(SCROLL_STATS[slot] || [])]);
+  return [...keys].filter((k) => label[k]).map((k) => { const v = it.base?.[k]; const rolls = v > 0 && k !== "critDmg" && k !== "critRate"; return [k, label[k], rolls ? Math.floor(v * 0.9) : null, rolls ? Math.ceil(v * 1.1) : null]; });
+}
+const OV_FIELDS = [["watk", "W.ATK"], ["critDmg", "Crit dmg (fraction)"], ["str", "STR"], ["dex", "DEX"], ["int", "INT"], ["luk", "LUK"], ["wdef", "W.DEF"], ["mdef", "M.DEF"], ["acc", "ACC"], ["avoid", "AVOID"], ["critRate", "Crit rate (fraction)"], ["hp", "HP"], ["mp", "MP"], ["jump", "Jump"], ["speed", "Speed"]];
 function renderStarsEditor(host) {
   const star = setStars();
   host.innerHTML = tile("Stars", `<div class="form-row">
@@ -219,7 +264,7 @@ function renderSlotDetail(b) {
       <div class="slot-hero">${it.icon_url ? `<img class="item-icon item-icon--lg" src="${esc(iconUrl(it.icon_url))}" alt="">` : ""}<div><p class="small">Price ${price != null ? meso(price) : "unknown"} ${statusChip(it.status)} <span class="muted">· ${esc(it.source)}${it.asof ? " · " + esc(ago(it.asof)) : ""}</span></p>
       ${(it.hubId || it.live?.hubId) ? `<p class="small"><a href="http://127.0.0.1:8770/scroll-lab/?item=${it.hubId || it.live.hubId}&stat=${(D.kb.scroll_stats[slot] || ["watk"])[0]}">Open in Scroll Lab: buy, scroll or resell this item</a></p>` : ""}</div></div>
       <h3 class="small">Stats and slots <span class="muted">(change them to match your item; the character stats follow)</span></h3>
-      <div class="ov-grid">${OV_FIELDS.map(([k, l]) => `<label class="field"><span class="field__label">${l}</span><input class="ov" data-k="${k}" type="number" value="${base[k] ?? 0}"></label>`).join("")}<label class="field"><span class="field__label">Upgrade slots</span><input id="ov-slots" type="number" min="0" max="12" value="${slots ?? ""}" placeholder="?"></label></div>
+      <div class="ov-grid">${ovFields(it, slot, base).map(([k, l, lo, hi]) => `<label class="field"><span class="field__label">${l}${hi != null ? ` <small class="muted">(${lo}–${hi})</small>` : ""}</span><input class="ov" data-k="${k}" type="number" step="${k === "critDmg" ? "0.01" : "1"}" ${lo != null ? `min="${lo}"` : ""} value="${base[k] ?? 0}"></label>`).join("")}<label class="field"><span class="field__label">Upgrade slots</span><input id="ov-slots" type="number" min="0" max="12" value="${slots ?? ""}" placeholder="?"></label></div>
       ${e.override ? `<button id="ov-reset" class="btn btn--sm" type="button">Back to the item's own data</button>` : ""}
       ${stats.length ? `<h3 class="small">Scrolls you can apply here</h3><div class="form-row">
         <label class="field"><span class="field__label">Scroll stat</span><select id="sc-stat">${stats.map((s) => `<option${s === stat ? " selected" : ""}>${esc(s)}</option>`).join("")}</select></label>
@@ -323,7 +368,7 @@ function renderStars() {
 
 // ---------- Market ----------
 async function renderMarket() {
-  const host = $("#view-market");
+  const host = $("#bargains");
   host.innerHTML = tile("Cheapest thief gear by stat", `<div class="form-row">
       <label class="field"><span class="field__label">Category</span><select id="h-cat">${["Earring", "Cape", "Gloves", "Claw", "Hat", "Top", "Bottom", "Overall", "Shoes"].map((c) => `<option${c === (S.hunt?.category || "Earring") ? " selected" : ""}>${c}</option>`).join("")}</select></label>
       <label class="field"><span class="field__label">Stat</span><select id="h-stat">${["luk", "dex", "watk", "str", "critDamage", "critRate"].map((c) => `<option${c === (S.hunt?.stat || "luk") ? " selected" : ""}>${c}</option>`).join("")}</select></label>
@@ -385,13 +430,15 @@ async function main() {
     { name: "meowdb", url: "https://meowdb.com/msclassic", used: "Item stats", ageFrom: "meowdb" },
   ] } });
   status("Loading…");
+  // first visit in this browser: bring back what the hub kept
+  if (!load()) { try { const p = await (await fetch("http://127.0.0.1:8770/api/prefs?keys=sinState")).json(); if (p.prefs?.sinState?.value) Object.assign(S, JSON.parse(p.prefs.sinState.value)); } catch { /* hub off */ } }
   D = await loadAll();
   if (!D.kb) { $("#view-build").innerHTML = tile("Cannot start", `<p class="empty">The knowledge file is missing: ${esc(D.notes.join("; "))}</p>`); return; }
   D.starsBase = JSON.parse(JSON.stringify(D.kb.stars));
   status(D.hub.online ? "Hub connected." : "Hub is off: showing workbook data only.");
   mountSourceBar($("#source-bar"), { label: "Prices", source: { name: "cozy.markets", url: "https://cozy.markets/items?cat=Equip" }, job: { kind: "list-prices", params: { url: "https://cozy.markets/items?sort=level&cat=Equip&job=Thief" } },
     load: async () => { const o = await hub("/api/overview", { ttl: 5000 }); return { capturedAt: o.price_points?.newest || o.scans?.newest, count: o.items }; }, getLabel: "Get new prices" });
-  $("#tabs").addEventListener("click", (e) => { const b = e.target.closest(".tab"); if (b) switchView(b.dataset.view); });
+  $("#tabs")?.addEventListener("click", (e) => { const b = e.target.closest(".tab"); if (b) switchView(b.dataset.view); });
   $("#import-file").addEventListener("change", async (e) => {
     const f = e.target.files[0]; if (!f) return;
     try { const j = parseMarketExport(JSON.parse(await f.text())); imported = { name: f.name, count: j.listings?.length ?? j.rows?.length ?? 0 }; status(`Imported ${f.name}.`); switchView("market"); }
