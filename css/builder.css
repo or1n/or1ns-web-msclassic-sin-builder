@@ -32,3 +32,23 @@
 .slot-hero { display: flex; gap: var(--space-3); align-items: center; }
 .item-icon--lg { width: 64px; height: 64px; image-rendering: pixelated; object-fit: contain; }
 .item-icon { image-rendering: pixelated; }
+
+/* builder: plan cards and chart */
+.planner { margin-top: var(--space-3); }
+.plan-chart-wrap { margin-bottom: var(--space-3); }
+.plan-chart { width: 100%; height: auto; max-height: 260px; }
+.plan-chart text { fill: var(--muted); font-size: 11px; }
+.plan-chart .grid { stroke: var(--border); stroke-width: 1; stroke-dasharray: 3 4; }
+.plan-chart .line { fill: none; stroke: var(--accent); stroke-width: 2.5; }
+.plan-chart .area { fill: color-mix(in srgb, var(--accent) 16%, transparent); stroke: none; }
+.plan-chart .dot { fill: var(--accent); stroke: var(--panel); stroke-width: 2; }
+.pcards { display: grid; grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr)); gap: var(--space-3); }
+.pcard { border: var(--border-w) solid var(--border); border-radius: var(--radius, 8px); background: var(--panel-2); padding: var(--space-3); display: grid; gap: var(--space-2); align-content: start; }
+.pcard.is-main { border-color: var(--accent); }
+.pcard__head { display: flex; justify-content: space-between; align-items: baseline; } .pcard__head h3 { margin: 0; } .pcard__bud { color: var(--gold, var(--accent)); font-weight: 700; }
+.pcard__kpis { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space-2); } .pcard__kpis b { display: block; font-size: 1.15rem; } .pcard__kpis small { color: var(--muted); }
+.psteps { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-1); }
+.pstep { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; gap: var(--space-2); align-items: center; padding: var(--space-1) var(--space-2); background: var(--panel); border-radius: 6px; }
+.pstep__main { display: grid; min-width: 0; } .pstep__main small { color: var(--muted); }
+.pstep__nums { display: grid; justify-items: end; font-variant-numeric: tabular-nums; }
+.pstep__ico img { width: 32px; height: 32px; object-fit: contain; image-rendering: pixelated; }

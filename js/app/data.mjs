@@ -12,6 +12,7 @@ export const SLOT_CATEGORY = { claw: "Claw", gloves: "Gloves", cape: "Cape", ear
 // The site's stat names → the builder's.
 const SITE_STAT = { watk: "watk", luk: "luk", dex: "dex", str: "str", int: "int", wdef: "wdef", mdef: "mdef", acc: "acc", avoid: "avoid", speed: "speed", jump: "jump" };
 
+const reqOf = (h) => { const g = (k) => h.stats?.[k]?.value ?? null; return { level: h.level ?? g("req_level"), str: g("req_str") ?? g("reqStr"), dex: g("req_dex") ?? g("reqDex"), int: g("req_int") ?? g("reqInt"), luk: g("req_luk") ?? g("reqLuk") }; };
 /** An item from the hub (site data) as a builder item. */
 function fromHub(slot, h) {
   const base = {};
@@ -20,7 +21,7 @@ function fromHub(slot, h) {
     if (k === "critDamage" && Number.isFinite(v.value)) base.critDmg = v.value / 100;
     if (k === "critRate" && Number.isFinite(v.value)) base.critRate = v.value / 100;
   }
-  return { id: `hub-${h.id}`, slot, name: h.name, hubId: h.id, base, slots: h.stats?.slots?.value ?? null, price: h.usual ?? null, source: "cozy.markets item data (hub)", job: h.job ?? null, game_id: h.game_id ?? null, status: "site data", asof: h.last_scanned, level: h.level ?? h.stats?.req_level?.value ?? null, icon_url: h.icon_url, note: h.stats?.npc_price?.value ? `NPC price ${h.stats.npc_price.value.toLocaleString("en-US")}` : "" };
+  return { id: `hub-${h.id}`, slot, name: h.name, hubId: h.id, base, slots: h.stats?.slots?.value ?? null, price: h.usual ?? null, source: "cozy.markets item data (hub)", req: reqOf(h), job: h.job ?? null, game_id: h.game_id ?? null, status: "site data", asof: h.last_scanned, level: h.level ?? h.stats?.req_level?.value ?? null, icon_url: h.icon_url, note: h.stats?.npc_price?.value ? `NPC price ${h.stats.npc_price.value.toLocaleString("en-US")}` : "" };
 }
 
 export async function loadAll(log = () => {}) {
@@ -37,17 +38,17 @@ export async function loadAll(log = () => {}) {
     let list = [];
     try { list = await hubEquip(category); } catch { continue; }
     for (const h of list) {
-      const hit = out.kb.items.filter((i) => i.slot === slot && i.match && norm(h.name).includes(norm(i.match)));
+      const hit = out.kb.items.filter((i) => i.slot === slot && ((i.match && norm(h.name).includes(norm(i.match))) || (!i.match && norm(i.name).startsWith(norm(h.name)))));
       if (hit.length) {
-        for (const it of hit) { it.job = it.job ?? h.job ?? null; it.game_id = it.game_id ?? h.game_id ?? null; it.live = it.live && it.live.usual != null && h.usual == null ? it.live : { usual: h.usual, lowest: h.lowest, asof: h.last_scanned, hubId: h.id, icon_url: h.icon_url, level: h.level }; if (h.icon_url) it.icon_url = h.icon_url; if (h.level != null) it.level = h.level; }
-      } else if (Object.keys(h.stats || {}).length || h.usual != null) {
+        for (const it of hit) { it.job = it.job ?? h.job ?? null; it.req = reqOf(h); it.game_id = it.game_id ?? h.game_id ?? null; it.live = it.live && it.live.usual != null && h.usual == null ? it.live : { usual: h.usual, lowest: h.lowest, asof: h.last_scanned, hubId: h.id, icon_url: h.icon_url, level: h.level }; if (h.icon_url) it.icon_url = h.icon_url; if (h.level != null) it.level = h.level; }
+      } else if (Object.keys(h.stats || {}).length || (h.job != null || h.level != null)) {
         out.kb.items.push(fromHub(slot, h));
       }
     }
   }
   // throwing stars: the workbook's sets plus every star the hub knows (price per set = the usual price, W.ATK only where known)
   try {
-    const names = ["Subi", "Wolbi", "Mokbi", "Kumbi", "Tobi", "Steely", "Ilbi", "Hwabi"].map((n) => (n === "Steely" ? "Steely Throwing Knives" : n + " Throwing Stars")).concat(["Icicle"]);
+    const names = ["Subi", "Wolbi", "Mokbi", "Kumbi", "Tobi", "Steely"].map((n) => (n === "Steely" ? "Steely Throwing Knives" : n + " Throwing Stars")).concat(["Icicle"]);
     const found = (await hub(`/api/items/lookup?names=${encodeURIComponent(names.join("|"))}`)).items;
     const slug = (n) => n.toLowerCase().replace(/ throwing (stars|knives)/, "").replace(/[^a-z0-9]+/g, "-");
     for (const h of found) {
@@ -56,6 +57,11 @@ export async function loadAll(log = () => {}) {
       if (k) { k.hubId = h.id; k.icon_url = h.icon_url; if (h.usual != null) { k.live_price = h.usual; } k.game_id = h.game_id ?? null; }
       else out.kb.stars.push({ id, name: slug(h.name).replace(/^./, (c) => c.toUpperCase()), watk: null, per_set: null, price_per_set: h.usual ?? null, source: "cozy.markets (hub)", status: "site data", hubId: h.id, icon_url: h.icon_url, note: "W.ATK and stars per set not read yet: enter them in the Stars slot." });
     }
+  } catch { /* optional */ }
+  // stack sizes and attack from henesys.gg item pages
+  try {
+    const f = await getJson("/data/knowledge/stars.json");
+    for (const x of f.stars) { const k = out.kb.stars.find((s) => s.id === x.id); if (!k) continue; if (x.watk != null && k.watk == null) { k.watk = x.watk; k.watk_source = "henesys.gg"; } if (x.per_set != null && !k.per_set) { k.per_set = x.per_set; k.per_set_source = "henesys.gg"; } }
   } catch { /* optional */ }
   // live claw price tiers (Steel Slain by W.ATT, newest scan)
   try {
