@@ -200,15 +200,21 @@ function renderBuild() {
     slots: slotsList, worn: wornMap, pieces, category: S.pieceCat || S.selected || "all", query: S.pieceQ || "", keepFocus, filters, allFirst: true, wornTitle: "Equipment",
     onWear: (slot, id) => {
       if (slot === "stars") S.stars = { id, sets: S.stars?.sets || 3 };
-      else { S.equips[slot] = { item: id, scrolls: {} }; if (slot === "overall") { delete S.equips.top; delete S.equips.bottom; } if (slot === "top" || slot === "bottom") delete S.equips.overall; }
+      else {
+        S.stash = S.stash || {};
+        S.equips[slot] = { item: id, scrolls: {} };
+        // an overall and top+bottom exclude each other, but what you wore is kept and comes back
+        if (slot === "overall") { for (const k of ["top", "bottom"]) if (S.equips[k]) { S.stash[k] = S.equips[k]; delete S.equips[k]; } }
+        if (slot === "top" || slot === "bottom") { if (S.equips.overall) { S.stash.overall = S.equips.overall; delete S.equips.overall; } for (const k of ["top", "bottom"]) if (!S.equips[k] && S.stash[k]) { S.equips[k] = S.stash[k]; delete S.stash[k]; } }
+      }
       S.selected = slot; save(); renderBuild();
     },
-    onClear: (slot) => { if (slot === "stars") S.stars = { id: null, sets: 0 }; else delete S.equips[slot]; save(); renderBuild(); },
+    onClear: (slot) => { if (slot === "stars") S.stars = { id: null, sets: 0 }; else { delete S.equips[slot]; if (slot === "overall" && S.stash) for (const k of ["top", "bottom"]) if (S.stash[k] && !S.equips[k]) { S.equips[k] = S.stash[k]; delete S.stash[k]; } } save(); renderBuild(); },
     onCategory: (c) => { S.pieceCat = c; if (c !== "all") S.selected = c; save(); draw(); renderSlotDetail(computeBuild(D.kb, S)); },
     onQuery: (t) => { S.pieceQ = t; draw(true); },
     onFilter: (f) => { S.pieceJob = f.job; S.pieceLvMin = f.lvMin; S.pieceLvMax = f.lvMax; save(); draw(); },
     onSelect: (slot) => { S.selected = slot; save(); renderSlotDetail(computeBuild(D.kb, S)); },
-    onEnable: () => { delete S.equips.overall; save(); renderBuild(); },
+    onEnable: () => { S.stash = S.stash || {}; if (S.equips.overall) { S.stash.overall = S.equips.overall; delete S.equips.overall; } for (const k of ["top", "bottom"]) if (S.stash[k] && !S.equips[k]) { S.equips[k] = S.stash[k]; delete S.stash[k]; } save(); renderBuild(); },
   });
   draw();
   renderSlotDetail(b);
