@@ -2,6 +2,7 @@
 import { initShell } from "../../../../../shared/js/shell.mjs";
 import { mountSourceBar } from "../../../../../shared/js/source-bar.mjs";
 import { renderEquipWindow } from "../../../../../shared/js/equip-window.mjs";
+import { renderPiecePicker } from "../../../../../shared/js/piece-picker.mjs";
 import { renderStatWindow } from "../../../../../shared/js/stat-window.mjs";
 import { hub, hubUrl, getNewData } from "../../../../../shared/js/hub.mjs";
 import { computeBuild, suggestUpgrades, slotsLeft, itemById, scrollFor, TIERS, pricePerStar, setsFor } from "../planner/build.mjs";
@@ -57,7 +58,7 @@ function renderBuild() {
         <label class="field"><span class="field__label">Budget (meso)</span><input id="budget" type="number" min="0" step="100000" value="${esc(S.budget)}"></label>`, { sub: `items ${meso(b.cost.items)} · scrolls ${meso(b.cost.scrolls)} · stars ${meso(b.cost.stars)}` })}
     </div>
     <div class="build-main">
-      <div class="col"><div id="eqw"></div><div id="slot-detail"></div></div>
+      <div class="col"><div class="seg" role="group" aria-label="Equipment view"><button type="button" class="seg__btn" data-eqview="pieces" aria-pressed="${S.eqView !== "window"}">Pieces</button><button type="button" class="seg__btn" data-eqview="window" aria-pressed="${S.eqView === "window"}">Equip window</button></div><div id="eqw"></div><div id="slot-detail"></div></div>
       <div class="col">
         ${tile("Damage per star throw", `<div class="kpis"><div class="kpi"><b>${fmt(b.avg, 1)}</b><small>average (crit-weighted)</small></div><div class="kpi"><b>${fmt(b.min, 1)}</b><small>min</small></div><div class="kpi"><b>${fmt(b.max, 1)}</b><small>max</small></div></div>
           ${b.wear.length ? `<ul class="warn-list">${b.wear.map((w) => `<li>${esc(w)}</li>`).join("")}</ul>` : ""}
@@ -72,6 +73,8 @@ function renderBuild() {
   renderStatWindow($("#statw"), { rows: statRows(b), onInput: (id, v) => { S.character[id] = v; save(); renderBuild(); } });
   const worn = {};
   for (const [slot, e] of Object.entries(S.equips)) { const it = itemById(D.kb, e.item); if (it && SLOT_CELL[slot]) worn[SLOT_CELL[slot]] = { name: it.id }; }
+  document.querySelectorAll("[data-eqview]").forEach((bt) => bt.addEventListener("click", () => { S.eqView = bt.dataset.eqview; save(); renderBuild(); }));
+  if (S.eqView === "window") {
   renderEquipWindow($("#eqw"), {
     slots: worn, choices: D.choices, selected: SLOT_CELL[S.selected] || null,
     stars: { sets: S.stars?.sets || 0, perSet: star?.per_set || 0, total: b.starsTotal || 0, watk: star?.watk ?? null },
@@ -80,6 +83,21 @@ function renderBuild() {
     onSelect: (cell) => { S.selected = CELL_SLOT[cell]; save(); renderBuild(); },
     onStarsClick: () => switchView("stars"),
   });
+  } else {
+    const slotsList = Object.keys(D.kb.slot_labels).filter((k) => k !== "overall" || D.kb.items.some((i) => i.slot === "overall")).map((k) => ({ key: k, label: D.kb.slot_labels[k] }));
+    const asPiece = (it) => ({ id: it.id, slot: it.slot, name: it.name, level: it.level, price: it.live?.usual ?? it.price, icon: it.icon_url ? "http://127.0.0.1:8770" + it.icon_url : null, stats: statChips(it.base, { slots: it.slots }) });
+    const wornMap = {};
+    for (const [slot, e] of Object.entries(S.equips)) { const it = itemById(D.kb, e.item); if (it) wornMap[slot] = asPiece(it); }
+    const draw = (keepFocus = false) => renderPiecePicker($("#eqw"), {
+      slots: slotsList, worn: wornMap, pieces: D.kb.items.map(asPiece), category: S.pieceCat || S.selected || "all", query: S.pieceQ || "", keepFocus,
+      onWear: (slot, id) => { S.equips[slot] = { item: id, scrolls: {} }; S.selected = slot; save(); renderBuild(); },
+      onClear: (slot) => { delete S.equips[slot]; save(); renderBuild(); },
+      onCategory: (c) => { S.pieceCat = c; if (c !== "all") S.selected = c; save(); draw(); },
+      onQuery: (t) => { S.pieceQ = t; draw(true); },
+      onSelect: (slot) => { S.selected = slot; save(); renderSlotDetail(computeBuild(D.kb, S)); },
+    });
+    draw();
+  }
   renderSlotDetail(b);
   $("#budget").addEventListener("change", (e) => { S.budget = Math.max(0, Number(e.target.value) || 0); save(); renderBuild(); });
 }
