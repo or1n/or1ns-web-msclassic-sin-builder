@@ -13,7 +13,7 @@ import { loadAll, equipChoices } from "./data.mjs";
 const $ = (s, r = document) => r.querySelector(s);
 const CELL_SLOT = { weapon: "claw", ear: "earring", hat: "hat", top: "top", bottom: "bottom", gloves: "gloves", cape: "cape", shoes: "shoes", pet: "pet" };
 const SLOT_CELL = Object.fromEntries(Object.entries(CELL_SLOT).map(([c, s]) => [s, c]));
-const KEY = "sin-builder.state.v1";
+const KEY = "sin-builder.state.v2";
 const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || null; } catch { return null; } };
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { /* storage blocked */ } };
 
@@ -27,7 +27,7 @@ const status = (t) => { $("#status").textContent = t; };
 const setStarsInPlan = () => D.kb.stars.find((s) => s.id === S.stars?.id);
 
 // ---------- Build ----------
-const CHAR0 = { level: 50, baseStr: 4, baseDex: 60, baseLuk: 193, baseInt: 4, apPerLevel: 5, manual: true, mastery: 20, warriorPot: true, cider: false, critSkill: true };
+const CHAR0 = { level: 47, baseStr: 4, baseDex: 28, baseLuk: 219, baseInt: 4, apPerLevel: 5, extraAp: 9, manual: true, mastery: 20, warriorPot: true, cider: false, critSkill: true };
 const charOf = () => ({ ...CHAR0, ...S.character });
 const SLOT_ORDER_UI = ["hat", "earring", "overall", "top", "bottom", "cape", "gloves", "shoes", "claw", "stars", "pet"];
 const UI_LABEL = { hat: "Hat", earring: "Earring", overall: "Overall", top: "Top", bottom: "Bottom", cape: "Cape", gloves: "Gloves", shoes: "Shoes", claw: "Weapon (claw)", stars: "Stars", pet: "Pet equip" };
@@ -48,7 +48,7 @@ function avatarUrl() {
 
 function statRows(b) {
   const c = charOf();
-  const totalAp = c.apPerLevel * (c.level - 1);
+  const totalAp = c.apPerLevel * (c.level - 1) + (c.extraAp || 0);
   const spent = (c.baseStr - 4) + (c.baseDex - 4) + (c.baseInt - 4) + (c.baseLuk - 4);
   const left = totalAp - spent;
   const g = b.gear;
@@ -56,6 +56,7 @@ function statRows(b) {
     { kind: "pink", label: "LEVEL", input: { id: "level", value: c.level, min: 1, max: 200 } },
     { kind: "pink", label: "JOB", value: D.kb.character.job },
     { kind: "pink", label: "AP LEFT", value: String(left), note: left < 0 ? "over by " + -left : `of ${totalAp}` },
+    { kind: "pink", label: "EXTRA AP", input: { id: "extraAp", value: c.extraAp || 0, min: 0, max: 100 }, note: "quests etc." },
     { kind: "sep" },
     { kind: "green", label: "BASE STR", input: { id: "baseStr", value: c.baseStr, min: 4, max: 999 }, note: `+${g.str} gear` },
     { kind: "green", label: "BASE DEX", input: { id: "baseDex", value: c.baseDex, min: 4, max: 999 }, note: `+${g.dex} gear` },
@@ -88,7 +89,7 @@ function renderBuild() {
   const adv = suggestUpgrades(D.kb, S, { budgetLeft: left, limit: 8 });
   const budgetK = Math.round(S.budget / 1000);
   host.innerHTML = `<div class="build3">
-    <div class="col build3__left"><div id="eq"></div><div id="slot-detail"></div>
+    <div class="col build3__left"><div class="cluster"><button id="preset" class="btn btn--sm" type="button" title="Fills the equipment with the gear you listed (level 47 Assassin). Items the hub does not know yet are skipped.">Load my level 47 Sin</button><span id="preset-msg" class="small muted" role="status"></span></div><div id="eq"></div><div id="slot-detail"></div>
       ${tile("Best next upgrade", adv.suggestions.length ? table({ columns: [
         { key: "icon", label: "", cell: (r) => (r.icon ? `<img class="item-icon" src="${esc(r.icon)}" alt="" loading="lazy">` : ""), value: () => 0 },
         { key: "label", label: "Buy" }, { key: "cost", label: "Cost", num: true, cell: (r) => meso(r.cost) },
@@ -113,19 +114,42 @@ function renderBuild() {
         ${b.wear.length ? `<ul class="warn-list">${b.wear.map((w) => `<li>${esc(w)}</li>`).join("")}</ul>` : ""}
         ${b.missing.length ? `<p class="small muted">Missing prices: ${esc(b.missing.join("; "))}. They count as 0 in the total.</p>` : ""}`, { sub: "Workbook formula, verified against the spreadsheet." })}
     </div></div>`;
-  renderStatWindow($("#statw"), { rows: statRows(b), onInput: (id, v) => { S.character[id] = v; save(); renderBuild(); } });
+  renderStatWindow($("#statw"), { rows: statRows(b), onInput: (id, v) => {
+    const c = charOf(); const base = ["baseStr", "baseDex", "baseInt", "baseLuk"];
+    if (base.includes(id)) { const total = c.apPerLevel * (c.level - 1) + (c.extraAp || 0); const others = base.filter((k) => k !== id).reduce((a, k) => a + (c[k] - 4), 0); v = Math.max(4, Math.min(v, 4 + total - others)); }   // you cannot spend more AP than you have
+    S.character[id] = v; save(); renderBuild();
+  } });
   host.querySelectorAll("[data-c]").forEach((i) => i.addEventListener("change", () => { S.character[i.dataset.c] = Number(i.value) || 0; save(); renderBuild(); }));
   host.querySelectorAll("[data-cb]").forEach((i) => i.addEventListener("change", () => { S.character[i.dataset.cb] = i.checked; save(); renderBuild(); }));
   $("#avatar").addEventListener("error", (e) => { e.target.style.opacity = ".25"; });
   $("#auto-split").addEventListener("click", () => {
     const c = charOf(); const auto = computeBuild(D.kb, { ...S, character: { ...c, manual: false } });
-    const total = c.apPerLevel * (c.level - 1) + 16, baseDex = Math.max(4, auto.autoBaseDex);
+    const total = c.apPerLevel * (c.level - 1) + (c.extraAp || 0) + 16, baseDex = Math.max(4, auto.autoBaseDex);
     S.character.baseDex = baseDex; S.character.baseLuk = Math.max(4, total - baseDex - c.baseStr - c.baseInt); save(); renderBuild();
   });
   $("#budget").addEventListener("change", (e) => { S.budget = Math.min(100000, Math.max(1, Number(e.target.value) || 1)) * 1000; save(); renderBuild(); });
   host.querySelectorAll(".bud-q").forEach((bt) => bt.addEventListener("click", () => { S.budget = Number(bt.dataset.k) * 1000; save(); renderBuild(); }));
 
   // Equipment: every piece on the left, what you wear on the right (Overall and Top+Bottom exclude each other)
+  $("#preset").addEventListener("click", () => {
+    const find = (slot, ...names) => D.kb.items.find((i) => i.slot === slot && names.some((n) => i.name.toLowerCase().includes(n)));
+    const want = [
+      ["hat", ["dark pilfer"], { base: { luk: 4, wdef: 34, acc: 7 }, slots: 0 }],
+      ["top", ["marine shadow"], { base: { dex: 4 } }],
+      ["bottom", ["marine shadow"], { base: { dex: 4 } }],
+      ["cape", ["black justice"], { base: { luk: 2 }, slots: 4 }],
+      ["gloves", ["dark cleave"], { base: { dex: 4 } }],
+      ["shoes", ["black green-lined"], { base: { dex: 4 }, slots: 0 }],
+      ["earring", ["emerald"], { base: { luk: 2, critDmg: 0.02 }, slots: 2 }],
+      ["claw", ["steel avarice"], { base: { watk: 35 }, slots: 0 }],
+    ];
+    const missing = [];
+    S.equips = {};
+    for (const [slot, names, ov] of want) { const it = find(slot, ...names); if (it) S.equips[slot] = { item: it.id, scrolls: {}, override: ov }; else missing.push(names[0]); }
+    S.character = { ...S.character, level: 47, baseStr: 4, baseDex: 28, baseInt: 4, baseLuk: 219, extraAp: 9 };
+    save(); renderBuild();
+    $("#preset-msg").textContent = missing.length ? `Not in the hub yet: ${missing.join(", ")}.` : "Loaded.";
+  });
   const hasOverall = !!S.equips.overall;
   const slotsList = SLOT_ORDER_UI.map((k) => ({ key: k, label: UI_LABEL[k], disabled: hasOverall && (k === "top" || k === "bottom") ? "Overall worn (click to use top and bottom)" : "" }));
   const wornMap = {};
@@ -154,7 +178,7 @@ function renderBuild() {
 const c0 = () => charOf();
 const setStars = () => D.kb.stars.find((s) => s.id === S.stars?.id) || null;
 
-const OV_FIELDS = [["watk", "W.ATK"], ["str", "STR"], ["dex", "DEX"], ["int", "INT"], ["luk", "LUK"], ["wdef", "W.DEF"], ["mdef", "M.DEF"], ["acc", "ACC"], ["avoid", "AVOID"]];
+const OV_FIELDS = [["watk", "W.ATK"], ["critDmg", "Crit dmg (fraction)"], ["str", "STR"], ["dex", "DEX"], ["int", "INT"], ["luk", "LUK"], ["wdef", "W.DEF"], ["mdef", "M.DEF"], ["acc", "ACC"], ["avoid", "AVOID"]];
 function renderStarsEditor(host) {
   const star = setStars();
   host.innerHTML = tile("Stars", `<div class="form-row">
@@ -304,22 +328,26 @@ async function renderMarket() {
       <label class="field"><span class="field__label">At least</span><input id="h-min" type="number" min="0" value="${S.hunt?.min ?? 1}"></label>
       <label class="field"><span class="field__label">Max level</span><input id="h-lvl" type="number" min="0" value="${S.hunt?.maxLevel ?? 50}"></label>
       <label class="field"><span class="field__label">Listed within (h)</span><input id="h-win" type="number" min="0" value="${S.hunt?.within ?? 1}"></label>
-      <button id="h-go" class="btn btn--primary" type="button">Filter saved scan</button></div><div id="hunt-out"><p class="empty">Loading…</p></div>`,
-    { sub: "Re-filters the scan already saved in the hub: no new page loads. To refresh the scan, use “Get new data” in the bar above or scan from the extension panel on cozy.markets." });
+      <button id="h-go" class="btn btn--primary" type="button">Filter</button></div><div id="hunt-out"><p class="empty">Loading…</p></div>`,
+    { sub: "Re-filters the scan already saved in the hub: no new page loads. To refresh the scan, use “Get new prices” in the bar above, or the scan buttons in Scroll Lab." });
   const run = async () => {
     S.hunt = { category: $("#h-cat").value, stat: $("#h-stat").value, min: Number($("#h-min").value), maxLevel: Number($("#h-lvl").value), within: Number($("#h-win").value) }; save();
-    const p = new URLSearchParams({ category: S.hunt.category, stat: S.hunt.stat, min: S.hunt.min, within: S.hunt.within, maxLevel: S.hunt.maxLevel, limit: 100 });
+    const q = (within) => new URLSearchParams({ category: S.hunt.category, stat: S.hunt.stat, min: S.hunt.min, ...(within ? { within } : {}), maxLevel: S.hunt.maxLevel, limit: 100 });
     try {
-      const r = await hub(`/api/hunt?${p}`, { ttl: 0 });
+      let r = await hub(`/api/hunt?${q(S.hunt.within * 60)}`, { ttl: 0 });   // the hub counts minutes; the box says hours
+      let note = "";
+      if (!(r.rows || []).length) { const all = await hub(`/api/hunt?${q(0)}`, { ttl: 0 }); if ((all.rows || []).length) { r = all; note = `<p class="small neg">Nothing matching was listed in the last ${S.hunt.within} h in the saved scan. These are the newest matches that are saved (${all.rows.length}); the scan itself is older than your window, so scan again for fresh ones.</p>`; } }
       const rows = (r.rows || r.items || []).map((x) => ({ ...x, price: x.price ?? x.unit_price }));
       const draw = () => { $("#hunt-out").innerHTML = rows.length ? table({ columns: [
         { key: "name", label: "Item" }, { key: "level", label: "Lv", num: true }, { key: "value", label: S.hunt.stat.toUpperCase(), num: true, cell: (x) => fmt(x.value ?? x.stat_value) },
         { key: "price", label: "Price", num: true, cell: (x) => meso(x.price) }, { key: "listed_at", label: "Listed", cell: (x) => (x.listed_at ? esc(ago(x.listed_at)) : "—") }, { key: "stock", label: "Stock", num: true },
-      ], rows, sort: sorts.hunt }) : `<p class="empty">No saved listing matches. Scan this category first (extension panel on cozy.markets, “Hunt”).</p>`; };
+      ], rows, sort: sorts.hunt }) : `<p class="empty">No saved listing has that stat at all. Scan this category first (Scroll Lab: “Scan the shown …”).</p>`; };
       draw(); bindSort($("#hunt-out"), sorts.hunt, draw);
+      if (note) $("#hunt-out").insertAdjacentHTML("afterbegin", note);
     } catch (e) { $("#hunt-out").innerHTML = `<p class="empty">Could not read the hunt from the hub: ${esc(e.message)}</p>`; }
   };
   $("#h-go").addEventListener("click", run);
+  ["#h-cat", "#h-stat", "#h-min", "#h-lvl", "#h-win"].forEach((id) => $(id).addEventListener("change", run));
   run();
   if (imported) host.insertAdjacentHTML("beforeend", tile("Imported market export", `<p class="small">${esc(imported.name)}: ${fmt(imported.count)} listings. Imported into this session; the hub keeps its own copy when the extension saves it.</p>`));
 }
@@ -340,7 +368,7 @@ function renderSources() {
 }
 
 // ---------- plumbing ----------
-const renderers = { build: renderBuild, items: renderItems, routes: renderRoutes, stars: renderStars, market: renderMarket, sources: renderSources };
+const renderers = { build: renderBuild, market: renderMarket };
 function switchView(v) {
   document.querySelectorAll(".tab").forEach((t) => { const on = t.dataset.view === v; t.classList.toggle("is-active", on); t.setAttribute("aria-selected", String(on)); });
   document.querySelectorAll(".view").forEach((s) => s.classList.toggle("is-active", s.id === "view-" + v));
