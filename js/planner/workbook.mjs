@@ -131,10 +131,10 @@ renderFooter($("site-footer"), {
     { name: "sixpath.wiki", url: "https://sixpath.wiki/", used: "shoe stats (cited in the workbook)" },
   ],
   apps: [
-    { name: "Thief Planner", url: "planner.html" },
+    { name: "Sin Builder", url: "planner.html" },
     { name: "Assassin workbook", url: "workbook.html", here: true },
-    { name: "Pot Checker", url: "http://127.0.0.1:8765/" },
-    { name: "Cash Portfolio", url: "http://127.0.0.1:8766/" },
+    { name: "Potion Market", url: "http://127.0.0.1:8765/" },
+    { name: "NX Portfolio", url: "http://127.0.0.1:8766/" },
   ],
 });
 
