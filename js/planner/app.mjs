@@ -1,5 +1,5 @@
 // Thief Planner page wiring. Maths lives in math.mjs; reference data in ../../data/planner-data.json.
-import { initTabs, initTheme } from "../../../shared/js/ui.mjs";
+import { initTabs, initTheme, initNavSwitch } from "../../../shared/js/ui.mjs";
 import { initMapleCursor, bindCursorSize } from "../../../shared/js/cursor.mjs";
 import { starDamage } from "./damage.mjs";
 import { renderEquipWindow } from "../../../shared/js/equip-window.mjs";
@@ -27,6 +27,7 @@ state.equip ??= {};
 state.mesos ??= 0;
 
 // Tabs: shared controller (arrow keys, aria-selected) from shared/js/ui.mjs
+initNavSwitch($("nav-btn"));
 initTheme({ button: $("theme-btn"), icon: $("theme-icon"), key: "msclassic.theme" });
 initMapleCursor();
 bindCursorSize($("cursor-size"), $("cursor-size-out"));
