@@ -3,6 +3,7 @@
 import { starDamage } from "./damage.mjs";
 import { freshness } from "./freshness.mjs";
 import { renderFooter } from "../../../shared/js/footer.mjs";
+import { cleanRows, summarize } from "../market/analyze.mjs";
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -73,6 +74,27 @@ async function main() {
   $("inputs").innerHTML = `<table class="sort-table"><thead><tr><th>Parameter</th><th>Value</th><th>Source / note</th></tr></thead><tbody>${
     inputs.filter((r) => r.B && r.C !== undefined).map((r) => `<tr><td>${esc(r.B)}</td><td>${esc(r.C)}</td><td>${esc(r.D)}</td></tr>`).join("")
   }</tbody></table>`;
+
+  // Market: latest 24-hour scan per item, read from the hub (msclassic/data/cozy-markets)
+  try {
+    const { items } = await (await fetch("/api/market/latest")).json();
+    if (!items.length) {
+      $("market").innerHTML = '<p class="tile__sub">No cozy.markets scans yet. Scan items with the extension; they appear here.</p>';
+    } else {
+      $("market").innerHTML = items.map((it) => {
+        const rec = it.record;
+        const raw = (rec.item.listings || []).map((l) => ({ price: l.price, watk: l.watk, slots: l.slots ?? 0, maxSlots: l.max_slots ?? 7 }));
+        const { kept, dropped } = cleanRows(raw);
+        const sum = summarize(kept);
+        const age = Math.max(0, Math.floor((Date.now() - Date.parse(rec.captured_at)) / 86400000));
+        const rows = sum.map((r) => `<tr><td>${esc(r.type)}</td><td>${r.watk}</td><td>${r.listings}</td><td>${fmt(r.min)}</td><td>${fmt(r.p25)}</td><td>${fmt(r.median)}</td><td>${fmt(r.p75)}</td><td>${fmt(r.max)}</td></tr>`).join("");
+        return `<section><h3>${esc(rec.item.item_name)} <small>ID ${it.item_id} · scanned ${esc(new Date(rec.captured_at).toLocaleString("en-GB"))} (${age} day${age === 1 ? "" : "s"} old) · ${raw.length} listings, ${dropped.absurd} dropped as absurd, ${dropped.noStats} without stats</small></h3>
+        <table class="sort-table"><thead><tr><th>Type</th><th>W.Att</th><th>Listings</th><th>Min</th><th>25%</th><th>Median</th><th>75%</th><th>Max</th></tr></thead><tbody>${rows}</tbody></table></section>`;
+      }).join("");
+    }
+  } catch {
+    $("market").innerHTML = '<p class="tile__sub">The hub is not running, so market scans are not shown.</p>';
+  }
 
   // Findings from the research conversation (data/assassin-findings.json), with status and source on every row
   const findings = await (await fetch("/data/workbook/assassin-findings.json")).json();
