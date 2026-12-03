@@ -21,3 +21,14 @@
 .empty { color: var(--muted); margin: 0; }
 .slot-detail { display: grid; gap: var(--space-2); }
 .scroll-pick { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space-2); }
+
+/* Build: pieces and equipment left, character right */
+.build3 { display: grid; gap: var(--space-3); grid-template-columns: minmax(0, 2.3fr) minmax(280px, 1fr); align-items: start; }
+.build3 > .col { display: grid; gap: var(--space-3); min-width: 0; }
+@media (max-width: 1150px) { .build3 { grid-template-columns: minmax(0, 1fr); } }
+.avatar-tile { display: grid; justify-items: center; gap: var(--space-1); padding: var(--space-3); background: radial-gradient(circle at 50% 55%, var(--accent-bg, rgba(240,149,46,.15)), transparent 65%), var(--panel); }
+.avatar { width: auto; height: 170px; min-width: 96px; image-rendering: pixelated; object-fit: contain; }
+.ov-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(5.5rem, 1fr)); gap: var(--space-2); }
+.slot-hero { display: flex; gap: var(--space-3); align-items: center; }
+.item-icon--lg { width: 64px; height: 64px; image-rendering: pixelated; object-fit: contain; }
+.item-icon { image-rendering: pixelated; }
