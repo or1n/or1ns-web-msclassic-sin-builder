@@ -21,8 +21,6 @@
 .build3 { display: grid; gap: var(--space-3); grid-template-columns: minmax(0, 2.3fr) minmax(280px, 1fr); align-items: start; }
 .build3 > .col { display: grid; gap: var(--space-3); min-width: 0; }
 @media (max-width: 1150px) { .build3 { grid-template-columns: minmax(0, 1fr); } }
-.avatar-tile { display: grid; justify-items: center; gap: var(--space-1); padding: var(--space-3); background: radial-gradient(circle at 50% 55%, var(--accent-bg, rgba(240,149,46,.15)), transparent 65%), var(--panel); }
-.avatar { width: auto; height: 170px; min-width: 96px; image-rendering: pixelated; object-fit: contain; }
 .ov-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(5.5rem, 1fr)); gap: var(--space-2); }
 .slot-hero { display: flex; gap: var(--space-3); align-items: center; }
 .item-icon--lg { width: 64px; height: 64px; image-rendering: pixelated; object-fit: contain; }
@@ -89,7 +87,7 @@
 .range { width: 100%; accent-color: var(--accent); }
 .budget-row, .build-mid, .slot-detail { gap: var(--space-4); }
 
-.bt--char .avatar { background: none; border: 0; box-shadow: none; }
+.bt--char .character-view { background: none; border: 0; box-shadow: none; }
 .bt--char .avatar-tile { background: none; }
 
 .bt--char { display: grid; align-content: start; gap: var(--space-3); border: var(--border-w) solid var(--border); background: var(--panel); }
@@ -100,7 +98,6 @@
 .ov-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(6.5rem, 1fr)); gap: var(--space-4) var(--space-3); }
 .ov-grid .field { display: grid; gap: var(--space-1); }
 .ov-grid .field__label { font-size: var(--text-xs); color: var(--muted); }
-.ov-grid .stepper { width: 100%; }
 
 .look-buttons { display: flex; gap: var(--space-2); justify-content: center; padding: var(--space-2) var(--space-3) var(--space-3); }
 .look-btn { display: grid; justify-items: center; gap: 2px; padding: var(--space-2) var(--space-3); background: transparent; border: var(--border-w) solid transparent; color: inherit; cursor: pointer; min-width: 4.2rem; }
@@ -142,7 +139,6 @@
 .gender-toggle { display: flex; gap: var(--space-2); margin-top: var(--space-2); }
 .pp-tile__stats { display: block; font-size: .68rem; color: var(--muted); line-height: 1.2; white-space: normal; text-align: center; }
 .look-row { max-width: 32rem; margin: 0 0 var(--space-3); }
-.avatar-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
 .gender-btn { height: var(--control-h); padding: 0 var(--space-4); border: var(--border-w) solid var(--accent); background: color-mix(in srgb, var(--accent) 18%, var(--panel-2)); color: var(--fg); font: inherit; font-weight: 700; cursor: pointer; border-radius: 999px; }
 .gender-btn:hover { background: color-mix(in srgb, var(--accent) 32%, var(--panel-2)); }
 .avatar-tile #statw .statw { border: 0; box-shadow: none; background: transparent; }
@@ -161,19 +157,18 @@
 .gender-btn { height: 1.9rem; padding: 0 var(--space-3); }
 .citizen-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .citizen-grid .field__label { font-size: .68rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.avatar-tile { overflow: visible; }
 .bt--char #statw { padding: 0; }
 
 /* Stats without inner outlines, as wide as the citizenship block; the third column has room for every row */
 .build-top__grid { grid-template-rows: 40rem 40rem; }
 .bt--char .statw, .bt--char .statw__body { border: 0; background: none; box-shadow: none; padding: 0; width: 100%; }
 .bt--char .statw__row { width: 100%; }
-.bt--char .avatar { width: 72px; height: 72px; }
+.bt--char .character-view { width: 72px; height: 72px; }
 .bt--char .gender-btn { width: auto; }
 
 /* Stats as wide as the citizenship block: no side padding around them; bigger avatar */
 .bt--char .avatar-tile { padding: var(--space-2); } .bt--char #statw, .bt--char .statw { padding: 0; margin: 0; width: 100%; }
-.bt--char .statw__row { grid-template-columns: 6.2rem minmax(0, 1fr); } .bt--char .avatar { width: 108px; height: 108px; }
+.bt--char .statw__row { grid-template-columns: 6.2rem minmax(0, 1fr); } .bt--char .character-view { width: 108px; height: 108px; }
 .citizen-details { width: 100%; }
 
 /* Skin tiles: a bigger head (cropped from the character sprite where the shop icon is wrong) and a name that fills the tile */
@@ -189,13 +184,10 @@
 /* Citizenship and crafting: fits the stats width, with space between the boxes */
 .citizen-grid { gap: var(--space-3); padding: var(--space-2) var(--space-2) 0; box-sizing: border-box; width: 100%; }
 .citizen-grid .field { min-width: 0; } .citizen-grid .field > .stepper, .citizen-grid .field input, .citizen-grid .field .pick-btn { width: 100%; min-width: 0; }
-.bt--char .avatar { width: 162px; height: 162px; } 
+.bt--char .character-view { width: 162px; height: 162px; } 
 
 /* Third column: header like the other columns, room under it, steppers that stay inside their boxes, no collapse effects */
 .bt--char .avatar-row { padding-top: var(--space-4); }
-.citizen-grid .stepper { display: grid; grid-template-columns: 1.7rem minmax(0, 1fr) 1.7rem; width: 100%; min-width: 0; box-sizing: border-box; }
-.citizen-grid .stepper button { width: 1.7rem; padding: 0; }
-.citizen-grid .stepper input { min-width: 0; padding: 0 2px; text-align: center; }
 .bt--char *, .bt--char details, .bt--char summary { transition: none !important; animation: none !important; box-shadow: none; }
 .bt--char details::details-content { transition: none !important; }
 .bt--char .gender-btn:focus-visible { box-shadow: 0 0 0 2px var(--accent); }
