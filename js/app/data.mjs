@@ -80,7 +80,7 @@ export async function loadAll(log = () => {}) {
     const found = (await hub(`/api/items/lookup?names=${encodeURIComponent(PET_EQUIPS.join("|"))}`)).items || [];
     for (const name of PET_EQUIPS) {
       const h = found.find((x) => norm(x.name) === norm(name));
-      out.kb.items.push({ id: "pet-" + norm(name).replace(/ /g, "-"), slot: "pet", name, base: {}, slots: 5, price: h?.usual ?? null, hubId: h?.id ?? null, icon_url: h?.icon_url ?? null, game_id: h?.game_id ?? null, level: null, job: null, req: {}, status: h?.usual != null ? "site data" : "unverified", source: h?.usual != null ? "cozy.markets (hub)" : "cash shop", asof: h?.last_scanned ?? null, note: "Cash shop 3,200 NXC · 5 slots · tradable once if bought with NX", live: h ? { usual: h.usual, hubId: h.id, icon_url: h.icon_url } : null });
+      out.kb.items.push({ id: "pet-" + norm(name).replace(/ /g, "-"), slot: "pet", name, base: {}, slots: 5, price: h?.usual ?? null, hubId: h?.id ?? null, icon_url: h?.icon_url ?? (h?.game_id ? `https://meso.watch/data/icons/cash-${String(h.game_id).padStart(8, "0")}.png` : null), game_id: h?.game_id ?? null, level: null, job: null, req: {}, status: h?.usual != null ? "site data" : "unverified", source: h?.usual != null ? "cozy.markets (hub)" : "cash shop", asof: h?.last_scanned ?? null, note: "Cash shop 3,200 NXC · 5 slots · tradable once if bought with NX", live: h ? { usual: h.usual, hubId: h.id, icon_url: h.icon_url } : null });
     }
   } catch { /* optional */ }
   // throwing stars: the workbook's sets plus every star the hub knows (price per set = the usual price, W.ATK only where known)
