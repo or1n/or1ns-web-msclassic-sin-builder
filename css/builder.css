@@ -133,3 +133,7 @@
 .char-row .look-buttons { display: flex; gap: var(--space-1); }
 .look-btn { width: 3rem; height: 3rem; padding: 0; display: grid; place-items: center; background: var(--panel-2); border: var(--border-w) solid var(--border); cursor: pointer; }
 .look-btn.is-on { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 45%, transparent); }
+
+/* Smoothness: tiles far down a long list are not drawn until needed */
+.pp__grid .pp-tile { content-visibility: auto; contain-intrinsic-size: 96px 96px; }
+.planner, #bargains-box { content-visibility: auto; contain-intrinsic-size: 600px; }

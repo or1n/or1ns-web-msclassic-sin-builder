@@ -4,7 +4,8 @@ import { mountSourceBar } from "../../../../../shared/js/source-bar.mjs";
 import { renderPiecePicker } from "../../../../../shared/js/piece-picker.mjs";
 import { renderStatWindow } from "../../../../../shared/js/stat-window.mjs";
 import { hub, hubUrl, getNewData } from "../../../../../shared/js/hub.mjs";
-import { computeBuild, suggestUpgrades, slotsLeft, itemById, scrollFor, TIERS, pricePerStar, setsFor } from "../planner/build.mjs";
+import { STAT_LABEL } from "../../../../../shared/js/scrolls-catalog.mjs";
+import { computeBuild, scrollEffect, suggestUpgrades, slotsLeft, itemById, scrollFor, TIERS, pricePerStar, setsFor } from "../planner/build.mjs";
 import { comparePaths } from "../planner/math.mjs";
 import { parseMarketExport } from "../planner/math.mjs";
 import { renderPlanner } from "./planner-view.mjs";
@@ -150,9 +151,12 @@ const snapshot = () => JSON.parse(JSON.stringify({ equips: S.equips, stash: S.st
 const syncPreset = () => { if (S.activePreset && S.presets?.[S.activePreset]) S.presets[S.activePreset] = snapshot(); };
 function presetBar() {
   const names = Object.keys(S.presets || {});
-  return `<div class="preset-bar" role="group" aria-label="Presets">${names.map((n) => `<span class="preset-chip${S.activePreset === n ? " is-on" : ""}"><button type="button" class="chip-btn${S.activePreset === n ? " is-on" : ""}" data-preset="${esc(n)}" aria-pressed="${S.activePreset === n}">${esc(n)}</button><button type="button" class="preset-x" data-preset-del="${esc(n)}" aria-label="Delete preset ${esc(n)}" title="Delete this preset">×</button></span>`).join("")}${names.includes("My level 47 Sin") ? "" : `<button type="button" id="preset" class="chip-btn" title="Fills the equipment with the gear you listed (level 47 Assassin)">My level 47 Sin</button>`}<span class="preset-new"><input id="preset-name" type="text" placeholder="Name this set…" aria-label="Preset name" maxlength="40"><button type="button" id="preset-save" class="btn btn--sm">Save as preset</button></span><span id="preset-msg" class="small muted" role="status"></span></div>`;
+  return `<div class="preset-bar" role="group" aria-label="Presets">${names.map((n) => `<span class="preset-chip${S.activePreset === n ? " is-on" : ""}"><button type="button" class="chip-btn${S.activePreset === n ? " is-on" : ""}" data-preset="${esc(n)}" aria-pressed="${S.activePreset === n}">${esc(n)}</button><button type="button" class="preset-x" data-preset-del="${esc(n)}" aria-label="Delete preset ${esc(n)}" title="Delete this preset">×</button></span>`).join("")}${names.includes("My level 47 Sin") ? "" : `<button type="button" id="preset" class="chip-btn" title="Fills the equipment with the gear you listed (level 47 Assassin)">My level 47 Sin</button>`}<span class="preset-new"><input id="preset-name" type="text" placeholder="Name this set…" aria-label="Preset name" maxlength="40"><button type="button" id="preset-save" class="btn btn--sm">Save as preset</button></span><span id="preset-msg" class="small muted" role="status">${esc(presetNote)}</span></div>`;
 }
-function renderBuild() {
+// Many handlers call save(); renderBuild() in one go: draw once per frame instead of once per call.
+let rbFrame = 0, presetNote = "";
+function renderBuild() { if (rbFrame) return; rbFrame = 1; queueMicrotask(() => { rbFrame = 0; renderBuildNow(); }); }
+function renderBuildNow() {
   applyBuffs();
   applyStarsCustom();
   const host = $("#view-build");
@@ -233,9 +237,9 @@ function renderBuild() {
     for (const e of Object.values(S.equips)) { e.owned = true; e.ownedScrolls = JSON.stringify(e.scrolls || {}); }
     S.credit = 0; S.presets = { ...(S.presets || {}), "My level 47 Sin": snapshot() }; S.activePreset = "My level 47 Sin";
     save(); renderBuild();
-    $("#preset-msg").textContent = missing.length ? `Not in the hub yet: ${missing.join(", ")}.` : "Loaded.";
+    presetNote = missing.length ? `Not in the hub yet: ${missing.join(", ")}.` : "";
   });
-  $("#preset-save")?.addEventListener("click", () => { const n = $("#preset-name").value.trim(); if (!n) { $("#preset-msg").textContent = "Give the preset a name first."; return; } for (const e of Object.values(S.equips)) if (e.owned === undefined) { e.owned = true; e.ownedScrolls = JSON.stringify(e.scrolls || {}); } S.presets = { ...(S.presets || {}), [n]: snapshot() }; S.activePreset = n; save(); renderBuild(); });
+  $("#preset-save")?.addEventListener("click", () => { const n = $("#preset-name").value.trim(); if (!n) { presetNote = "Give the preset a name first."; renderBuild(); return; } for (const e of Object.values(S.equips)) if (e.owned === undefined) { e.owned = true; e.ownedScrolls = JSON.stringify(e.scrolls || {}); } S.presets = { ...(S.presets || {}), [n]: snapshot() }; S.activePreset = n; save(); renderBuild(); });
   host.querySelector(".preset-bar")?.addEventListener("click", (e) => {
     const d = e.target.closest("[data-preset-del]"); if (d) { delete S.presets[d.dataset.presetDel]; if (S.activePreset === d.dataset.presetDel) S.activePreset = null; save(); renderBuild(); return; }
     const b = e.target.closest("[data-preset]"); if (!b) return; const p = S.presets?.[b.dataset.preset]; if (!p) return;
@@ -296,19 +300,15 @@ function ovFields(it, slot, cur) {
 const OV_FIELDS = [["watk", "W.ATK"], ["critDmg", "Crit DMG %"], ["str", "STR"], ["dex", "DEX"], ["int", "INT"], ["luk", "LUK"], ["wdef", "W.DEF"], ["mdef", "M.DEF"], ["acc", "ACC"], ["avoid", "AVOID"], ["critRate", "Crit rate %"], ["hp", "HP"], ["mp", "MP"], ["jump", "Jump"], ["speed", "Speed"]];
 function renderStarsEditor(host) {
   const star = setStars();
-  host.innerHTML = tile("Stars", `<div class="form-row">
-      <label class="field"><span class="field__label">Which star</span><select id="st-pick"><option value="">none</option>${D.kb.stars.map((s) => `<option value="${esc(s.id)}"${s.id === star?.id ? " selected" : ""}>${esc(s.name)}</option>`).join("")}</select></label>
-      <label class="field"><span class="field__label">Sets</span><input id="st-sets" type="number" min="0" max="50" value="${S.stars?.sets || 0}"></label></div>
-    <div id="st-table" class="st-compact"></div>`, { sub: "W.ATK, stars per set and price come from the market and the item pages, so they cannot be edited here." });
-  const rows = D.kb.stars.map((s) => ({ ...s, price: starPrice(s) }));
-  $("#st-table").innerHTML = table({ columns: [
-    { key: "name", label: "Star", cell: (r) => `<span class="tt-row-icon">${r.icon_url ? `<img class="item-icon" src="${esc(iconUrl(r.icon_url))}" alt="">` : ""}${esc(r.name)}</span>` },
-    { key: "watk", label: "W.ATK", num: true, cell: (r) => (r.watk ?? "?") },
-    { key: "per_set", label: "Per set", num: true, cell: (r) => (r.per_set ?? "?") },
-    { key: "price", label: "Price / set", num: true, cell: (r) => (r.price != null ? meso(r.price) : "—") },
-    { key: "pps", label: "Per star", num: true, cell: (r) => (r.per_set && r.price ? fmt(r.price / r.per_set, 2) : "—") },
-  ], rows, sort: { key: "watk", dir: 1 } });
-  $("#st-pick").addEventListener("change", (e) => { S.stars = { id: e.target.value || null, sets: S.stars?.sets || 3 }; save(); renderBuild(); });
+  if (!star) { host.innerHTML = tile("Stars", `<p class="empty">No stars chosen. Pick a star in the equipment list.</p>`); return; }
+  const price = starPrice(star), sets = S.stars?.sets || 0;
+  host.innerHTML = tile(esc(star.name), `<label class="field"><span class="field__label">Sets</span><input id="st-sets" type="number" min="0" max="50" value="${sets}"></label>
+    <div class="table-wrap st-compact"><table class="sort-table"><tbody>
+      <tr><th>W.ATK per star</th><td class="num">${star.watk ?? "?"}</td></tr>
+      <tr><th>Stars per set</th><td class="num">${star.per_set ?? "?"}</td></tr>
+      <tr><th>Price per set</th><td class="num">${price != null ? "🪙 " + meso(price) : "—"}</td></tr>
+      <tr><th>Price per star</th><td class="num">${star.per_set && price ? "🪙 " + fmt(price / star.per_set, 2) : "—"}</td></tr>
+      <tr><th>Total (${sets} sets)</th><td class="num">${price != null ? "🪙 " + meso(price * sets) : "—"}</td></tr></tbody></table></div>`, { sub: "The star itself is chosen in the equipment list." });
   $("#st-sets").addEventListener("change", (e) => { S.stars = { ...S.stars, sets: Math.max(0, Number(e.target.value) || 0) }; save(); renderBuild(); });
 }
 
@@ -320,6 +320,20 @@ function renderLookEditor(host, kind) {
   const have = new Set((kind === "hair" ? LOOKS?.hair : LOOKS?.face) || []);
   host.innerHTML = `<section class="pp__col"><header class="pp__head"><span>Item stats</span><span class="pp__count">${kind[0].toUpperCase() + kind.slice(1)}</span></header><div class="item-stats"><div class="slot-hero"><img class="item-icon item-icon--lg" src="${lookIcon(id, kind)}" alt=""><div><b>${esc(kind === "skin" ? (SKINS.find(([, s]) => s === id) || ["Skin"])[0] : (lookName(base) || "Style " + (kind === "hair" ? Math.floor(base / 10) : base - 20000)))}</b><div class="muted small">${kind === "skin" ? "Skin tone" : "Colour: " + esc(lookColor(id) || "…")}</div></div></div></div>${n ? `<div class="color-row" role="group" aria-label="Colour">${Array.from({ length: n }, (_, c) => c).filter((c) => have.has(colorId(c))).map((c) => `<button type="button" class="color-btn${colorId(c) === id ? " is-on" : ""}" data-color="${colorId(c)}" title="${esc(lookColor(colorId(c)) || "Colour " + (c + 1))}"><img src="${lookIcon(colorId(c), kind)}" alt="" width="48" height="48"><small>${esc(lookColor(colorId(c)) || "")}</small></button>`).join("")}</div>` : ""}</div></section>`;
   host.querySelectorAll("[data-color]").forEach((b) => b.addEventListener("click", () => { S.look = { ...(S.look || {}), [kind === "hair" ? "hairId" : "faceId"]: Number(b.dataset.color) }; save(); renderBuild(); }));
+}
+/** Clean stats against what the slots can make: planned scrolls, and the maximum with Lesser (100%), Intermediate (60%) and Greater (10%) scrolls on every slot. */
+function scrollRangeTable(stats, it, base, e) {
+  const n = Number(it.slots) || 0;
+  if (!stats.length || !n) return "";
+  const fx = scrollEffect(D.kb, S.selected, e);
+  const pctStat = (k) => k === "critDmg" || k === "critRate";
+  const f = (k, v) => (pctStat(k) ? pct(v, 0) : fmt(v, 0));
+  const gain = (k, tier) => { const hp = k === "hp" || k === "mp"; const g = hp ? { lesser: 10, intermediate: 15, greater: 20 }[tier] : { lesser: 1, intermediate: 2, greater: 3 }[tier]; return pctStat(k) ? g / 100 : g; };
+  const rows = stats.map((k) => {
+    const clean = Number(it.base?.[k]) || 0, planned = (Number(base[k]) || 0) + (fx?.stat === k ? fx.gain : 0);
+    return `<tr><th>${esc(STAT_LABEL[k] || k)}</th><td class="num">${f(k, clean)}</td><td class="num">${f(k, planned)}${planned !== clean ? ` <small class="muted">(+${f(k, planned - clean)})</small>` : ""}</td><td class="num">${f(k, clean + n * gain(k, "lesser"))}</td><td class="num">${f(k, clean + n * gain(k, "intermediate"))}</td><td class="num">${f(k, clean + n * gain(k, "greater"))}</td></tr>`;
+  }).join("");
+  return `<div class="table-wrap st-compact"><table class="sort-table"><thead><tr><th>Stat</th><th class="num">Clean</th><th class="num" title="What this piece has now: your edits and planned scrolls">Now</th><th class="num" title="${n} slots of 100% scrolls">Max 100%</th><th class="num" title="${n} slots of 60% scrolls, if all succeed">Max 60%</th><th class="num" title="${n} slots of 10% scrolls, if all succeed">Max 10%</th></tr></thead><tbody>${rows}</tbody></table></div><p class="small muted">Maximums assume every one of the ${n} slots succeeds.</p>`;
 }
 function renderSlotDetail(b) {
   const host = $("#slot-detail");
@@ -339,6 +353,7 @@ function renderSlotDetail(b) {
     <div class="item-stats">
       <div class="slot-hero">${it.icon_url ? `<img class="item-icon item-icon--lg" src="${esc(iconUrl(it.icon_url))}" alt="">` : ""}<div><b>${esc(it.name)}</b><div class="muted small">${it.level != null ? "Lv " + esc(it.level) : ""}${it.level != null && price != null ? " · " : ""}${price != null ? meso(price) : ""}</div></div></div>
       ${it.listing ? listingInfo(it.listing) : ""}
+      ${scrollRangeTable(stats, it, base, e)}
       <div class="ov-grid">${ovFields(it, slot, base).map(([k, l, lo, hi]) => `<label class="field"><span class="field__label">${l}${hi != null ? ` <small class="muted">(${lo}–${hi})</small>` : ""}</span><input class="ov" data-k="${k}" type="number" step="1" ${lo != null ? `min="${lo}"` : ""} value="${k === "critDmg" || k === "critRate" ? Math.round((base[k] ?? 0) * 100) : base[k] ?? 0}"></label>`).join("")}<label class="field"><span class="field__label">Upgrade slots</span><input id="ov-slots" type="number" min="0" max="12" value="${slots ?? ""}" placeholder="?"></label></div>
     </div></section>`;
   $("#sc-stat")?.addEventListener("change", (ev) => { e.scrollStat = ev.target.value; e.scrolls = {}; save(); renderBuild(); });
