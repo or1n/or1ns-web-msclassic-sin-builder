@@ -17,7 +17,7 @@ import { enhanceInputs } from "../../../../../shared/js/inputs.mjs";
 import { listingInfo } from "../../../../../shared/js/listing-info.mjs";
 import { loading } from "../../../../../shared/js/loading.mjs";
 import { totalAccuracy } from "../../../../../formulas/game-formulas.mjs";
-import { getGender, setGender, genderOk, GENDERS } from "../../../../../shared/js/gender.mjs";
+import { getGender, setGender, genderOk } from "../../../../../shared/js/gender.mjs";
 
 const $ = (s, r = document) => r.querySelector(s);
 const CELL_SLOT = { weapon: "claw", ear: "earring", hat: "hat", top: "top", bottom: "bottom", gloves: "gloves", cape: "cape", shoes: "shoes", pet: "pet" };
@@ -25,6 +25,7 @@ const SLOT_CELL = Object.fromEntries(Object.entries(CELL_SLOT).map(([c, s]) => [
 const KEY = "sin-builder.state.v3";
 const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || null; } catch { return null; } };
 let pushTimer = null, planTimer = null;
+const PLAN = { sig: "", nodes: null, io: null };
 // Everything is kept in this browser AND in the local hub (so it survives clearing the browser and follows you between browsers).
 const save = () => {
   try { syncPreset(); } catch { /* presets are optional */ }
@@ -125,7 +126,7 @@ function makeCanWear() {
   };
 }
 function starPiece(s) {
-  return { id: s.id, slot: "stars", name: s.name + " stars", level: null, job: "Any", always: true, pin: true, price: starPrice(s), icon: iconUrl(s.icon_url), stats: [s.watk != null ? { label: "W.ATK", value: "+" + s.watk, tone: "good" } : { label: "W.ATK", value: "?" }, ...(s.per_set ? [{ label: "per set", value: String(s.per_set) }] : [])] };
+  return { id: s.id, slot: "stars", name: s.name + " stars", level: null, job: "Any", always: true, pin: true, rank: s.watk ?? 0, price: starPrice(s), icon: iconUrl(s.icon_url), stats: [s.watk != null ? { label: "W.ATK", value: "+" + s.watk, tone: "good" } : { label: "W.ATK", value: "?" }, ...(s.per_set ? [{ label: "per set", value: String(s.per_set) }] : [])] };
 }
 
 // ---------- buffs: one dropdown per effect; buffs that share a slot cannot be used together ----------
@@ -168,10 +169,11 @@ function renderBuildNow() {
   host.innerHTML = `<section class="tile-surface build-top" aria-label="Pieces, equipment, character and stats">
       <header class="tile__head"><h2 class="tile__title">Character builder</h2><p class="tile__sub">Equips, item stats, equip inventory and character</p></header>
       <div class="build-top__tools">${presetBar()}</div>
+<div class="look-row" role="group" aria-label="Look">${[["skin", "Skin", S.look?.skinId ?? 2000], ["hair", "Hair", S.look?.hairId ?? 30130], ["face", "Face", S.look?.faceId ?? 20021]].map(([k, l, id]) => `<button type="button" class="look-btn${S.selected === k ? " is-on" : ""}" data-look-cat="${k}" title="Choose ${l.toLowerCase()}" aria-label="${l}"><img src="${lookIcon(id, k)}" alt="" width="32" height="32"><span>${l}</span></button>`).join("")}</div>
       <div class="build-top__grid">
         <div id="eq" class="bt bt--eq"></div>
         <div id="slot-detail" class="bt bt--edit"></div>
-        <div class="bt bt--char"><header class="pp__head"><span>Character</span></header><section class="tile-surface avatar-tile"><img id="avatar" class="avatar" src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==" alt="Your character wearing the equipment" width="96" height="96"><div class="char-row"><select id="char-gender" aria-label="Character gender">${GENDERS.map(([v, l]) => `<option value="${v}"${v === getGender() ? " selected" : ""}>${l}</option>`).join("")}</select><div class="look-buttons" role="group" aria-label="Look">${[["skin", "Skin", S.look?.skinId ?? 2000], ["hair", "Hair", S.look?.hairId ?? 30130], ["face", "Face", S.look?.faceId ?? 20021]].map(([k, l, id]) => `<button type="button" class="look-btn${S.selected === k ? " is-on" : ""}" data-look-cat="${k}" title="Choose ${l.toLowerCase()}" aria-label="${l}"><img src="${lookIcon(id, k)}" alt="" width="40" height="40"></button>`).join("")}</div></div><datalist id="dl-hair"></datalist><datalist id="dl-face"></datalist></section><div id="statw"></div></div>
+        <div class="bt bt--char"><header class="pp__head"><span>Character</span></header><section class="tile-surface avatar-tile"><img id="avatar" class="avatar" src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==" alt="Your character wearing the equipment" width="96" height="96"><div class="gender-toggle" role="group" aria-label="Character gender">${[["male", "Male"], ["female", "Female"]].map(([v, l]) => `<button type="button" class="chip-btn${(getGender() === "female" ? "female" : "male") === v ? " is-on" : ""}" data-gender="${v}" aria-pressed="${(getGender() === "female" ? "female" : "male") === v}">${l}</button>`).join("")}</div><datalist id="dl-hair"></datalist><datalist id="dl-face"></datalist></section><div id="statw"></div></div>
       </div></section>
     <div class="build-mid">
       ${tile("Buffs and skills", `<div class="form-grid">
@@ -202,7 +204,7 @@ function renderBuildNow() {
     const img = $("#avatar"); if (img) { img.src = r.src; img.style.opacity = "1"; }
     const note = $("#avatar-note"); if (note) note.textContent = `Drawn from maplestory.io by item name (GMS v83). ${r.resolved.worn} of ${r.resolved.total} worn pieces found${look.hairName && !r.resolved.hair ? "; hair name not found" : ""}${look.faceName && !r.resolved.face ? "; face name not found" : ""}.`;
   };
-  $("#char-gender")?.addEventListener("change", (e) => { setGender(e.target.value); renderBuild(); });
+  host.querySelectorAll("[data-gender]").forEach((b) => b.addEventListener("click", () => { setGender(b.dataset.gender); renderBuild(); }));
   host.querySelectorAll("[data-look]").forEach((i) => i.addEventListener("change", () => { S.look = { ...(S.look || {}), [i.dataset.look]: i.tagName === "SELECT" ? Number(i.value) : i.value }; save(); refreshAvatar(); }));
   [["hairName", "dl-hair", "Hair"], ["faceName", "dl-face", "Face"]].forEach(([k, dl, cat]) => { const inp = host.querySelector('[data-look="' + k + '"]'); inp?.addEventListener("input", async () => { const names = await suggestNames(inp.value, cat); $("#" + dl).innerHTML = names.map((n) => '<option value="' + esc(n) + '">').join(""); }); });
   host.querySelectorAll("[data-look-cat]").forEach((b) => b.addEventListener("click", () => { S.pieceCat = b.dataset.lookCat; S.selected = b.dataset.lookCat; save(); renderBuild(); }));
@@ -248,17 +250,25 @@ function renderBuildNow() {
   const hasOverall = !!S.equips.overall;
   const slotsList = SLOT_ORDER_UI.map((k) => ({ key: k, label: UI_LABEL[k], disabled: hasOverall && (k === "top" || k === "bottom") ? "Overall worn (click to use top and bottom)" : "" }));
   const wornMap = {};
-  for (const [slot, e] of Object.entries(S.equips)) { const it = itemById(D.kb, e.item); if (it) wornMap[slot] = pieceOf(it, e.override); }
+  for (const [slot, e] of Object.entries(S.equips)) {
+    const it = itemById(D.kb, e.item); if (!it) continue;
+    // what the piece has right now: its base (and your edits), the stat the planned scrolls add, the slots left and how many scrolls are on it
+    const fx = scrollEffect(D.kb, slot, e), left = slotsLeft(D.kb, slot, e), base = { ...(it.base || {}), ...(e.override?.base || {}) };
+    if (fx.stat) base[fx.stat] = (Number(base[fx.stat]) || 0) + fx.gain;
+    const w = pieceOf(it, e.override);
+    w.stats = [...statChips(base, { slots: left ?? undefined }), ...(fx.count ? [{ label: "Scrolls", value: "+" + fx.count, tone: "good" }] : [])];
+    wornMap[slot] = w;
+  }
   const star = D.kb.stars.find((s) => s.id === S.stars?.id);
   if (star) wornMap.stars = { ...starPiece(star), name: `${star.name} × ${S.stars.sets || 0} sets` };
   // pieces you can choose: never the market's pre-scrolled "listed" variants (you set your own base piece and adjust its stats)
   const seenPiece = new Set();
   const clean = D.kb.items.filter((i) => SLOT_ORDER_UI.includes(i.slot) && !i.variantOf && !/pre-scrolled|roll[)]/i.test(i.name)).filter((i) => { const k = i.slot + "|" + (i.hubId || i.live?.hubId || i.name.toLowerCase()) + "|" + (i.gender || ""); if (seenPiece.has(k)) return false; seenPiece.add(k); return true; });   // the catalogue: each clean item once; your own stats never change it
-  const pieces = [...clean.map(pieceOf), ...D.kb.stars.map(starPiece), ...lookPieces(LOOKS)];
+  const equipPieces = [...clean.map(pieceOf), ...D.kb.stars.map(starPiece)];
   wornMap.hair = { id: String(hairBase(S.look?.hairId ?? 30130)) }; wornMap.face = { id: String(faceBase(S.look?.faceId ?? 20021)) }; wornMap.skin = { id: String(S.look?.skinId ?? 2000) };
   const filters = { job: S.pieceJob || "usable", lvMin: S.pieceLvMin || 0, lvMax: S.pieceLvMax || 0, gender: getGender(), sort: S.pieceSort || "level" };
   const draw = (keepFocus = false) => renderPiecePicker($("#eq"), {
-    slots: slotsList, worn: wornMap, pieces, category: S.pieceCat || S.selected || "all", query: S.pieceQ || "", keepFocus, filters, allFirst: true, wornTitle: "Equip inventory", allTitle: "Equips", extraCats: [{ key: "skin", label: "Skin" }, { key: "hair", label: "Hair" }, { key: "face", label: "Face" }],
+    slots: slotsList, worn: wornMap, pieces: [...equipPieces, ...lookPieces(LOOKS)], category: S.pieceCat || S.selected || "all", query: S.pieceQ || "", keepFocus, filters, allFirst: true, wornTitle: "Equip inventory", allTitle: "Equips", extraCats: [{ key: "skin", label: "Skin" }, { key: "hair", label: "Hair" }, { key: "face", label: "Face" }],
     onWear: (slot, id) => {
       if (slot === "skin" || slot === "hair" || slot === "face") { S.look = { ...(S.look || {}) }; if (slot === "skin") S.look.skinId = Number(id); else if (slot === "hair") S.look.hairId = Number(id) + hairColor(S.look.hairId ?? 0); else S.look.faceId = Number(id) + faceColor(S.look.faceId ?? 20021) * 100; S.selected = slot; save(); renderBuild(); return; }
       if (slot === "stars") S.stars = { id, sets: S.stars?.sets || 3 };
@@ -282,9 +292,25 @@ function renderBuildNow() {
   draw();
   renderSlotDetail(b);
   enhanceInputs($("#view-build"));
-  const pl = $("#planner"); if (pl) pl.innerHTML = tile("Builder", `<p class="empty">Calculating plans…</p>`);
-  clearTimeout(planTimer);
-  planTimer = setTimeout(() => { if ($("#planner")) renderPlanner($("#planner"), { kb: D.kb, S, suggestUpgrades, computeBuild, canWear, itemById, iconUrl }).catch((e) => console.error(e)); }, 250);   // after the click has been drawn, not before
+  // The plans are only worked out when what they depend on changed (gear, stars, character stats, buffs, budget), never for a new look, selection or filter,
+  // and only while the builder is on screen. A finished plan is kept and shown again as it was.
+  const sig = JSON.stringify([S.equips, S.stars, S.character, S.buffs, S.budget, S.credit, S.planBudget, S.starsCustom]);
+  const pl = $("#planner");
+  if (pl) {
+    if (PLAN.sig === sig && PLAN.nodes) pl.replaceChildren(...PLAN.nodes);
+    else {
+      pl.innerHTML = tile("Builder", `<p class="empty">Waiting for the builder to be on screen…</p>`);
+      clearTimeout(planTimer); PLAN.io?.disconnect();
+      const run = () => {
+        if (!$("#planner")) return;
+        loading.start("Working out the plans"); loading.step("Comparing upgrades", 0.3);
+        planTimer = setTimeout(() => renderPlanner($("#planner"), { kb: D.kb, S, suggestUpgrades, computeBuild, canWear, itemById, iconUrl })
+          .then(() => { PLAN.sig = sig; PLAN.nodes = [...($("#planner")?.childNodes || [])]; }).catch((e) => console.error(e)).finally(() => loading.done()), 60);
+      };
+      PLAN.io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) { PLAN.io.disconnect(); run(); } }, { rootMargin: "300px" });
+      PLAN.io.observe(pl);
+    }
+  }
   renderMarket();
 }
 const c0 = () => charOf();
