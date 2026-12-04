@@ -1,5 +1,6 @@
 // Loads everything the Sin Builder shows: the knowledge file, the workbook, the hub's items, prices and scans.
 // Each loader fails softly: a missing hub or workbook leaves that part empty and says why, the rest still works.
+import { loadCraft, applyCraft } from "./craft.mjs";
 import { npcPricesFor, getCitizen } from "../../../../../formulas/npc.mjs";
 import { buildScrollCatalog, addVariants } from "./catalog.mjs";
 import { hubOnline, hubOverview, hubEquip, hubSources, hub } from "../../../../shared/js/hub.mjs";
@@ -131,6 +132,8 @@ export async function loadAll(log = () => {}) {
       }
     }
   } catch (e) { out.notes.push("item stats: " + e.message); }
+  // craft or buy
+  try { out.craft = await loadCraft(hub); applyCraft(out.kb, out.craft, getCitizen().craft); } catch { /* no recipes yet */ }
   // live claw price tiers (Steel Slain by W.ATT, newest scan)
   try {
     const lookup = await hub(`/api/items/lookup?names=${encodeURIComponent("Steel Slain")}`);
@@ -155,6 +158,7 @@ export function equipChoices(kb) {
 
 /** Re-price the scrolls after the citizenship (or grade) changed. */
 export function repriceScrolls(out) {
+  if (out.craft) applyCraft(out.kb, out.craft, getCitizen().craft);
   if (!out.scrollInputs) return;
   const { hubScrolls, facts, market } = out.scrollInputs;
   buildScrollCatalog(out.kb, hubScrolls, facts, market, npcPricesFor(out.npcShops || [], getCitizen()));

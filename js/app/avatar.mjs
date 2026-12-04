@@ -69,9 +69,14 @@ export async function fetchLookNames(ids, done) {
   try { localStorage.setItem(NAMES_KEY, JSON.stringify(lookNames)); } catch { /* storage blocked */ }
   if (got) done?.();
 }
-export function lookPieces(looks) {
-  const hairs = [...new Set((looks?.hair || []).map(hairBase))].map((id) => ({ id: String(id), slot: "hair", name: lookName(id) || "Hair " + Math.floor(id / 10), icon: lookIcon(id), level: null, price: null, always: true }));
-  const faces = [...new Set((looks?.face || []).map(faceBase))].map((id) => ({ id: String(id), slot: "face", name: lookName(id) || "Face " + (id - 20000), icon: lookIcon(id), level: null, price: null, always: true }));
-  const skins = (looks?.skins || []).map((id) => ({ id: String(id), slot: "skin", name: (SKINS.find(([, s]) => s === id) || [])[0] || "Skin " + (id - 2000), icon: lookIcon(id) , level: null, price: null, always: true }));
+const lk = (n) => String(n || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").replace(/ (hair|face|look|style)$/, "").trim();
+/** avail: the hub's list of styles you can get today ({ rows: [{ kind, gender, name }] }, from msclassicfashion.com). With it, only those styles are shown, and only the ones for your gender. */
+export function lookPieces(looks, { avail = null, gender = "male" } = {}) {
+  const allowed = (kind) => { const rows = (avail?.rows || []).filter((r) => r.kind === kind); return rows.length ? new Set(rows.filter((r) => r.gender === gender).map((r) => lk(r.name))) : null; };
+  const aH = allowed("hair"), aF = allowed("face");
+  const ok = (set, id) => !set || (lookNames[id] && set.has(lk(lookName(id))));
+  const hairs = [...new Set((looks?.hair || []).map(hairBase))].filter((id) => ok(aH, id)).map((id) => ({ id: String(id), slot: "hair", name: lookName(id) || "Hair " + Math.floor(id / 10), icon: lookIcon(id), level: null, price: null, always: true }));
+  const faces = [...new Set((looks?.face || []).map(faceBase))].filter((id) => ok(aF, id)).map((id) => ({ id: String(id), slot: "face", name: lookName(id) || "Face " + (id - 20000), icon: lookIcon(id), level: null, price: null, always: true }));
+  const skins = (looks?.skins || []).map((id) => ({ id: String(id), slot: "skin", name: (SKINS.find(([, s]) => s === id) || [])[0] || "Skin " + (id - 2000), icon: lookIcon(id), level: null, price: null, always: true }));
   return [...skins, ...hairs, ...faces];
 }
