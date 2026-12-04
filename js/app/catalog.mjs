@@ -8,7 +8,7 @@ import { FAMILY, TIERS, SIN_STATS, STAT_LABEL, norm } from "../../../../../share
 const PCT_STATS = new Set(["critRate", "critDmg"]);   // the site says "+1", the maths wants 0.01
 
 /** kb.scrolls from the facts file (gain, odds, destroy chance) and the hub's usual scroll prices. */
-export function buildScrollCatalog(kb, hubScrolls, facts, market = null) {
+export function buildScrollCatalog(kb, hubScrolls, facts, market = null, npc = {}) {
   const byName = new Map(hubScrolls.map((h) => [norm(h.name), h]));
   const fact = new Map((facts?.scrolls || []).map((f) => [norm(f.name), f]));
   const rows = [];
@@ -23,7 +23,9 @@ export function buildScrollCatalog(kb, hubScrolls, facts, market = null) {
         const gain = f?.gain != null ? (PCT_STATS.has(stat) ? f.gain / 100 : f.gain) : old?.gain ?? null;
         // price = what it costs on the market now (cheap end of the last 24 h of listings); nobody listing it means it is not available
         const mk = market && h ? scrollPrice(market.get(h.id), h.usual) : null;
-        const price = mk ? mk.price : h?.usual ?? old?.price ?? null;
+        let price = mk ? mk.price : h?.usual ?? old?.price ?? null;
+        const shop = npc[norm(name)];                                   // an NPC may sell the Lesser scroll cheaper than the market
+        const useShop = !!shop && (price == null || shop.price < price); if (useShop) price = shop.price;
         if (gain == null) continue;
         rows.push({ slot, stat, tier: t.tier, name, success: f?.success ?? old?.success ?? t.success, gain, price, destroyOnFail: f?.destroyOnFail ?? t.destroyOnFail, hubId: h?.id ?? null, source: f ? "henesys.gg item page" + (h?.usual != null ? " + cozy.markets price" : "") : old?.source || "workbook", status: f ? "site data" : old?.status || "workbook" });
       }
