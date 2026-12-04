@@ -43,7 +43,7 @@ export async function avatarSrc({ skinId = 2000, hairName = "", faceName = "", h
   return { src: `https://maplestory.io/api/character/${encodeURIComponent(parts.join(","))}/stand1/0?showears=false&resize=2`, resolved: { hair: !!hair || !hairName, face: !!face || !faceName, worn: wornNames.filter((_, i) => found[i]).length, total: wornNames.length } };
 }
 
-export const SKINS = [["Light", 2000], ["Tanned", 2001], ["Dark", 2002], ["Pale", 2003], ["Blue", 2004], ["Green", 2005], ["Ghostly", 2009], ["Clay", 2010]];
+export const SKINS = [["Light", 2000], ["Tanned", 2001], ["Dark", 2002], ["Pale", 2003], ["Blue", 2004], ["Green", 2005], ["Peach", 2006], ["Apricot", 2007], ["Amber", 2008], ["Ghostly", 2009], ["Clay", 2010]];
 
 // ---------- skin, hair and face: every style the msclassicfashion.com index can draw ----------
 // hair id = style x 10 + colour (0..7); face id = 20000 + style (0..99) + colour x 100 (thousands keep the style group). Pieces show the base colour; colours are chosen in "Item stats".

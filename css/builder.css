@@ -119,3 +119,6 @@
 .buff-groups select { width: 100%; }
 
 .color-btn { display: grid; justify-items: center; gap: 2px; } .color-btn small { font-size: .65rem; color: var(--muted); } .color-btn img, .look-btn img { image-rendering: auto; object-fit: contain; }
+
+/* Look pictures: just the head. A skin shows the bare head, a face shows the face and a hair shows the hair, never the whole character. */
+.look-btn img, .color-btn img, .pp-icon[src*="maplestory.io/api/character"], .item-icon[src*="maplestory.io/api/character"] { width: 44px; height: 38px; object-fit: none; object-position: 50% 4%; transform: scale(1.5); transform-origin: 50% 22%; image-rendering: pixelated; }
