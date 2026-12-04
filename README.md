@@ -1,0 +1,35 @@
+# MSClassic Sin Builder
+
+> Plans an Assassin's gear, scrolls and stars for a budget: damage per throw, what each upgrade adds per million meso, and the cheapest next buy.
+
+Part of [or1n's web hub](https://github.com/or1n/or1ns-web-hub) · repo `or1ns-web-hub-msclassic-sin-builder` · app
+
+## What it does
+
+- Character builder: equips, item stats (clean against scrolled and the maximum), look picker (skin, hair, face), buffs, presets that follow your changes.
+- Budget kept separate from gear you already own; selling replaced gear adds to the budget.
+- Planner with expected costs, NPC shop prices against market prices, and the numbers behind every plan.
+
+## Run
+
+Served by the hub: start the hub, open http://127.0.0.1:8770/sin-builder/
+
+## Built with
+
+Vanilla JavaScript on the shared UI; maths in `js/planner/`.
+
+## Related repos
+
+| Repo | Relation |
+| --- | --- |
+| [or1ns-web-hub](https://github.com/or1n/or1ns-web-hub) | umbrella: links every repo as a submodule |
+| [or1ns-web-hub-shared](https://github.com/or1n/or1ns-web-hub-shared) | used by this repo |
+| [or1ns-web-hub-msclassic-hub](https://github.com/or1n/or1ns-web-hub-msclassic-hub) | used by this repo |
+
+## Data and privacy
+
+This repo holds methods (code, algorithms, parsers, tests) and game data. Personal data (saved profiles, holdings, databases, raw captures of other sites) stays on the PC and is never committed.
+
+## Saving changes
+
+From the umbrella repo: `node scripts/sync.mjs "what changed"` checks only the changed files, runs the tests (`node --test tests`), refuses private-looking files, commits and pushes.
