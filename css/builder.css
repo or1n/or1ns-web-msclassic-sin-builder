@@ -63,3 +63,59 @@
 .bdmg b { font-size: 1.05rem; display: block; } .brow--now th, .brow--now td.bdmg { color: var(--fg); }
 .brow--main th b { color: var(--accent); }
 .bdetail { margin-top: var(--space-3); padding: var(--space-3); border: var(--border-w) dashed var(--border); border-radius: var(--radius, 8px); }
+
+/* Build, top to bottom: one rectangle (all pieces · equipment · selected piece · character · stats), then buffs + damage in two columns, then the budget, then the builder. */
+.build-top { display: grid; gap: var(--space-3); padding: var(--space-3); }
+.build-top__grid { display: grid; gap: var(--space-3); align-items: start;
+  grid-template-columns: minmax(16rem, 1.2fr) minmax(15rem, 1fr) minmax(15rem, 1fr);
+  grid-template-areas: "all worn char" "edit worn char";
+  grid-template-rows: 36rem 34rem; align-items: stretch; }   /* fixed rows: the rectangle never changes size when you pick another piece */
+.build-top__grid > .bt, .bt--eq .pp__all, .bt--eq .pp__worn { min-height: 0; overflow: hidden; }
+.bt--edit, .bt--char, .bt--stats { overflow: auto; }
+.bt--char > .tile-surface { height: 100%; box-sizing: border-box; align-content: start; }
+.bt--eq .pp__worn { display: flex; flex-direction: column; } .bt--eq .pp__worn .pp__rows { overflow: auto; flex: 1; min-height: 0; }
+.bt--eq .pp__all { display: flex; flex-direction: column; }
+.st-compact .item-icon { width: 24px; height: 24px; } .st-compact table { font-size: .8rem; }   /* bento: 3 columns, 2 rows; Equipment spans both rows */
+.build-top__grid > .bt { min-width: 0; }
+.bt--eq { display: contents; }                  /* the picker's two lists become cells of this grid */
+.bt--eq .pp { display: contents; }
+.bt--eq .pp__all { grid-area: all; } .bt--eq .pp__worn { grid-area: worn; }
+.bt--edit { grid-area: edit; } .bt--char { grid-area: char; } .bt--stats { grid-area: stats; }
+@media (max-width: 1100px) { .build-top__grid { grid-template-rows: none; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: "all worn" "edit worn" "char stats"; } }
+@media (max-width: 800px) { .build-top__grid { grid-template-rows: none; grid-template-columns: minmax(0, 1fr); grid-template-areas: "all" "worn" "edit" "char" "stats"; } }
+.build-mid { display: grid; gap: var(--space-3); grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (max-width: 900px) { .build-mid { grid-template-columns: minmax(0, 1fr); } }
+.budget-row { display: grid; gap: var(--space-2); }
+.pp__filters .field.is-off { opacity: .45; }
+
+/* the character sprite and the chosen piece's icon float: no box, outline or background behind them */
+.bt--char > .avatar-tile { background: none; border: 0; box-shadow: none; }
+.slot-hero .item-icon--lg, .slot-hero .item-icon { background: none; border: 0; box-shadow: none; }
+.range { width: 100%; accent-color: var(--accent); }
+.budget-row, .build-mid, .slot-detail { gap: var(--space-4); }
+
+.bt--char .avatar { background: none; border: 0; box-shadow: none; }
+.bt--char .avatar-tile { background: none; }
+
+.bt--char { display: grid; align-content: start; gap: var(--space-3); border: var(--border-w) solid var(--border); background: var(--panel); }
+.bt--char > .tile-surface { border: 0; }
+.bt--char #statw { padding: 0 var(--space-3) var(--space-3); }
+.bt--edit > .pp__col { height: 100%; }
+.item-stats { display: grid; gap: var(--space-4); padding: var(--space-4); align-content: start; }
+.ov-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(6.5rem, 1fr)); gap: var(--space-4) var(--space-3); }
+.ov-grid .field { display: grid; gap: var(--space-1); }
+.ov-grid .field__label { font-size: var(--text-xs); color: var(--muted); }
+.ov-grid .stepper { width: 100%; }
+
+.look-buttons { display: flex; gap: var(--space-2); justify-content: center; padding: var(--space-2) var(--space-3) var(--space-3); }
+.look-btn { display: grid; justify-items: center; gap: 2px; padding: var(--space-2) var(--space-3); background: transparent; border: var(--border-w) solid transparent; color: inherit; cursor: pointer; min-width: 4.2rem; }
+.look-btn:hover { border-color: var(--border); } .look-btn.is-on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.look-btn img { image-rendering: pixelated; object-fit: contain; width: 32px; height: 32px; }
+.color-row { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.color-btn { padding: var(--space-1); background: transparent; border: var(--border-w) solid transparent; cursor: pointer; } .color-btn:hover { border-color: var(--border); } .color-btn.is-on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.color-btn img { image-rendering: pixelated; }
+
+.buff-groups { display: grid; gap: var(--space-3); }
+.buff-groups select { width: 100%; }
+
+.color-btn { display: grid; justify-items: center; gap: 2px; } .color-btn small { font-size: .65rem; color: var(--muted); } .color-btn img, .look-btn img { image-rendering: auto; object-fit: contain; }

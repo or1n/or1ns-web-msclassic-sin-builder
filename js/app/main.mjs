@@ -9,9 +9,12 @@ import { comparePaths } from "../planner/math.mjs";
 import { parseMarketExport } from "../planner/math.mjs";
 import { renderPlanner } from "./planner-view.mjs";
 import { hubPost } from "../../../../../shared/js/hub.mjs";
-import { avatarSrc, suggestNames, SKINS } from "./avatar.mjs";
+import { avatarSrc, suggestNames, SKINS, lookPieces, fetchLookNames, lookColor, lookName, lookIcon, hairBase, hairColor, faceBase, faceColor } from "./avatar.mjs";
 import { esc, fmt, meso, pct, signed, ago, ageClass, tile, chip, statusChip, table, bindSort, statChips } from "./ui.mjs";
 import { loadAll, equipChoices } from "./data.mjs";
+import { enhanceInputs } from "../../../../../shared/js/inputs.mjs";
+import { listingInfo } from "../../../../../shared/js/listing-info.mjs";
+import { getGender, setGender, genderOk, genderSelect } from "../../../../../shared/js/gender.mjs";
 
 const $ = (s, r = document) => r.querySelector(s);
 const CELL_SLOT = { weapon: "claw", ear: "earring", hat: "hat", top: "top", bottom: "bottom", gloves: "gloves", cape: "cape", shoes: "shoes", pet: "pet" };
@@ -27,6 +30,8 @@ const save = () => {
 };
 
 const S = Object.assign({ character: {}, equips: {}, stars: { id: "wolbi", sets: 5 }, starsCustom: {}, budget: 10000000, selected: "claw", planBudget: 10 }, load() || {});
+let BUFFS = [];       // potions, food and blessings with effect, duration, conflicts, shops and drops (hub /api/buffs, from meowdb + cozy.markets)
+let LOOKS = null;      // every skin, hair and face id the msclassicfashion.com index can draw (data/knowledge/looks.json)
 let D = null;          // everything loaded (knowledge, workbook, hub)
 window.__sin = { S, get D() { return D; } };
 const sorts = { items: { key: "slot", dir: 1 }, plan: { key: "A", dir: 1 }, hunt: { key: "price", dir: 1 } };
@@ -45,7 +50,7 @@ const HUB = "http://127.0.0.1:8770";
 const iconUrl = (u) => (u ? (u.startsWith("http") ? u : HUB + u) : null);
 
 function applyStarsCustom() {
-  D.kb.stars = D.starsBase.map((s) => ({ ...s, ...(S.starsCustom?.[s.id] || {}) }));
+  D.kb.stars = D.starsBase.map((s) => ({ ...s }));   // market data only: no hand-edited stars
 }
 const starPrice = (s) => s.live_price ?? s.price_per_set;
 
@@ -88,29 +93,50 @@ function statRows(b) {
 function pieceOf(it, ov = null) {
   const c = charOf();
   const tooHigh = it.level != null && it.level > c.level;
-  return { id: it.id, slot: it.slot, name: it.name, level: it.level, job: it.job ?? null, price: it.live?.usual ?? it.price, icon: iconUrl(it.icon_url), stats: statChips({ ...(it.base || {}), ...(ov?.base || {}) }, { slots: ov?.slots ?? it.slots }), dim: tooHigh };
+  return { id: it.id, slot: it.slot, name: it.name, level: it.level, job: it.job ?? null, gender: it.gender ?? null, always: it.slot === "pet", price: it.live?.usual ?? it.price, icon: iconUrl(it.icon_url), stats: statChips({ ...(it.base || {}), ...(ov?.base || {}) }, { slots: ov?.slots ?? it.slots }), dim: tooHigh };
 }
 
 // Can this piece be worn? Level, and the stat it needs (and every other worn piece still needs) must be met by base + the other gear.
 function makeCanWear() {
-  const c = charOf(), b = computeBuild(D.kb, S);
-  const totals = { str: b.str, dex: b.dex, luk: b.luk, int: c.baseInt + b.gear.int };
-  return (it, slot) => {
+  const c = charOf();
+  const cache = new WeakMap();    // totals of one state (the planner asks about hundreds of pieces for the same state)
+  const totalsOf = (st) => { let t = cache.get(st); if (!t) { const b = computeBuild(D.kb, st); t = { str: b.str, dex: b.dex, luk: b.luk, int: c.baseInt + b.gear.int }; cache.set(st, t); } return t; };
+  return (it, slot, st = S) => {
     if (it.level != null && it.level > c.level) return false;
-    const cur = itemById(D.kb, S.equips[slot]?.item), curBase = { ...(cur?.base || {}), ...(S.equips[slot]?.override?.base || {}) };
-    const t = Object.fromEntries(Object.keys(totals).map((k) => [k, totals[k] - (curBase[k] || 0)]));   // gear without the piece in this slot
+    if (!genderOk(it.gender)) return false;          // a female-only top is never suggested to a male character
+    const totals = totalsOf(st), eq = st.equips || {};
+    const baseOf = (sl, k) => { const w = itemById(D.kb, eq[sl]?.item); return eq[sl]?.item ? (eq[sl].override?.base?.[k] ?? w?.base?.[k] ?? 0) : 0; };
+    // pieces that come off when this one goes on: an overall replaces top and bottom, a top or bottom replaces the overall
+    const off = slot === "overall" ? ["top", "bottom"] : slot === "top" || slot === "bottom" ? ["overall"] : [];
+    const t = Object.fromEntries(Object.keys(totals).map((k) => [k, totals[k] - baseOf(slot, k) - off.reduce((a, o) => a + baseOf(o, k), 0)]));   // gear without this slot and what it replaces
     const need = it.req || {};
     for (const k of ["str", "dex", "luk", "int"]) if ((need[k] || 0) > t[k]) return false;
     const after = Object.fromEntries(Object.keys(t).map((k) => [k, t[k] + (it.base?.[k] || 0)]));
-    for (const [sl, e] of Object.entries(S.equips)) { if (sl === slot) continue; const w = itemById(D.kb, e.item); const r = w?.req || {}; for (const k of ["str", "dex", "luk", "int"]) if ((r[k] || 0) > after[k] - (w.base?.[k] || 0)) return false; }
+    for (const [sl, e] of Object.entries(eq)) { if (sl === slot || off.includes(sl)) continue; const w = itemById(D.kb, e.item); const r = w?.req || {}; for (const k of ["str", "dex", "luk", "int"]) if ((r[k] || 0) > after[k] - baseOf(sl, k)) return false; }
     return true;
   };
 }
 function starPiece(s) {
-  return { id: s.id, slot: "stars", name: s.name + " stars", level: null, job: "Any", price: starPrice(s), icon: iconUrl(s.icon_url), stats: [s.watk != null ? { label: "W.ATK", value: "+" + s.watk, tone: "good" } : { label: "W.ATK", value: "?" }, ...(s.per_set ? [{ label: "per set", value: String(s.per_set) }] : [])] };
+  return { id: s.id, slot: "stars", name: s.name + " stars", level: null, job: "Any", always: true, pin: true, price: starPrice(s), icon: iconUrl(s.icon_url), stats: [s.watk != null ? { label: "W.ATK", value: "+" + s.watk, tone: "good" } : { label: "W.ATK", value: "?" }, ...(s.per_set ? [{ label: "per set", value: String(s.per_set) }] : [])] };
 }
 
+// ---------- buffs: one dropdown per effect; buffs that share a slot cannot be used together ----------
+const BUFF_GROUPS = [["ap", "Attack power"], ["critRate", "Critical rate"], ["critDmg", "Critical damage"], ["acc", "Accuracy"], ["avoid", "Avoidability"], ["speed", "Speed"], ["jump", "Jump"]];   // magic attack is in the data, not here: a Sin does not use it
+const buffEffect = (bf, stat) => bf.effects.find((e) => e.stat === stat);
+function applyBuffs() {
+  const c = (S.character = S.character || {}), sel = S.buffs || {};
+  const val = (stat) => { const bf = BUFFS.find((x) => String(x.id) === String(sel[stat])); return bf ? buffEffect(bf, stat)?.value ?? 0 : null; };
+  c.apBuff = val("ap");                               // null = the older warrior potion / cider switches
+  c.buffCritRate = (val("critRate") ?? 0) / 100; c.buffCritDmg = (val("critDmg") ?? 0) / 100;
+}
+function buffGroupsHtml() {
+  const sel = S.buffs || {};
+  const chosen = BUFF_GROUPS.map(([k]) => BUFFS.find((x) => String(x.id) === String(sel[k]))).filter(Boolean);
+  const clash = []; for (const a of chosen) for (const b of chosen) if (a.id < b.id && (a.conflicts_with || []).some((n) => n.toLowerCase() === b.name.toLowerCase())) clash.push(`${a.name} and ${b.name}`);
+  return BUFF_GROUPS.map(([k, label]) => { const opts = BUFFS.filter((x) => buffEffect(x, k)); if (!opts.length) return ""; return `<label class="field"><span class="field__label">${label}</span><select data-buff="${k}"><option value="">None</option>${opts.map((x) => `<option value="${x.id}"${String(sel[k]) === String(x.id) ? " selected" : ""}>${esc(x.name)} +${buffEffect(x, k).value}${["critRate", "critDmg"].includes(k) ? "%" : ""} · ${x.duration_min} min${x.price != null ? " · " + meso(x.price) : ""}</option>`).join("")}</select></label>`; }).join("") + (clash.length ? `<p class="small neg">These cannot be used together (they share a buff slot): ${esc(clash.join("; "))}. The last one used replaces the first.</p>` : "");
+}
 function renderBuild() {
+  applyBuffs();
   applyStarsCustom();
   const host = $("#view-build");
   S.character = { ...CHAR0, ...S.character };
@@ -118,43 +144,50 @@ function renderBuild() {
   const left = Math.max(0, S.budget - b.cost.total);
   const canWear = makeCanWear();
   const budgetK = Math.round(S.budget / 1000);
-  host.innerHTML = `<div class="build3">
-    <div class="col build3__left"><div class="cluster"><button id="preset" class="btn btn--sm" type="button" title="Fills the equipment with the gear you listed (level 47 Assassin). Items the hub does not know yet are skipped.">Load my level 47 Sin</button><span id="preset-msg" class="small muted" role="status"></span></div><div id="eq"></div><div id="slot-detail"></div>
-
-    </div>
-    <div class="col build3__right">
-      <section class="tile-surface avatar-tile"><img id="avatar" class="avatar" src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==" alt="Your character wearing the equipment" width="96" height="96"><div class="form-grid"><label class="field"><span class="field__label">Skin</span><select data-look="skinId">${SKINS.map(([n, id]) => `<option value="${id}"${((S.look || {}).skinId ?? 2000) === id ? " selected" : ""}>${n}</option>`).join("")}</select></label><label class="field"><span class="field__label">Hair</span><input data-look="hairName" list="dl-hair" value="${esc((S.look || {}).hairName || "")}" placeholder="e.g. Antagonist"></label><label class="field"><span class="field__label">Face</span><input data-look="faceName" list="dl-face" value="${esc((S.look || {}).faceName || "")}" placeholder="e.g. Overjoyed Smile"></label></div><datalist id="dl-hair"></datalist><datalist id="dl-face"></datalist><p id="avatar-note" class="small muted">Drawn from maplestory.io by item name (GMS v83); pieces it does not know are left off.</p></section>
-      <div id="statw"></div>
+  host.innerHTML = `<section class="tile-surface build-top" aria-label="Pieces, equipment, character and stats">
+      <header class="tile__head"><h2 class="tile__title">Character builder</h2><p class="tile__sub">Equips, item stats, equip inventory and character</p></header>
+      <div class="build-top__tools cluster"><button id="preset" class="btn btn--sm" type="button" title="Fills the equipment with the gear you listed (level 47 Assassin). Items the hub does not know yet are skipped.">Load my level 47 Sin</button><span id="preset-msg" class="small muted" role="status"></span></div>
+      <div class="build-top__grid">
+        <div id="eq" class="bt bt--eq"></div>
+        <div id="slot-detail" class="bt bt--edit"></div>
+        <div class="bt bt--char"><header class="pp__head"><span>Character</span></header><section class="tile-surface avatar-tile"><img id="avatar" class="avatar" src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==" alt="Your character wearing the equipment" width="96" height="96"><div class="form-grid">${genderSelect("char-gender", getGender(), "Character gender")}</div><div class="look-buttons" role="group" aria-label="Look">${[["skin", "Skin", S.look?.skinId ?? 2000], ["hair", "Hair", S.look?.hairId ?? 30130], ["face", "Face", S.look?.faceId ?? 20021]].map(([k, l, id]) => `<button type="button" class="look-btn${S.selected === k ? " is-on" : ""}" data-look-cat="${k}" title="Choose ${l.toLowerCase()}"><img src="${lookIcon(id, k)}" alt="" width="40" height="40"><span>${l}</span></button>`).join("")}</div><datalist id="dl-hair"></datalist><datalist id="dl-face"></datalist></section><div id="statw"></div></div>
+      </div></section>
+    <div class="build-mid">
       ${tile("Buffs and skills", `<div class="form-grid">
         <label class="field"><span class="field__label">Claw Mastery attack</span><input data-c="mastery" type="number" min="0" max="100" value="${c0().mastery}"></label>
         <label class="field"><span class="field__label">AP per level</span><input data-c="apPerLevel" type="number" min="0" max="20" value="${c0().apPerLevel}"></label></div>
-        <label class="view-menu__check"><input type="checkbox" data-cb="warriorPot"${c0().warriorPot ? " checked" : ""}> Warrior potion (+10 attack power)</label>
-        <label class="view-menu__check"><input type="checkbox" data-cb="cider"${c0().cider ? " checked" : ""}> Cider (+5 attack power)</label>
+        <div id="buff-groups" class="buff-groups"></div>
         <label class="view-menu__check"><input type="checkbox" data-cb="critSkill"${c0().critSkill ? " checked" : ""}> Critical skill (crit rate ${pct(D.kb.character.base_crit_rate, 0)}, crit damage ${pct(D.kb.character.base_crit_dmg, 0)})</label>
         <button id="auto-split" class="btn btn--sm" type="button" title="Keeps the DEX needed to wear the claw and clothes, puts every other point into LUK">Best LUK / DEX split</button>`, { sub: "Warrior potion and Cider values come from your spec sheet (attack power 30 = mastery 20 + potion 10)." })}
-      ${tile("Budget", `<div class="kpis"><div class="kpi"><b>${meso(b.cost.total)}</b><small>spent</small></div><div class="kpi"><b>${meso(left)}</b><small>left</small></div></div>
-        <label class="field"><span class="field__label">Budget in thousands (1K and up)</span><input id="budget" type="number" min="1" step="1" value="${budgetK}"></label>
-        <div class="cluster">${[1000, 5000, 10000, 25000, 50000, 100000].map((k) => `<button type="button" class="btn btn--sm bud-q" data-k="${k}">${k >= 1000 ? k / 1000 + "M" : k + "K"}</button>`).join("")}</div>`, { sub: `items ${meso(b.cost.items)} · scrolls ${meso(b.cost.scrolls)} · stars ${meso(b.cost.stars)}` })}
       ${tile("Damage per star throw", `<div class="kpis"><div class="kpi"><b>${fmt(b.avg, 1)}</b><small>average (crit-weighted)</small></div><div class="kpi"><b>${fmt(b.min, 1)}</b><small>min</small></div><div class="kpi"><b>${fmt(b.max, 1)}</b><small>max</small></div></div>
         ${b.wear.length ? `<ul class="warn-list">${b.wear.map((w) => `<li>${esc(w)}</li>`).join("")}</ul>` : ""}
         ${b.missing.length ? `<p class="small muted">Missing prices: ${esc(b.missing.join("; "))}. They count as 0 in the total.</p>` : ""}`, { sub: "Workbook formula, verified against the spreadsheet." })}
-    </div></div><div id="planner" class="planner"></div><div id="bargains"></div>`;
+    </div>
+    ${tile("Budget", `<div class="budget-row"><div class="kpis"><div class="kpi"><b>${meso(b.cost.total)}</b><small>spent</small></div><div class="kpi"><b>${meso(left)}</b><small>left</small></div></div>
+        <label class="field"><span class="field__label">Budget in thousands (1K and up)</span><input id="budget" type="number" min="1" step="1" value="${budgetK}"></label>
+        <input id="budget-range" class="range" type="range" min="0" max="100" step="1" value="${Math.round(Math.log10(Math.max(1, budgetK)) / 5 * 100)}" aria-label="Budget slider (1K to 100M)"><div class="small muted">Slide between 1K and 100M meso</div>
+        <div class="cluster">${[1000, 5000, 10000, 25000, 50000, 100000].map((k) => `<button type="button" class="btn btn--sm bud-q" data-k="${k}">${k >= 1000 ? k / 1000 + "M" : k + "K"}</button>`).join("")}</div></div>`, { sub: `items ${meso(b.cost.items)} · scrolls ${meso(b.cost.scrolls)} · stars ${meso(b.cost.stars)}. The builder below spends this budget.` })}
+    <div id="planner" class="planner"></div>
+    <details id="bargains-box" class="more tile-surface pad"><summary>Bargain finder: cheapest thief gear by one stat</summary><div id="bargains"></div></details>`;
   renderStatWindow($("#statw"), { rows: statRows(b), onInput: (id, v) => {
     const c = charOf(); const base = ["baseStr", "baseDex", "baseInt", "baseLuk"];
     if (base.includes(id)) { const total = c.startPoints + c.apPerLevel * (c.level - 1); const others = base.filter((k) => k !== id).reduce((a, k) => a + c[k], 0); v = Math.max(4, Math.min(v, total - others)); }   // you cannot spend more AP than you have
     S.character[id] = v; save(); renderBuild();
   } });
   host.querySelectorAll("[data-c]").forEach((i) => i.addEventListener("change", () => { S.character[i.dataset.c] = Number(i.value) || 0; save(); renderBuild(); }));
+  const bg = $("#buff-groups"); if (bg) { bg.innerHTML = buffGroupsHtml(); bg.addEventListener("change", (e) => { const k = e.target.dataset.buff; if (!k) return; S.buffs = { ...(S.buffs || {}), [k]: e.target.value || null }; applyBuffs(); save(); renderBuild(); }); }
   host.querySelectorAll("[data-cb]").forEach((i) => i.addEventListener("change", () => { S.character[i.dataset.cb] = i.checked; save(); renderBuild(); }));
   const refreshAvatar = async () => {
     const look = S.look || {};
     const worn = Object.values(S.equips).map((e) => itemById(D.kb, e.item)?.name).filter(Boolean);
-    const r = await avatarSrc({ skinId: look.skinId ?? 2000, hairName: look.hairName, faceName: look.faceName, wornNames: worn });
+    const r = await avatarSrc({ skinId: look.skinId ?? 2000, hairName: look.hairName, faceName: look.faceName, hairId: look.hairId ?? (look.hairName ? null : 30130), faceId: look.faceId ?? (look.faceName ? null : 20021), wornNames: worn });
     const img = $("#avatar"); if (img) { img.src = r.src; img.style.opacity = "1"; }
     const note = $("#avatar-note"); if (note) note.textContent = `Drawn from maplestory.io by item name (GMS v83). ${r.resolved.worn} of ${r.resolved.total} worn pieces found${look.hairName && !r.resolved.hair ? "; hair name not found" : ""}${look.faceName && !r.resolved.face ? "; face name not found" : ""}.`;
   };
+  $("#char-gender")?.addEventListener("change", (e) => { setGender(e.target.value); renderBuild(); });
   host.querySelectorAll("[data-look]").forEach((i) => i.addEventListener("change", () => { S.look = { ...(S.look || {}), [i.dataset.look]: i.tagName === "SELECT" ? Number(i.value) : i.value }; save(); refreshAvatar(); }));
   [["hairName", "dl-hair", "Hair"], ["faceName", "dl-face", "Face"]].forEach(([k, dl, cat]) => { const inp = host.querySelector('[data-look="' + k + '"]'); inp?.addEventListener("input", async () => { const names = await suggestNames(inp.value, cat); $("#" + dl).innerHTML = names.map((n) => '<option value="' + esc(n) + '">').join(""); }); });
+  host.querySelectorAll("[data-look-cat]").forEach((b) => b.addEventListener("click", () => { S.pieceCat = b.dataset.lookCat; S.selected = b.dataset.lookCat; save(); renderBuild(); }));
   refreshAvatar();
   $("#avatar").addEventListener("error", (e) => { e.target.style.opacity = ".25"; });
   $("#auto-split").addEventListener("click", () => {
@@ -162,12 +195,13 @@ function renderBuild() {
     const total = c.startPoints + c.apPerLevel * (c.level - 1), baseDex = Math.max(4, auto.autoBaseDex);
     S.character.baseDex = baseDex; S.character.baseLuk = Math.max(4, total - baseDex - c.baseStr - c.baseInt); save(); renderBuild();
   });
+  $("#budget-range")?.addEventListener("input", (e) => { const k = Math.round(Math.pow(10, Number(e.target.value) / 100 * 5)); $("#budget").value = k; }); $("#budget-range")?.addEventListener("change", (e) => { S.budget = Math.round(Math.pow(10, Number(e.target.value) / 100 * 5)) * 1000; save(); renderBuild(); });
   $("#budget").addEventListener("change", (e) => { S.budget = Math.max(1, Number(e.target.value) || 1) * 1000; save(); renderBuild(); });
   host.querySelectorAll(".bud-q").forEach((bt) => bt.addEventListener("click", () => { S.budget = Number(bt.dataset.k) * 1000; save(); renderBuild(); }));
 
   // Equipment: every piece on the left, what you wear on the right (Overall and Top+Bottom exclude each other)
   $("#preset").addEventListener("click", () => {
-    const find = (slot, ...names) => D.kb.items.find((i) => i.slot === slot && names.some((n) => i.name.toLowerCase().includes(n)));
+    const find = (slot, ...names) => D.kb.items.find((i) => i.slot === slot && !i.variantOf && genderOk(i.gender) && names.some((n) => i.name.toLowerCase().includes(n)));
     const want = [
       ["hat", ["dark pilfer"], { base: { luk: 4, wdef: 34, acc: 7 }, slots: 0 }],
       ["top", ["marine shadow"], { base: { dex: 4 } }],
@@ -191,11 +225,16 @@ function renderBuild() {
   for (const [slot, e] of Object.entries(S.equips)) { const it = itemById(D.kb, e.item); if (it) wornMap[slot] = pieceOf(it, e.override); }
   const star = D.kb.stars.find((s) => s.id === S.stars?.id);
   if (star) wornMap.stars = { ...starPiece(star), name: `${star.name} × ${S.stars.sets || 0} sets` };
-  const pieces = [...D.kb.items.filter((i) => SLOT_ORDER_UI.includes(i.slot)).map(pieceOf), ...D.kb.stars.map(starPiece)];
-  const filters = { job: S.pieceJob || "usable", lvMin: S.pieceLvMin || 0, lvMax: S.pieceLvMax || charOf().level };
+  // pieces you can choose: never the market's pre-scrolled "listed" variants (you set your own base piece and adjust its stats)
+  const seenPiece = new Set();
+  const clean = D.kb.items.filter((i) => SLOT_ORDER_UI.includes(i.slot) && !i.variantOf && !/pre-scrolled|roll[)]/i.test(i.name)).filter((i) => { const k = i.slot + "|" + (i.hubId || i.live?.hubId || i.name.toLowerCase()) + "|" + (i.gender || ""); if (seenPiece.has(k)) return false; seenPiece.add(k); return true; });   // the catalogue: each clean item once; your own stats never change it
+  const pieces = [...clean.map(pieceOf), ...D.kb.stars.map(starPiece), ...lookPieces(LOOKS)];
+  wornMap.hair = { id: String(hairBase(S.look?.hairId ?? 30130)) }; wornMap.face = { id: String(faceBase(S.look?.faceId ?? 20021)) }; wornMap.skin = { id: String(S.look?.skinId ?? 2000) };
+  const filters = { job: S.pieceJob || "usable", lvMin: S.pieceLvMin || 0, lvMax: S.pieceLvMax || 0, gender: getGender(), sort: S.pieceSort || "level" };
   const draw = (keepFocus = false) => renderPiecePicker($("#eq"), {
-    slots: slotsList, worn: wornMap, pieces, category: S.pieceCat || S.selected || "all", query: S.pieceQ || "", keepFocus, filters, allFirst: true, wornTitle: "Equipment",
+    slots: slotsList, worn: wornMap, pieces, category: S.pieceCat || S.selected || "all", query: S.pieceQ || "", keepFocus, filters, allFirst: true, wornTitle: "Equip inventory", allTitle: "Equips", extraCats: [{ key: "skin", label: "Skin" }, { key: "hair", label: "Hair" }, { key: "face", label: "Face" }],
     onWear: (slot, id) => {
+      if (slot === "skin" || slot === "hair" || slot === "face") { S.look = { ...(S.look || {}) }; if (slot === "skin") S.look.skinId = Number(id); else if (slot === "hair") S.look.hairId = Number(id) + hairColor(S.look.hairId ?? 0); else S.look.faceId = Number(id) + faceColor(S.look.faceId ?? 20021) * 100; S.selected = slot; save(); renderBuild(); return; }
       if (slot === "stars") S.stars = { id, sets: S.stars?.sets || 3 };
       else {
         S.stash = S.stash || {};
@@ -207,17 +246,18 @@ function renderBuild() {
       S.selected = slot; save(); renderBuild();
     },
     onClear: (slot) => { if (slot === "stars") S.stars = { id: null, sets: 0 }; else { delete S.equips[slot]; if (slot === "overall" && S.stash) for (const k of ["top", "bottom"]) if (S.stash[k] && !S.equips[k]) { S.equips[k] = S.stash[k]; delete S.stash[k]; } } save(); renderBuild(); },
-    onCategory: (c) => { S.pieceCat = c; if (c !== "all") S.selected = c; save(); draw(); renderSlotDetail(computeBuild(D.kb, S)); },
+    onCategory: (c) => { if (c === "hair" || c === "face") fetchLookNames([...new Set((LOOKS?.[c] || []).map(c === "hair" ? hairBase : faceBase))], () => draw()); S.pieceCat = c; if (c !== "all") S.selected = c; save(); draw(); renderSlotDetail(computeBuild(D.kb, S)); },
     onQuery: (t) => { S.pieceQ = t; draw(true); },
-    onFilter: (f) => { S.pieceJob = f.job; S.pieceLvMin = f.lvMin; S.pieceLvMax = f.lvMax; save(); draw(); },
+    onFilter: (f) => { S.pieceJob = f.job; S.pieceSort = f.sort; S.pieceLvMin = f.lvMin; S.pieceLvMax = f.lvMax; setGender(f.gender); save(); },
     onSelect: (slot) => { S.selected = slot; save(); renderSlotDetail(computeBuild(D.kb, S)); },
     onEnable: () => { S.stash = S.stash || {}; if (S.equips.overall) { S.stash.overall = S.equips.overall; delete S.equips.overall; } for (const k of ["top", "bottom"]) if (S.stash[k] && !S.equips[k]) { S.equips[k] = S.stash[k]; delete S.stash[k]; } save(); renderBuild(); },
   });
   draw();
   renderSlotDetail(b);
+  enhanceInputs($("#view-build"));
   const pl = $("#planner"); if (pl) pl.innerHTML = tile("Builder", `<p class="empty">Calculating plans…</p>`);
   clearTimeout(planTimer);
-  planTimer = setTimeout(() => { if ($("#planner")) renderPlanner($("#planner"), { kb: D.kb, S, suggestUpgrades, computeBuild, canWear, itemById, iconUrl }); }, 250);   // after the click has been drawn, not before
+  planTimer = setTimeout(() => { if ($("#planner")) renderPlanner($("#planner"), { kb: D.kb, S, suggestUpgrades, computeBuild, canWear, itemById, iconUrl }).catch((e) => console.error(e)); }, 250);   // after the click has been drawn, not before
   renderMarket();
 }
 const c0 = () => charOf();
@@ -230,31 +270,38 @@ function ovFields(it, slot, cur) {
   const keys = new Set([...Object.keys(it.base || {}).filter((k) => it.base[k]), ...(SCROLL_STATS[slot] || [])]);
   return [...keys].filter((k) => label[k]).map((k) => { const v = it.base?.[k]; const rolls = v > 0 && k !== "critDmg" && k !== "critRate"; return [k, label[k], rolls ? Math.floor(v * 0.9) : null, rolls ? Math.ceil(v * 1.1) : null]; });
 }
-const OV_FIELDS = [["watk", "W.ATK"], ["critDmg", "Crit dmg (fraction)"], ["str", "STR"], ["dex", "DEX"], ["int", "INT"], ["luk", "LUK"], ["wdef", "W.DEF"], ["mdef", "M.DEF"], ["acc", "ACC"], ["avoid", "AVOID"], ["critRate", "Crit rate (fraction)"], ["hp", "HP"], ["mp", "MP"], ["jump", "Jump"], ["speed", "Speed"]];
+const OV_FIELDS = [["watk", "W.ATK"], ["critDmg", "Crit DMG %"], ["str", "STR"], ["dex", "DEX"], ["int", "INT"], ["luk", "LUK"], ["wdef", "W.DEF"], ["mdef", "M.DEF"], ["acc", "ACC"], ["avoid", "AVOID"], ["critRate", "Crit rate %"], ["hp", "HP"], ["mp", "MP"], ["jump", "Jump"], ["speed", "Speed"]];
 function renderStarsEditor(host) {
   const star = setStars();
   host.innerHTML = tile("Stars", `<div class="form-row">
       <label class="field"><span class="field__label">Which star</span><select id="st-pick"><option value="">none</option>${D.kb.stars.map((s) => `<option value="${esc(s.id)}"${s.id === star?.id ? " selected" : ""}>${esc(s.name)}</option>`).join("")}</select></label>
       <label class="field"><span class="field__label">Sets</span><input id="st-sets" type="number" min="0" max="50" value="${S.stars?.sets || 0}"></label></div>
-    <p class="small muted">Edit what is unknown or changed; it adjusts your attack at once. Values you type are marked as yours.</p>
-    <div id="st-table"></div>`, { sub: "Each set is a stack of stars; price is per set." });
-  const rows = D.kb.stars.map((s) => ({ ...s, price: starPrice(s), custom: !!S.starsCustom?.[s.id] }));
+    <div id="st-table" class="st-compact"></div>`, { sub: "W.ATK, stars per set and price come from the market and the item pages, so they cannot be edited here." });
+  const rows = D.kb.stars.map((s) => ({ ...s, price: starPrice(s) }));
   $("#st-table").innerHTML = table({ columns: [
     { key: "name", label: "Star", cell: (r) => `<span class="tt-row-icon">${r.icon_url ? `<img class="item-icon" src="${esc(iconUrl(r.icon_url))}" alt="">` : ""}${esc(r.name)}</span>` },
-    { key: "watk", label: "W.ATK", num: true, cell: (r) => `<input class="st-f" data-id="${esc(r.id)}" data-f="watk" type="number" min="0" value="${r.watk ?? ""}" placeholder="?" style="width:5rem">` },
-    { key: "per_set", label: "Stars per set", num: true, cell: (r) => `<input class="st-f" data-id="${esc(r.id)}" data-f="per_set" type="number" min="0" value="${r.per_set ?? ""}" placeholder="?" style="width:5.5rem">` },
-    { key: "price", label: "Price per set", num: true, cell: (r) => `<input class="st-f" data-id="${esc(r.id)}" data-f="price_per_set" type="number" min="0" value="${r.price ?? ""}" placeholder="?" style="width:8rem">` },
+    { key: "watk", label: "W.ATK", num: true, cell: (r) => (r.watk ?? "?") },
+    { key: "per_set", label: "Per set", num: true, cell: (r) => (r.per_set ?? "?") },
+    { key: "price", label: "Price / set", num: true, cell: (r) => (r.price != null ? meso(r.price) : "—") },
     { key: "pps", label: "Per star", num: true, cell: (r) => (r.per_set && r.price ? fmt(r.price / r.per_set, 2) : "—") },
-    { key: "status", label: "Source", cell: (r) => (r.custom ? chip("yours", "info") : statusChip(r.status)) },
   ], rows, sort: { key: "watk", dir: 1 } });
   $("#st-pick").addEventListener("change", (e) => { S.stars = { id: e.target.value || null, sets: S.stars?.sets || 3 }; save(); renderBuild(); });
   $("#st-sets").addEventListener("change", (e) => { S.stars = { ...S.stars, sets: Math.max(0, Number(e.target.value) || 0) }; save(); renderBuild(); });
-  host.querySelectorAll(".st-f").forEach((i) => i.addEventListener("change", () => { S.starsCustom = S.starsCustom || {}; const o = (S.starsCustom[i.dataset.id] = S.starsCustom[i.dataset.id] || {}); o[i.dataset.f] = i.value === "" ? null : Number(i.value); if (i.dataset.f === "price_per_set") o.live_price = null; save(); renderBuild(); }));
 }
 
+function renderLookEditor(host, kind) {
+  const L = S.look || {}, id = kind === "hair" ? L.hairId ?? 30130 : kind === "face" ? L.faceId ?? 20021 : L.skinId ?? 2000;
+  const base = kind === "hair" ? hairBase(id) : kind === "face" ? faceBase(id) : id, n = kind === "skin" ? 0 : 8;
+  const colorId = (c) => (kind === "hair" ? base + c : base + c * 100);
+  if (kind !== "skin") fetchLookNames(Array.from({ length: 8 }, (_, c) => colorId(c)), () => { if (S.selected === kind) renderLookEditor(host, kind); });
+  const have = new Set((kind === "hair" ? LOOKS?.hair : LOOKS?.face) || []);
+  host.innerHTML = `<section class="pp__col"><header class="pp__head"><span>Item stats</span><span class="pp__count">${kind[0].toUpperCase() + kind.slice(1)}</span></header><div class="item-stats"><div class="slot-hero"><img class="item-icon item-icon--lg" src="${lookIcon(id, kind)}" alt=""><div><b>${esc(kind === "skin" ? (SKINS.find(([, s]) => s === id) || ["Skin"])[0] : (lookName(base) || "Style " + (kind === "hair" ? Math.floor(base / 10) : base - 20000)))}</b><div class="muted small">${kind === "skin" ? "Skin tone" : "Colour: " + esc(lookColor(id) || "…")}</div></div></div></div>${n ? `<div class="color-row" role="group" aria-label="Colour">${Array.from({ length: n }, (_, c) => c).filter((c) => have.has(colorId(c))).map((c) => `<button type="button" class="color-btn${colorId(c) === id ? " is-on" : ""}" data-color="${colorId(c)}" title="${esc(lookColor(colorId(c)) || "Colour " + (c + 1))}"><img src="${lookIcon(colorId(c), kind)}" alt="" width="48" height="48"><small>${esc(lookColor(colorId(c)) || "")}</small></button>`).join("")}</div>` : ""}</div></section>`;
+  host.querySelectorAll("[data-color]").forEach((b) => b.addEventListener("click", () => { S.look = { ...(S.look || {}), [kind === "hair" ? "hairId" : "faceId"]: Number(b.dataset.color) }; save(); renderBuild(); }));
+}
 function renderSlotDetail(b) {
   const host = $("#slot-detail");
   const slot = S.selected;
+  if (slot === "hair" || slot === "face" || slot === "skin") return renderLookEditor(host, slot);
   if (slot === "stars") return renderStarsEditor(host);
   const e = S.equips[slot];
   const it = itemById(D.kb, e?.item);
@@ -265,22 +312,18 @@ function renderSlotDetail(b) {
   const price = it.live?.usual ?? it.price;
   const base = { ...(it.base || {}), ...(e.override?.base || {}) };
   const slots = e.override?.slots != null ? e.override.slots : it.slots;
-  host.innerHTML = tile(it.name, `<div class="slot-detail">
-      <div class="slot-hero">${it.icon_url ? `<img class="item-icon item-icon--lg" src="${esc(iconUrl(it.icon_url))}" alt="">` : ""}<div><p class="small">Price ${price != null ? meso(price) : "unknown"} ${statusChip(it.status)} <span class="muted">· ${esc(it.source)}${it.asof ? " · " + esc(ago(it.asof)) : ""}</span></p>
-      ${(it.hubId || it.live?.hubId) ? `<p class="small"><a href="http://127.0.0.1:8770/scroll-lab/?item=${it.hubId || it.live.hubId}&stat=${(D.kb.scroll_stats[slot] || ["watk"])[0]}">Open in Scroll Lab: buy, scroll or resell this item</a></p>` : ""}</div></div>
-      <h3 class="small">Stats and slots <span class="muted">(change them to match your item; the character stats follow)</span></h3>
-      <div class="ov-grid">${ovFields(it, slot, base).map(([k, l, lo, hi]) => `<label class="field"><span class="field__label">${l}${hi != null ? ` <small class="muted">(${lo}–${hi})</small>` : ""}</span><input class="ov" data-k="${k}" type="number" step="${k === "critDmg" ? "0.01" : "1"}" ${lo != null ? `min="${lo}"` : ""} value="${base[k] ?? 0}"></label>`).join("")}<label class="field"><span class="field__label">Upgrade slots</span><input id="ov-slots" type="number" min="0" max="12" value="${slots ?? ""}" placeholder="?"></label></div>
-      ${e.override ? `<button id="ov-reset" class="btn btn--sm" type="button">Back to the item's own data</button>` : ""}
-      ${stats.length ? `<h3 class="small">Scrolls you can apply here</h3><div class="form-row">
-        <label class="field"><span class="field__label">Scroll stat</span><select id="sc-stat">${stats.map((s) => `<option${s === stat ? " selected" : ""}>${esc(s)}</option>`).join("")}</select></label>
-        ${TIERS.map((t) => { const sc = scrollFor(D.kb, slot, stat, t); return sc ? `<label class="field"><span class="field__label">${esc(t)} ${Math.round(sc.success * 100)}% · ${meso(sc.price)}</span><input class="sc-n" data-t="${t}" type="number" min="0" max="12" value="${e.scrolls?.[t] || 0}"></label>` : ""; }).join("")}
-      </div><p class="small muted">${left == null ? "Slot count unknown" : left + " slot(s) left"}. Expected gain ${signed(b.parts.find((p) => p.slot === slot)?.scrolls.gain, 2)} ${esc(stat || "")}.</p>` : `<p class="small muted">No scroll route known for this slot yet.</p>`}
-    </div>`, { sub: UI_LABEL[slot] });
+  host.innerHTML = `<section class="pp__col"><header class="pp__head"><span>Item stats</span><span class="pp__count">${esc(UI_LABEL[slot] || slot)}</span></header>
+    <div class="item-stats">
+      <div class="slot-hero">${it.icon_url ? `<img class="item-icon item-icon--lg" src="${esc(iconUrl(it.icon_url))}" alt="">` : ""}<div><b>${esc(it.name)}</b><div class="muted small">${it.level != null ? "Lv " + esc(it.level) : ""}${it.level != null && price != null ? " · " : ""}${price != null ? meso(price) : ""}</div></div></div>
+      ${it.listing ? listingInfo(it.listing) : ""}
+      <div class="ov-grid">${ovFields(it, slot, base).map(([k, l, lo, hi]) => `<label class="field"><span class="field__label">${l}${hi != null ? ` <small class="muted">(${lo}–${hi})</small>` : ""}</span><input class="ov" data-k="${k}" type="number" step="1" ${lo != null ? `min="${lo}"` : ""} value="${k === "critDmg" || k === "critRate" ? Math.round((base[k] ?? 0) * 100) : base[k] ?? 0}"></label>`).join("")}<label class="field"><span class="field__label">Upgrade slots</span><input id="ov-slots" type="number" min="0" max="12" value="${slots ?? ""}" placeholder="?"></label></div>
+    </div></section>`;
   $("#sc-stat")?.addEventListener("change", (ev) => { e.scrollStat = ev.target.value; e.scrolls = {}; save(); renderBuild(); });
   host.querySelectorAll(".sc-n").forEach((i) => i.addEventListener("change", () => { e.scrolls = e.scrolls || {}; e.scrolls[i.dataset.t] = Math.max(0, Number(i.value) || 0); e.scrollStat = $("#sc-stat")?.value || stat; save(); renderBuild(); }));
-  host.querySelectorAll(".ov").forEach((i) => i.addEventListener("change", () => { e.override = e.override || { base: {} }; e.override.base = { ...(e.override.base || {}), [i.dataset.k]: Number(i.value) || 0 }; save(); renderBuild(); }));
+  host.querySelectorAll(".ov").forEach((i) => i.addEventListener("change", () => { e.override = e.override || { base: {} }; e.override.base = { ...(e.override.base || {}), [i.dataset.k]: (Number(i.value) || 0) / (i.dataset.k === "critDmg" || i.dataset.k === "critRate" ? 100 : 1) }; save(); renderBuild(); }));
   $("#ov-slots")?.addEventListener("change", (ev) => { e.override = e.override || { base: {} }; e.override.slots = ev.target.value === "" ? null : Math.max(0, Number(ev.target.value)); save(); renderBuild(); });
   $("#ov-reset")?.addEventListener("click", () => { delete e.override; save(); renderBuild(); });
+  enhanceInputs(host);
 }
 
 // ---------- Budget plan (workbook) ----------
@@ -455,6 +498,8 @@ async function main() {
   status("Loading…");
   // first visit in this browser: bring back what the hub kept
   if (!load()) { try { const p = await (await fetch("http://127.0.0.1:8770/api/prefs?keys=sinState")).json(); if (p.prefs?.sinState?.value) Object.assign(S, JSON.parse(p.prefs.sinState.value)); } catch { /* hub off */ } }
+  try { BUFFS = (await hub("/api/buffs", { ttl: 60000 })).buffs || []; } catch { /* hub older than the buff data */ }
+  try { LOOKS = await (await fetch("/data/knowledge/looks.json", { cache: "no-store" })).json(); } catch { /* optional */ }
   D = await loadAll();
   // an earlier version of the preset gave Dark Cleave a DEX +4 it does not have (its bonus is LUK): drop that leftover
   if (S.equips.gloves?.override?.base?.dex === 4) { delete S.equips.gloves.override; save(); }
