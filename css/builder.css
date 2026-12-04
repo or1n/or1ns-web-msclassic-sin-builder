@@ -158,3 +158,13 @@
 .build-mid .form-grid { grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); }
 .citizen-details { margin-top: var(--space-2); } .citizen-details summary { cursor: pointer; font-weight: 700; padding: var(--space-1) 0; }
 .citizen-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(7.5rem, 1fr)); gap: var(--space-2); }
+
+/* Third column: Character title, collapsible Stats and Citizenship blocks, scrolls when they do not fit */
+.bt--char { overflow: auto; }
+.char-title { margin: 0; font-size: var(--text-md); text-align: center; }
+.gender-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-1) var(--space-2); }
+.gender-btn { height: 1.9rem; padding: 0 var(--space-3); }
+.citizen-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.citizen-grid .field__label { font-size: .68rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.avatar-tile { overflow: visible; }
+.bt--char #statw { padding: 0; }
