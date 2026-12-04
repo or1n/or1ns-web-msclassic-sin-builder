@@ -115,6 +115,22 @@ export async function loadAll(log = () => {}) {
     buildScrollCatalog(out.kb, hubScrolls, facts, market, npc);
     out.variants = await addVariants(out.kb);
   } catch (e) { out.notes.push("scroll catalogue: " + e.message); }
+  // every item shows every stat the hub knows for it (W.DEF, M.DEF, accuracy, avoid, speed, jump, HP, MP ...): the hub's clean stats win over the workbook's short list
+  try {
+    const items = out.kb.items.filter((i) => i.slot !== "pet" && i.name), keys = ["watk", "matk", "luk", "dex", "str", "int", "wdef", "mdef", "acc", "avoid", "speed", "jump", "hp", "mp"];
+    for (let i = 0; i < items.length; i += 40) {
+      const chunk = items.slice(i, i + 40), r = await hub(`/api/item-stats?names=${encodeURIComponent(chunk.map((x) => x.hubName || x.name).join("|"))}`, { ttl: 60000 });
+      for (const it of chunk) {
+        const st = r.stats?.[norm(it.hubName || it.name)] || r.stats?.[it.hubName || it.name] || Object.entries(r.stats || {}).find(([k]) => norm(k) === norm(it.hubName || it.name))?.[1];
+        if (!st) continue;
+        it.base = it.base || {};
+        for (const k of keys) { const v = st[k]?.value; if (Number.isFinite(v) && v !== 0) it.base[k] = v; }
+        if (Number.isFinite(st.critDamage?.value) && st.critDamage.value) it.base.critDmg = st.critDamage.value / 100;
+        if (Number.isFinite(st.critRate?.value) && st.critRate.value) it.base.critRate = st.critRate.value / 100;
+        if (it.slots == null && Number.isFinite(st.slots?.value)) it.slots = st.slots.value;
+      }
+    }
+  } catch (e) { out.notes.push("item stats: " + e.message); }
   // live claw price tiers (Steel Slain by W.ATT, newest scan)
   try {
     const lookup = await hub(`/api/items/lookup?names=${encodeURIComponent("Steel Slain")}`);
