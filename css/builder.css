@@ -187,11 +187,24 @@
 
 /* Skin, hair and face have no level, stats or price: their tiles use the room for a big picture and the name */
 .pp-tile[data-slot="skin"], .pp-tile[data-slot="hair"], .pp-tile[data-slot="face"] { grid-template-rows: 4rem auto; align-content: center; }
-.pp-tile[data-slot="skin"] .pp-icon, .pp-tile[data-slot="hair"] .pp-icon, .pp-tile[data-slot="face"] .pp-icon { width: 3.8rem; height: 3.8rem; transform: none; object-fit: contain; image-rendering: pixelated; }
+.pp-tile[data-slot="skin"] .pp-icon, .pp-tile[data-slot="hair"] .pp-icon, .pp-tile[data-slot="face"] .pp-icon { width: 3.8rem; height: 3.8rem; image-rendering: pixelated; }
 .pp-tile[data-slot="skin"] .pp-tile__name, .pp-tile[data-slot="hair"] .pp-tile__name, .pp-tile[data-slot="face"] .pp-tile__name { font-size: .95rem; font-weight: 700; -webkit-line-clamp: 3; }
 .pp-tile[data-slot="skin"] .pp-tile__stats, .pp-tile[data-slot="hair"] .pp-tile__stats, .pp-tile[data-slot="face"] .pp-tile__stats { display: none; }
-.pp-icon[src*="/api/character/"] { transform: none; }
+.pp-icon[src*="/api/character/"], .pp-look img[src*="/api/character/"] { object-fit: none; object-position: 50% 0; transform: scale(1.75); transform-origin: 50% 22%; image-rendering: pixelated; }
 /* Citizenship and crafting: fits the stats width, with space between the boxes */
 .citizen-grid { gap: var(--space-3); padding: var(--space-2) var(--space-2) 0; box-sizing: border-box; width: 100%; }
 .citizen-grid .field { min-width: 0; } .citizen-grid .field > .stepper, .citizen-grid .field input, .citizen-grid .field .pick-btn { width: 100%; min-width: 0; }
 .bt--char .avatar { width: 162px; height: 162px; } 
+
+/* Third column: header like the other columns, room under it, steppers that stay inside their boxes, no collapse effects */
+.bt--char .avatar-row { padding-top: var(--space-4); }
+.citizen-grid .stepper { display: grid; grid-template-columns: 1.7rem minmax(0, 1fr) 1.7rem; width: 100%; min-width: 0; box-sizing: border-box; }
+.citizen-grid .stepper button { width: 1.7rem; padding: 0; }
+.citizen-grid .stepper input { min-width: 0; padding: 0 2px; text-align: center; }
+.bt--char *, .bt--char details, .bt--char summary { transition: none !important; animation: none !important; box-shadow: none; }
+.bt--char details::details-content { transition: none !important; }
+.bt--char .gender-btn:focus-visible { box-shadow: 0 0 0 2px var(--accent); }
+
+/* Skin heads and hair drawn from the character sprite: only the head (or hair) is shown, cropped from the top of the sprite */
+.pp-tile[data-slot] .pp-icon[src*="/api/character/"], .pp-icon[src*="/api/character/"] { width: 51px; height: 34px; object-fit: none; object-position: 50% 0; transform: scale(1.45); transform-origin: 50% 0; margin-bottom: .55rem; image-rendering: pixelated; }
+.pp-look img[src*="/api/character/"] { width: 51px; height: 34px; object-fit: none; object-position: 50% 0; transform: scale(.85); transform-origin: 50% 50%; }

@@ -43,7 +43,8 @@ export async function avatarSrc({ skinId = 2000, hairName = "", faceName = "", h
   return { src: `https://maplestory.io/api/character/${encodeURIComponent(parts.join(","))}/stand1/0?showears=false&resize=2`, resolved: { hair: !!hair || !hairName, face: !!face || !faceName, worn: wornNames.filter((_, i) => found[i]).length, total: wornNames.length } };
 }
 
-export const SKINS = [["Light", 2000], ["Tanned", 2001], ["Dark", 2002], ["Pale", 2003], ["Blue", 2004], ["Green", 2005], ["Peach", 2006], ["Apricot", 2007], ["Amber", 2008], ["Alabaster", 2009], ["Clay", 2010]];
+// the skins you can pick in the game (names as the game shows them); ids as maplestory.io draws them (matched by colour)
+export const SKINS = [["Light", 2000], ["Tan", 2001], ["Dark", 2002], ["Pale", 2003], ["Blue Gray", 2004], ["Ghostly", 2009], ["Fair", 2006], ["Alabaster", 2012], ["Green", 2005], ["Clay", 2011]];
 
 // ---------- skin, hair and face: every style the msclassicfashion.com index can draw ----------
 // hair id = style x 10 + colour (0..7); face id = 20000 + style (0..99) + colour x 100 (thousands keep the style group). Pieces show the base colour; colours are chosen in "Item stats".
@@ -54,7 +55,11 @@ try { lookNames = JSON.parse(localStorage.getItem(NAMES_KEY)) || {}; } catch { l
 // skin = the whole body, hair = the whole hair on a bare head, face = the face on a bare head. Same service as the preview.
 const iconOf = (id) => `https://maplestory.io/api/GMS/83/item/${id}/icon`;
 const FASHION = "https://msclassicfashion.com/maple/characters/icons/";
-export const lookIcon = (id, kind = id >= 30000 ? "hair" : id >= 20000 ? "face" : "skin") => (kind === "skin" ? (id === 2010 ? "https://maplestory.io/api/GMS/83/item/12010/icon" : `${FASHION}${id + 10000}.png`) : `${FASHION}${id}.png`);   // hair only, face only, skin = the bare head
+const IO = "https://maplestory.io/api/GMS/83/item/";
+/** skin = the bare head with its ears (drawn from maplestory.io's character sprite, cropped by CSS), hair = the whole hair (the shop icon of maplestory.io), face = msclassicfashion's face picture */
+const sprite = (ids, ears) => "https://maplestory.io/api/character/" + ids.map((i) => encodeURIComponent(JSON.stringify({ itemId: i, version: "255", region: "GMS" }))).join(",") + `/stand1/0?showears=${ears}&resize=1`;
+export const lookIcon = (id, kind = id >= 30000 ? "hair" : id >= 20000 ? "face" : "skin") => (kind === "skin" ? sprite([id, id + 10000], false) : kind === "hair" ? sprite([id], false) : `${FASHION}${id}.png`);   // skin = the head with ears, hair = the whole hair on a bare head, face = msclassicfashion's face picture
+export const lookIconAlt = (id, kind) => (kind === "hair" ? `${FASHION}${id}.png` : null);
 export const hairBase = (id) => id - (id % 10), hairColor = (id) => id % 10;
 export const faceColor = (id) => Math.floor((id % 1000) / 100), faceBase = (id) => id - faceColor(id) * 100;
 const COLOR = /^(Black|Brown|Red|Orange|Blonde|Yellow|Green|Blue|Purple|Violet|Dark|Light|White|Gray|Grey|Silver|Pink|Emerald|Sapphire|Amber|Hazel|Lavender|Aqua|Teal) /i;
@@ -74,7 +79,7 @@ const lk = (n) => String(n || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").repl
 /** catalog: the hub's list of styles you can get today (msclassicfashion.com: Starter, Period 1-4, Signature) with their ids and genders. Only those, and only for your gender. */
 export function lookPieces(looks, { gender = "male", catalog = null } = {}) {
   const rows = catalog?.rows || null;
-  const pick = (kind) => rows ? rows.filter((r) => r.kind === kind && r.gender === gender).map((r) => ({ id: String(r.id), slot: kind, name: String(r.name).replace(/ Hair$/, ""), tag: r.tag, icon: lookIcon(r.id, kind), level: null, price: null, always: true })) : null;
+  const pick = (kind) => rows ? rows.filter((r) => r.kind === kind && r.gender === gender).map((r) => ({ id: String(r.id), slot: kind, name: String(r.name).replace(/ Hair$/, ""), tag: r.tag, icon: lookIcon(r.id, kind), iconAlt: lookIconAlt(r.id, kind), level: null, price: null, always: true })) : null;
   const hairs = pick("hair") || [...new Set((looks?.hair || []).map(hairBase))].map((id) => ({ id: String(id), slot: "hair", name: lookName(id) || "Hair " + Math.floor(id / 10), icon: lookIcon(id), level: null, price: null, always: true }));
   const faces = pick("face") || [...new Set((looks?.face || []).map(faceBase))].map((id) => ({ id: String(id), slot: "face", name: lookName(id) || "Face " + (id - 20000), icon: lookIcon(id), level: null, price: null, always: true }));
   const skins = SKINS.map(([name, id]) => ({ id: String(id), slot: "skin", name, icon: lookIcon(id, "skin"), level: null, price: null, always: true }));
