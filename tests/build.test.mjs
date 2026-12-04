@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { computeBuild, suggestUpgrades, baseDexNeeded, scrollEffect, slotsLeft, setsFor, pricePerStar } from "../js/planner/build.mjs";
 import { starDamage } from "../js/planner/damage.mjs";
 
-const kb = JSON.parse(await readFile(new URL("../../../data/knowledge/sin.json", import.meta.url), "utf8"));
+const kb = JSON.parse(await readFile(new URL("../../hub/data/knowledge/sin.json", import.meta.url), "utf8"));
 const close = (a, b, msg) => assert.ok(Math.abs(a - b) < 1e-6, `${msg}: ${a} != ${b}`);
 
 // DEX rule (workbook Notes): claw 50, clothes 40, no-requirement items first.

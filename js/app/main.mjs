@@ -16,7 +16,7 @@ import { loadAll, equipChoices } from "./data.mjs";
 import { enhanceInputs } from "../../../../../shared/js/inputs.mjs";
 import { listingInfo } from "../../../../../shared/js/listing-info.mjs";
 import { loading } from "../../../../../shared/js/loading.mjs";
-import { totalAccuracy } from "../../../../../shared/js/game-formulas.mjs";
+import { totalAccuracy } from "../../../../../formulas/game-formulas.mjs";
 import { getGender, setGender, genderOk, GENDERS } from "../../../../../shared/js/gender.mjs";
 
 const $ = (s, r = document) => r.querySelector(s);
