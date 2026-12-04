@@ -1,5 +1,6 @@
 // Loads everything the Sin Builder shows: the knowledge file, the workbook, the hub's items, prices and scans.
 // Each loader fails softly: a missing hub or workbook leaves that part empty and says why, the rest still works.
+import { npcPricesFor, getCitizen } from "../../../../../formulas/npc.mjs";
 import { buildScrollCatalog, addVariants } from "./catalog.mjs";
 import { hubOnline, hubOverview, hubEquip, hubSources, hub } from "../../../../shared/js/hub.mjs";
 import { statChips } from "./ui.mjs";
@@ -109,7 +110,8 @@ export async function loadAll(log = () => {}) {
     const facts = await getJson("/data/knowledge/scrolls.json").catch(() => null);
     const hubScrolls = (await hub("/api/items?category=Scrolls&limit=500", { ttl: 60000 })).items;
     let market = null; try { market = await scrollMarket(hubScrolls); } catch { /* usual prices then */ }
-    let npc = {}; try { const n = await hub("/api/npc-shops", { ttl: 600000 }); npc = Object.fromEntries(Object.entries(n.cheapest || {}).map(([k, v]) => [k.replace(/ price$/i, "").trim().toLowerCase(), v])); } catch { /* no NPC shop data yet */ }
+    let npc = {}; try { const n = await hub("/api/npc-shops", { ttl: 600000 }); out.npcShops = n.shops || []; npc = npcPricesFor(out.npcShops, getCitizen()); } catch { /* no NPC shop data yet */ }
+    out.scrollInputs = { hubScrolls, facts, market };
     buildScrollCatalog(out.kb, hubScrolls, facts, market, npc);
     out.variants = await addVariants(out.kb);
   } catch (e) { out.notes.push("scroll catalogue: " + e.message); }
@@ -133,4 +135,11 @@ export function equipChoices(kb) {
   }
   for (const list of Object.values(out)) list.sort((a, b) => (a.level ?? 99) - (b.level ?? 99) || a.label.localeCompare(b.label));
   return out;
+}
+
+/** Re-price the scrolls after the citizenship (or grade) changed. */
+export function repriceScrolls(out) {
+  if (!out.scrollInputs) return;
+  const { hubScrolls, facts, market } = out.scrollInputs;
+  buildScrollCatalog(out.kb, hubScrolls, facts, market, npcPricesFor(out.npcShops || [], getCitizen()));
 }

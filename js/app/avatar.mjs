@@ -58,8 +58,9 @@ export const lookIcon = (id, kind = id >= 30000 ? "hair" : id >= 20000 ? "face" 
 export const hairBase = (id) => id - (id % 10), hairColor = (id) => id % 10;
 export const faceColor = (id) => Math.floor((id % 1000) / 100), faceBase = (id) => id - faceColor(id) * 100;
 const COLOR = /^(Black|Brown|Red|Orange|Blonde|Yellow|Green|Blue|Purple|Violet|Dark|Light|White|Gray|Grey|Silver|Pink|Emerald|Sapphire|Amber|Hazel|Lavender|Aqua|Teal) /i;
-export const lookName = (id) => (lookNames[id] ? lookNames[id].replace(COLOR, "") : null);
-export const lookColor = (id) => ((lookNames[id] || "").match(COLOR) || [])[1] || null;
+const COLOR_SUFFIX = /\s*\((Black|Brown|Red|Orange|Blonde|Yellow|Green|Blue|Purple|Violet|Dark|Light|White|Gray|Grey|Silver|Pink|Emerald|Sapphire|Amber|Hazel|Lavender|Aqua|Teal)\)\s*$/i;
+export const lookName = (id) => (lookNames[id] ? lookNames[id].replace(COLOR, "").replace(COLOR_SUFFIX, "") : null);
+export const lookColor = (id) => ((lookNames[id] || "").match(COLOR) || (lookNames[id] || "").match(COLOR_SUFFIX) || [])[1] || null;
 /** Looks up the names of the given ids on maplestory.io (6 at a time, remembered); calls done() when new names arrived. */
 export async function fetchLookNames(ids, done) {
   const todo = ids.filter((id) => !(id in lookNames));
