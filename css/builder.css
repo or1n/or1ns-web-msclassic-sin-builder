@@ -156,3 +156,5 @@
 .build-mid { grid-template-columns: minmax(0, 1fr); }
 .buff-groups { grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); }
 .build-mid .form-grid { grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); }
+.citizen-details { margin-top: var(--space-2); } .citizen-details summary { cursor: pointer; font-weight: 700; padding: var(--space-1) 0; }
+.citizen-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(7.5rem, 1fr)); gap: var(--space-2); }

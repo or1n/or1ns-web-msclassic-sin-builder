@@ -12,7 +12,8 @@ import { renderPlanner } from "./planner-view.mjs";
 import { hubPost } from "../../../../../shared/js/hub.mjs";
 import { avatarSrc, suggestNames, SKINS, lookPieces, fetchLookNames, lookColor, lookName, lookIcon, hairBase, hairColor, faceBase, faceColor } from "./avatar.mjs";
 import { esc, fmt, meso, pct, signed, ago, ageClass, tile, chip, statusChip, table, bindSort, statChips } from "./ui.mjs";
-import { loadAll, equipChoices } from "./data.mjs";
+import { loadAll, equipChoices, repriceScrolls } from "./data.mjs";
+import { citizenBoxHtml, bindCitizenBox } from "../../../../../formulas/npc.mjs";
 import { enhanceInputs } from "../../../../../shared/js/inputs.mjs";
 import { listingInfo } from "../../../../../shared/js/listing-info.mjs";
 import { loading } from "../../../../../shared/js/loading.mjs";
@@ -173,7 +174,7 @@ function renderBuildNow() {
       <div class="build-top__grid">
         <div id="eq" class="bt bt--eq"></div>
         <div id="slot-detail" class="bt bt--edit"></div>
-        <div class="bt bt--char"><section class="tile-surface avatar-tile"><div class="avatar-row"><img id="avatar" class="avatar" src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==" alt="Your character wearing the equipment" width="96" height="96"><button type="button" class="gender-btn" id="gender-toggle" aria-pressed="${getGender() === "female"}" title="Click to switch between male and female">${getGender() === "female" ? "♀ Female" : "♂ Male"}</button></div><datalist id="dl-hair"></datalist><datalist id="dl-face"></datalist><div id="statw"></div></section></div>
+        <div class="bt bt--char"><section class="tile-surface avatar-tile"><div class="avatar-row"><img id="avatar" class="avatar" src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==" alt="Your character wearing the equipment" width="96" height="96"><button type="button" class="gender-btn" id="gender-toggle" aria-pressed="${getGender() === "female"}" title="Click to switch between male and female">${getGender() === "female" ? "♀ Female" : "♂ Male"}</button></div><datalist id="dl-hair"></datalist><datalist id="dl-face"></datalist><div id="statw"></div><details class="citizen-details" open><summary>Citizenship and crafting</summary><div id="citizen-host"></div></details></section></div>
       </div></section>
     <div class="build-mid">
       ${tile("Buffs and skills", `<div class="form-grid">
@@ -189,6 +190,7 @@ function renderBuildNow() {
         <div class="cluster">${[1000, 5000, 10000, 25000, 50000, 100000].map((k) => `<button type="button" class="btn btn--sm bud-q" data-k="${k}">${k >= 1000 ? k / 1000 + "M" : k + "K"}</button>`).join("")}</div></div>`, { sub: `items ${meso(b.cost.items)} · scrolls ${meso(b.cost.scrolls)} · stars ${meso(b.cost.stars)}. The builder below spends this budget.` })}
     <div id="planner" class="planner"></div>
     <details id="bargains-box" class="more tile-surface pad"><summary>Bargain finder: cheapest thief gear by one stat</summary><div id="bargains"></div></details>`;
+  const ch = $("#citizen-host"); if (ch) { ch.innerHTML = citizenBoxHtml(); bindCitizenBox(ch, () => { repriceScrolls(D); PLAN.sig = ""; renderBuild(); }); }
   renderStatWindow($("#statw"), { title: "", rows: statRows(b), onInput: (id, v) => {
     const c = charOf(); const base = ["baseStr", "baseDex", "baseInt", "baseLuk"];
     if (base.includes(id)) { const total = c.startPoints + c.apPerLevel * (c.level - 1); const others = base.filter((k) => k !== id).reduce((a, k) => a + c[k], 0); v = Math.max(4, Math.min(v, total - others)); }   // you cannot spend more AP than you have
