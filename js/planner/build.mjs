@@ -71,10 +71,12 @@ export function computeBuild(kb, state) {
     if (fx.stat === "critDmg") part.critDmg += fx.gain;
     watk += part.watk; gearLuk += part.luk; gearStr += part.str; gearInt += part.int; critRate += part.critRate; critDmg += part.critDmg;
     if (DEX_FREE_SLOTS.has(slot)) dexFree += part.dex; else dexReq += part.dex;
-    if (item.price == null) missing.push(`${item.name}: no price`); else itemCost += item.price;
-    if (fx.missingPrice) missing.push(`${slot} scroll: no price`);
-    scrollCost += fx.cost;
-    part.cost = (item.price ?? 0) + fx.cost;
+    // gear you already own (and scrolls already on it) is not paid for again
+    const owned = !!e.owned, ownedScrolls = owned && e.ownedScrolls === JSON.stringify(e.scrolls || {});
+    if (!owned) { if (item.price == null) missing.push(`${item.name}: no price`); else itemCost += item.price; }
+    if (fx.missingPrice && !ownedScrolls) missing.push(`${slot} scroll: no price`);
+    if (!ownedScrolls) scrollCost += fx.cost;
+    part.cost = (owned || item.price == null ? 0 : item.price) + (ownedScrolls ? 0 : fx.cost); part.owned = owned;
     parts.push(part);
   }
   const star = starSet(kb, state.stars?.id);

@@ -14,8 +14,9 @@ import { esc, fmt, meso, pct, signed, ago, ageClass, tile, chip, statusChip, tab
 import { loadAll, equipChoices } from "./data.mjs";
 import { enhanceInputs } from "../../../../../shared/js/inputs.mjs";
 import { listingInfo } from "../../../../../shared/js/listing-info.mjs";
+import { loading } from "../../../../../shared/js/loading.mjs";
 import { totalAccuracy } from "../../../../../shared/js/game-formulas.mjs";
-import { getGender, setGender, genderOk, genderSelect } from "../../../../../shared/js/gender.mjs";
+import { getGender, setGender, genderOk, GENDERS } from "../../../../../shared/js/gender.mjs";
 
 const $ = (s, r = document) => r.querySelector(s);
 const CELL_SLOT = { weapon: "claw", ear: "earring", hat: "hat", top: "top", bottom: "bottom", gloves: "gloves", cape: "cape", shoes: "shoes", pet: "pet" };
@@ -25,6 +26,7 @@ const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || null;
 let pushTimer = null, planTimer = null;
 // Everything is kept in this browser AND in the local hub (so it survives clearing the browser and follows you between browsers).
 const save = () => {
+  try { syncPreset(); } catch { /* presets are optional */ }
   try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { /* storage blocked */ }
   clearTimeout(pushTimer);
   pushTimer = setTimeout(() => { fetch("http://127.0.0.1:8770/api/prefs", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ key: "sinState", value: JSON.stringify(S) }) }).catch(() => {}); }, 700);
@@ -86,6 +88,8 @@ function statRows(b) {
     { kind: "blue", label: "INT", value: fmt(c.baseInt + g.int), note: "total" },
     { kind: "blue", label: "LUK", value: fmt(b.luk, 1), note: "total" },
     { kind: "blue", label: "ACC", value: fmt(totalAccuracy({ dex: b.dex, level: c.level, luk: b.luk, direct: g.acc || 0, nimbleBody: 15 })), note: "with Nimble Body" },
+    { kind: "pink", label: "AVG / THROW", value: fmt(b.avg, 1), note: "crit-weighted" },
+    { kind: "pink", label: "MIN / MAX", value: `${fmt(b.min, 0)} – ${fmt(b.max, 0)}` },
     { kind: "blue", label: "W.ATK", value: fmt(b.watk, 1), note: b.starWatk ? `${b.starWatk} from stars` : "" },
     { kind: "blue", label: "ATK POWER", value: fmt(b.attackPower) },
     { kind: "blue", label: "CRIT RATE", value: pct(b.critRate, 0) },
@@ -138,22 +142,32 @@ function buffGroupsHtml() {
   const clash = []; for (const a of chosen) for (const b of chosen) if (a.id < b.id && (a.conflicts_with || []).some((n) => n.toLowerCase() === b.name.toLowerCase())) clash.push(`${a.name} and ${b.name}`);
   return BUFF_GROUPS.map(([k, label]) => { const opts = BUFFS.filter((x) => buffEffect(x, k)); if (!opts.length) return ""; return `<label class="field"><span class="field__label">${label}</span><select data-buff="${k}"><option value="">None</option>${opts.map((x) => `<option value="${x.id}"${String(sel[k]) === String(x.id) ? " selected" : ""}>${esc(x.name)} +${buffEffect(x, k).value}${["critRate", "critDmg"].includes(k) ? "%" : ""} · ${x.duration_min} min${x.price != null ? " · " + meso(x.price) : ""}</option>`).join("")}</select></label>`; }).join("") + (clash.length ? `<p class="small neg">These cannot be used together (they share a buff slot): ${esc(clash.join("; "))}. The last one used replaces the first.</p>` : "");
 }
+/** Gear you already own is not paid for again; selling it when you replace it adds its price to the budget. */
+function sellOwned(slot) { const e = S.equips[slot]; if (!e?.owned) return; const it = itemById(D.kb, e.item); if (it?.price) S.credit = (S.credit || 0) + it.price; }
+
+// ---- presets: named sets of equipment, stars, character and look. The selected one is outlined and follows every change ----
+const snapshot = () => JSON.parse(JSON.stringify({ equips: S.equips, stash: S.stash || {}, stars: S.stars, character: S.character, look: S.look || {}, buffs: S.buffs || {}, credit: S.credit || 0 }));
+const syncPreset = () => { if (S.activePreset && S.presets?.[S.activePreset]) S.presets[S.activePreset] = snapshot(); };
+function presetBar() {
+  const names = Object.keys(S.presets || {});
+  return `<div class="preset-bar" role="group" aria-label="Presets">${names.map((n) => `<span class="preset-chip${S.activePreset === n ? " is-on" : ""}"><button type="button" class="chip-btn${S.activePreset === n ? " is-on" : ""}" data-preset="${esc(n)}" aria-pressed="${S.activePreset === n}">${esc(n)}</button><button type="button" class="preset-x" data-preset-del="${esc(n)}" aria-label="Delete preset ${esc(n)}" title="Delete this preset">×</button></span>`).join("")}${names.includes("My level 47 Sin") ? "" : `<button type="button" id="preset" class="chip-btn" title="Fills the equipment with the gear you listed (level 47 Assassin)">My level 47 Sin</button>`}<span class="preset-new"><input id="preset-name" type="text" placeholder="Name this set…" aria-label="Preset name" maxlength="40"><button type="button" id="preset-save" class="btn btn--sm">Save as preset</button></span><span id="preset-msg" class="small muted" role="status"></span></div>`;
+}
 function renderBuild() {
   applyBuffs();
   applyStarsCustom();
   const host = $("#view-build");
   S.character = { ...CHAR0, ...S.character };
   const b = computeBuild(D.kb, S);
-  const left = Math.max(0, S.budget - b.cost.total);
+  const left = Math.max(0, S.budget + (S.credit || 0) - b.cost.total);
   const canWear = makeCanWear();
   const budgetK = Math.round(S.budget / 1000);
   host.innerHTML = `<section class="tile-surface build-top" aria-label="Pieces, equipment, character and stats">
       <header class="tile__head"><h2 class="tile__title">Character builder</h2><p class="tile__sub">Equips, item stats, equip inventory and character</p></header>
-      <div class="build-top__tools cluster"><button id="preset" class="btn btn--sm" type="button" title="Fills the equipment with the gear you listed (level 47 Assassin). Items the hub does not know yet are skipped.">Load my level 47 Sin</button><span id="preset-msg" class="small muted" role="status"></span></div>
+      <div class="build-top__tools">${presetBar()}</div>
       <div class="build-top__grid">
         <div id="eq" class="bt bt--eq"></div>
         <div id="slot-detail" class="bt bt--edit"></div>
-        <div class="bt bt--char"><header class="pp__head"><span>Character</span></header><section class="tile-surface avatar-tile"><img id="avatar" class="avatar" src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==" alt="Your character wearing the equipment" width="96" height="96"><div class="form-grid">${genderSelect("char-gender", getGender(), "Character gender")}</div><div class="look-buttons" role="group" aria-label="Look">${[["skin", "Skin", S.look?.skinId ?? 2000], ["hair", "Hair", S.look?.hairId ?? 30130], ["face", "Face", S.look?.faceId ?? 20021]].map(([k, l, id]) => `<button type="button" class="look-btn${S.selected === k ? " is-on" : ""}" data-look-cat="${k}" title="Choose ${l.toLowerCase()}"><img src="${lookIcon(id, k)}" alt="" width="40" height="40"><span>${l}</span></button>`).join("")}</div><datalist id="dl-hair"></datalist><datalist id="dl-face"></datalist></section><div id="statw"></div></div>
+        <div class="bt bt--char"><header class="pp__head"><span>Character</span></header><section class="tile-surface avatar-tile"><img id="avatar" class="avatar" src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==" alt="Your character wearing the equipment" width="96" height="96"><div class="char-row"><select id="char-gender" aria-label="Character gender">${GENDERS.map(([v, l]) => `<option value="${v}"${v === getGender() ? " selected" : ""}>${l}</option>`).join("")}</select><div class="look-buttons" role="group" aria-label="Look">${[["skin", "Skin", S.look?.skinId ?? 2000], ["hair", "Hair", S.look?.hairId ?? 30130], ["face", "Face", S.look?.faceId ?? 20021]].map(([k, l, id]) => `<button type="button" class="look-btn${S.selected === k ? " is-on" : ""}" data-look-cat="${k}" title="Choose ${l.toLowerCase()}" aria-label="${l}"><img src="${lookIcon(id, k)}" alt="" width="40" height="40"></button>`).join("")}</div></div><datalist id="dl-hair"></datalist><datalist id="dl-face"></datalist></section><div id="statw"></div></div>
       </div></section>
     <div class="build-mid">
       ${tile("Buffs and skills", `<div class="form-grid">
@@ -162,11 +176,8 @@ function renderBuild() {
         <div id="buff-groups" class="buff-groups"></div>
         <label class="view-menu__check"><input type="checkbox" data-cb="critSkill"${c0().critSkill ? " checked" : ""}> Critical skill (crit rate ${pct(D.kb.character.base_crit_rate, 0)}, crit damage ${pct(D.kb.character.base_crit_dmg, 0)})</label>
         <button id="auto-split" class="btn btn--sm" type="button" title="Keeps the DEX needed to wear the claw and clothes, puts every other point into LUK">Best LUK / DEX split</button>`, { sub: "Warrior potion and Cider values come from your spec sheet (attack power 30 = mastery 20 + potion 10)." })}
-      ${tile("Damage per star throw", `<div class="kpis"><div class="kpi"><b>${fmt(b.avg, 1)}</b><small>average (crit-weighted)</small></div><div class="kpi"><b>${fmt(b.min, 1)}</b><small>min</small></div><div class="kpi"><b>${fmt(b.max, 1)}</b><small>max</small></div></div>
-        ${b.wear.length ? `<ul class="warn-list">${b.wear.map((w) => `<li>${esc(w)}</li>`).join("")}</ul>` : ""}
-        ${b.missing.length ? `<p class="small muted">Missing prices: ${esc(b.missing.join("; "))}. They count as 0 in the total.</p>` : ""}`, { sub: "Workbook formula, verified against the spreadsheet." })}
     </div>
-    ${tile("Budget", `<div class="budget-row"><div class="kpis"><div class="kpi"><b>${meso(b.cost.total)}</b><small>spent</small></div><div class="kpi"><b>${meso(left)}</b><small>left</small></div></div>
+    ${tile("Budget", `<div class="budget-row"><div class="kpis"><div class="kpi"><b>${meso(b.cost.total)}</b><small>spent</small></div><div class="kpi"><b>${meso(left)}</b><small>left</small></div>${S.credit ? `<div class="kpi"><b>+${meso(S.credit)}</b><small>from selling old gear</small></div>` : ""}</div>
         <label class="field"><span class="field__label">Budget in thousands (1K and up)</span><input id="budget" type="number" min="1" step="1" value="${budgetK}"></label>
         <input id="budget-range" class="range" type="range" min="0" max="100" step="1" value="${Math.round(Math.log10(Math.max(1, budgetK)) / 5 * 100)}" aria-label="Budget slider (1K to 100M)"><div class="small muted">Slide between 1K and 100M meso</div>
         <div class="cluster">${[1000, 5000, 10000, 25000, 50000, 100000].map((k) => `<button type="button" class="btn btn--sm bud-q" data-k="${k}">${k >= 1000 ? k / 1000 + "M" : k + "K"}</button>`).join("")}</div></div>`, { sub: `items ${meso(b.cost.items)} · scrolls ${meso(b.cost.scrolls)} · stars ${meso(b.cost.stars)}. The builder below spends this budget.` })}
@@ -203,7 +214,7 @@ function renderBuild() {
   host.querySelectorAll(".bud-q").forEach((bt) => bt.addEventListener("click", () => { S.budget = Number(bt.dataset.k) * 1000; save(); renderBuild(); }));
 
   // Equipment: every piece on the left, what you wear on the right (Overall and Top+Bottom exclude each other)
-  $("#preset").addEventListener("click", () => {
+  $("#preset")?.addEventListener("click", () => {
     const find = (slot, ...names) => D.kb.items.find((i) => i.slot === slot && !i.variantOf && genderOk(i.gender) && names.some((n) => i.name.toLowerCase().includes(n)));
     const want = [
       ["hat", ["dark pilfer"], { base: { luk: 4, wdef: 34, acc: 7 }, slots: 0 }],
@@ -219,8 +230,16 @@ function renderBuild() {
     S.equips = {};
     for (const [slot, names, ov] of want) { const it = find(slot, ...names); if (it) S.equips[slot] = ov ? { item: it.id, scrolls: {}, override: ov } : { item: it.id, scrolls: {} }; else missing.push(names[0]); }
     S.character = { ...S.character, level: 47, baseStr: 4, baseDex: 28, baseInt: 4, baseLuk: 219 };
+    for (const e of Object.values(S.equips)) { e.owned = true; e.ownedScrolls = JSON.stringify(e.scrolls || {}); }
+    S.credit = 0; S.presets = { ...(S.presets || {}), "My level 47 Sin": snapshot() }; S.activePreset = "My level 47 Sin";
     save(); renderBuild();
     $("#preset-msg").textContent = missing.length ? `Not in the hub yet: ${missing.join(", ")}.` : "Loaded.";
+  });
+  $("#preset-save")?.addEventListener("click", () => { const n = $("#preset-name").value.trim(); if (!n) { $("#preset-msg").textContent = "Give the preset a name first."; return; } for (const e of Object.values(S.equips)) if (e.owned === undefined) { e.owned = true; e.ownedScrolls = JSON.stringify(e.scrolls || {}); } S.presets = { ...(S.presets || {}), [n]: snapshot() }; S.activePreset = n; save(); renderBuild(); });
+  host.querySelector(".preset-bar")?.addEventListener("click", (e) => {
+    const d = e.target.closest("[data-preset-del]"); if (d) { delete S.presets[d.dataset.presetDel]; if (S.activePreset === d.dataset.presetDel) S.activePreset = null; save(); renderBuild(); return; }
+    const b = e.target.closest("[data-preset]"); if (!b) return; const p = S.presets?.[b.dataset.preset]; if (!p) return;
+    Object.assign(S, JSON.parse(JSON.stringify(p))); S.activePreset = b.dataset.preset; save(); renderBuild();
   });
   const hasOverall = !!S.equips.overall;
   const slotsList = SLOT_ORDER_UI.map((k) => ({ key: k, label: UI_LABEL[k], disabled: hasOverall && (k === "top" || k === "bottom") ? "Overall worn (click to use top and bottom)" : "" }));
@@ -241,6 +260,7 @@ function renderBuild() {
       if (slot === "stars") S.stars = { id, sets: S.stars?.sets || 3 };
       else {
         S.stash = S.stash || {};
+        sellOwned(slot);
         S.equips[slot] = { item: id, scrolls: {} };
         // an overall and top+bottom exclude each other, but what you wore is kept and comes back
         if (slot === "overall") { for (const k of ["top", "bottom"]) if (S.equips[k]) { S.stash[k] = S.equips[k]; delete S.equips[k]; } }
@@ -248,7 +268,7 @@ function renderBuild() {
       }
       S.selected = slot; save(); renderBuild();
     },
-    onClear: (slot) => { if (slot === "stars") S.stars = { id: null, sets: 0 }; else { delete S.equips[slot]; if (slot === "overall" && S.stash) for (const k of ["top", "bottom"]) if (S.stash[k] && !S.equips[k]) { S.equips[k] = S.stash[k]; delete S.stash[k]; } } save(); renderBuild(); },
+    onClear: (slot) => { if (slot === "stars") S.stars = { id: null, sets: 0 }; else { sellOwned(slot); delete S.equips[slot]; if (slot === "overall" && S.stash) for (const k of ["top", "bottom"]) if (S.stash[k] && !S.equips[k]) { S.equips[k] = S.stash[k]; delete S.stash[k]; } } save(); renderBuild(); },
     onCategory: (c) => { if (c === "hair" || c === "face") fetchLookNames([...new Set((LOOKS?.[c] || []).map(c === "hair" ? hairBase : faceBase))], () => draw()); S.pieceCat = c; if (c !== "all") S.selected = c; save(); draw(); renderSlotDetail(computeBuild(D.kb, S)); },
     onQuery: (t) => { S.pieceQ = t; draw(true); },
     onFilter: (f) => { S.pieceJob = f.job; S.pieceSort = f.sort; S.pieceLvMin = f.lvMin; S.pieceLvMax = f.lvMax; setGender(f.gender); save(); },
@@ -493,17 +513,19 @@ function switchView(v) {
 }
 
 async function main() {
+  window.__appLoading = true;
   await initShell({ appId: "sin-builder", liveInputs: true, defaultNav: "left", defaultShape: "soft", footer: { about: "Plans gear, scrolls and stars for a level 50 Assassin. Your data stays on your computer.", sources: [
     { name: "cozy.markets", url: "https://cozy.markets/", used: "Item prices and listings", ageFrom: "cozy" },
     { name: "meso.watch", url: "https://meso.watch/", used: "Typical sale prices (workbook, 26 Nov 2026)" },
     { name: "meowdb", url: "https://meowdb.com/msclassic", used: "Item stats", ageFrom: "meowdb" },
   ] } });
-  status("Loading…");
+  status("Loading…"); loading.step("Reading your saved build", 0.45);
   // first visit in this browser: bring back what the hub kept
   if (!load()) { try { const p = await (await fetch("http://127.0.0.1:8770/api/prefs?keys=sinState")).json(); if (p.prefs?.sinState?.value) Object.assign(S, JSON.parse(p.prefs.sinState.value)); } catch { /* hub off */ } }
   try { BUFFS = (await hub("/api/buffs", { ttl: 60000 })).buffs || []; } catch { /* hub older than the buff data */ }
   try { LOOKS = await (await fetch("/data/knowledge/looks.json", { cache: "no-store" })).json(); } catch { /* optional */ }
-  D = await loadAll();
+  loading.step("Loading buffs and looks", 0.6);
+  D = await loading.track(loadAll(), "Reading items and prices");
   // an earlier version of the preset gave Dark Cleave a DEX +4 it does not have (its bonus is LUK): drop that leftover
   if (S.equips.gloves?.override?.base?.dex === 4) { delete S.equips.gloves.override; save(); }
   if (!D.kb) { $("#view-build").innerHTML = tile("Cannot start", `<p class="empty">The knowledge file is missing: ${esc(D.notes.join("; "))}</p>`); return; }
@@ -518,6 +540,8 @@ async function main() {
     catch (err) { status("Import failed: " + err.message); }
   });
   const start = (location.hash || "").slice(1);
+  loading.step("Drawing the builder", 0.9);
   switchView(renderers[start] ? start : "build");
+  requestAnimationFrame(() => requestAnimationFrame(() => loading.done()));
 }
-main().catch((e) => { console.error(e); status("Error: " + e.message); });
+main().catch((e) => { loading.done(); console.error(e); status("Error: " + e.message); });

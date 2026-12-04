@@ -52,8 +52,8 @@ let lookNames = {};
 try { lookNames = JSON.parse(localStorage.getItem(NAMES_KEY)) || {}; } catch { lookNames = {}; }
 // Icons are drawn sprites, never the shop icon (it shows a hat on and cuts the hair off, and its skin icons did not match their names):
 // skin = the whole body, hair = the whole hair on a bare head, face = the face on a bare head. Same service as the preview.
-const sprite = (ids) => "https://maplestory.io/api/character/" + encodeURIComponent(ids.map((itemId) => JSON.stringify({ itemId, version: "83", region: "GMS" })).join(",")) + "/stand1/0?showears=false&resize=1";
-export const lookIcon = (id, kind = id >= 30000 ? "hair" : id >= 20000 ? "face" : "skin", skin = 2000) => sprite(kind === "skin" ? [id, id + 10000] : kind === "hair" ? [skin, skin + 10000, id, 20000] : [skin, skin + 10000, 30000, id]);
+const iconOf = (id) => `https://maplestory.io/api/GMS/83/item/${id}/icon`;
+export const lookIcon = (id, kind = id >= 30000 ? "hair" : id >= 20000 ? "face" : "skin") => iconOf(kind === "skin" ? id + 10000 : id);   // skin = the bare head, hair = only the hair, face = only the face
 export const hairBase = (id) => id - (id % 10), hairColor = (id) => id % 10;
 export const faceColor = (id) => Math.floor((id % 1000) / 100), faceBase = (id) => id - faceColor(id) * 100;
 const COLOR = /^(Black|Brown|Red|Orange|Blonde|Yellow|Green|Blue|Purple|Violet|Dark|Light|White|Gray|Grey|Silver|Pink|Emerald|Sapphire|Amber|Hazel|Lavender|Aqua|Teal) /i;
