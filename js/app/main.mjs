@@ -178,7 +178,7 @@ function renderBuildNow() {
       <div class="build-top__grid">
         <div id="eq" class="bt bt--eq"></div>
         <div id="slot-detail" class="bt bt--edit"></div>
-        <div class="bt bt--char"><section class="tile-surface avatar-tile"><h3 class="char-title">Character</h3><div class="avatar-row"><img id="avatar" class="avatar" src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==" alt="Your character wearing the equipment" width="162" height="162"></div><datalist id="dl-hair"></datalist><datalist id="dl-face"></datalist><details class="citizen-details" id="stats-details" open><summary>Stats</summary><div id="statw"></div></details><details class="citizen-details" open><summary>Citizenship and crafting</summary><div id="citizen-host"></div></details></section></div>
+        <div class="bt bt--char"><header class="pp__head"><span>Character</span></header><section class="tile-surface avatar-tile"><div class="avatar-row"><img id="avatar" class="avatar" src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==" alt="Your character wearing the equipment" width="162" height="162"></div><datalist id="dl-hair"></datalist><datalist id="dl-face"></datalist><details class="citizen-details" id="stats-details" open><summary>Stats</summary><div id="statw"></div></details><details class="citizen-details" open><summary>Citizenship and crafting</summary><div id="citizen-host"></div></details></section></div>
       </div></section>
     <div class="build-mid">
       ${tile("Buffs and skills", `<div class="form-grid">
@@ -324,10 +324,10 @@ const c0 = () => charOf();
 const setStars = () => D.kb.stars.find((s) => s.id === S.stars?.id) || null;
 
 // Only stats the item itself has, or that a scroll for this slot can add; the clean roll range is the item's own value ±10% (rounded outward).
-const SCROLL_STATS = { claw: ["watk"], gloves: ["watk", "acc", "critRate"], cape: ["luk", "dex", "acc"], earring: ["luk", "dex", "critDmg"], hat: ["acc"], top: [], bottom: [], overall: ["luk", "dex"], shoes: ["jump"], pet: ["jump"] };
+const SCROLL_STATS = { claw: ["watk"], gloves: ["watk", "acc", "critRate"], cape: ["luk", "dex", "acc"], earring: ["luk", "dex", "critDmg"], hat: ["acc"], top: [], bottom: [], overall: ["luk", "dex"], shoes: ["jump", "speed", "avoid"], pet: ["jump", "speed"] };
 function ovFields(it, slot, cur) {
   const label = Object.fromEntries(OV_FIELDS);
-  const keys = new Set([...Object.keys(it.base || {}).filter((k) => it.base[k]), ...(SCROLL_STATS[slot] || [])]);
+  const keys = new Set([...Object.keys(it.base || {}).filter((k) => it.base[k]), ...(SCROLL_STATS[slot] || []), ...(D.kb.scroll_stats?.[slot] || [])]);
   return [...keys].filter((k) => label[k]).map((k) => { const v = it.base?.[k]; const rolls = v > 0 && k !== "critDmg" && k !== "critRate"; return [k, label[k], rolls ? Math.floor(v * 0.9) : null, rolls ? Math.ceil(v * 1.1) : null]; });
 }
 const OV_FIELDS = [["watk", "W.ATK"], ["critDmg", "Crit DMG %"], ["str", "STR"], ["dex", "DEX"], ["int", "INT"], ["luk", "LUK"], ["wdef", "W.DEF"], ["mdef", "M.DEF"], ["acc", "ACC"], ["avoid", "AVOID"], ["critRate", "Crit rate %"], ["hp", "HP"], ["mp", "MP"], ["jump", "Jump"], ["speed", "Speed"]];
