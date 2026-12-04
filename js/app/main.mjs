@@ -557,6 +557,6 @@ async function main() {
   const start = (location.hash || "").slice(1);
   loading.step("Drawing the builder", 0.9);
   switchView(renderers[start] ? start : "build");
-  requestAnimationFrame(() => requestAnimationFrame(() => loading.done()));
+  setTimeout(() => loading.done(), 80);
 }
 main().catch((e) => { loading.done(); console.error(e); status("Error: " + e.message); });

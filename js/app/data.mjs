@@ -109,7 +109,8 @@ export async function loadAll(log = () => {}) {
     const facts = await getJson("/data/knowledge/scrolls.json").catch(() => null);
     const hubScrolls = (await hub("/api/items?category=Scrolls&limit=500", { ttl: 60000 })).items;
     let market = null; try { market = await scrollMarket(hubScrolls); } catch { /* usual prices then */ }
-    buildScrollCatalog(out.kb, hubScrolls, facts, market);
+    let npc = {}; try { const n = await hub("/api/npc-shops", { ttl: 600000 }); npc = Object.fromEntries(Object.entries(n.cheapest || {}).map(([k, v]) => [k.replace(/ price$/i, "").trim().toLowerCase(), v])); } catch { /* no NPC shop data yet */ }
+    buildScrollCatalog(out.kb, hubScrolls, facts, market, npc);
     out.variants = await addVariants(out.kb);
   } catch (e) { out.notes.push("scroll catalogue: " + e.message); }
   // live claw price tiers (Steel Slain by W.ATT, newest scan)
