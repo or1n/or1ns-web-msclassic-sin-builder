@@ -38,6 +38,7 @@ const save = () => {
 
 const S = Object.assign({ character: {}, equips: {}, stars: { id: "wolbi", sets: 5 }, starsCustom: {}, budget: 10000000, selected: "claw", planBudget: 10 }, load() || {});
 let BUFFS = [];       // potions, food and blessings with effect, duration, conflicts, shops and drops (hub /api/buffs, from meowdb + cozy.markets)
+let CATALOG = null;     // faces and hairs of the appearance catalogue (msclassicfashion.com, via the hub)
 let AVAIL = null;      // hair and face styles you can get today (msclassicfashion.com, via the hub)
 let LOOKS = null;      // every skin, hair and face id the msclassicfashion.com index can draw (data/knowledge/looks.json)
 let D = null;          // everything loaded (knowledge, workbook, hub)
@@ -177,7 +178,7 @@ function renderBuildNow() {
       <div class="build-top__grid">
         <div id="eq" class="bt bt--eq"></div>
         <div id="slot-detail" class="bt bt--edit"></div>
-        <div class="bt bt--char"><section class="tile-surface avatar-tile"><h3 class="char-title">Character</h3><div class="avatar-row"><img id="avatar" class="avatar" src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==" alt="Your character wearing the equipment" width="72" height="72"></div><datalist id="dl-hair"></datalist><datalist id="dl-face"></datalist><details class="citizen-details" id="stats-details" open><summary>Stats</summary><div id="statw"></div></details><details class="citizen-details" open><summary>Citizenship and crafting</summary><div id="citizen-host"></div></details></section></div>
+        <div class="bt bt--char"><section class="tile-surface avatar-tile"><h3 class="char-title">Character</h3><div class="avatar-row"><img id="avatar" class="avatar" src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==" alt="Your character wearing the equipment" width="108" height="108"></div><datalist id="dl-hair"></datalist><datalist id="dl-face"></datalist><details class="citizen-details" id="stats-details" open><summary>Stats</summary><div id="statw"></div></details><details class="citizen-details" open><summary>Citizenship and crafting</summary><div id="citizen-host"></div></details></section></div>
       </div></section>
     <div class="build-mid">
       ${tile("Buffs and skills", `<div class="form-grid">
@@ -193,17 +194,7 @@ function renderBuildNow() {
         <div class="cluster">${[1000, 5000, 10000, 25000, 50000, 100000].map((k) => `<button type="button" class="btn btn--sm bud-q" data-k="${k}">${k >= 1000 ? k / 1000 + "M" : k + "K"}</button>`).join("")}</div></div>`, { sub: `items ${meso(b.cost.items)} · scrolls ${meso(b.cost.scrolls)} · stars ${meso(b.cost.stars)}. The builder below spends this budget.` })}
     <div id="planner" class="planner"></div>
     <details id="bargains-box" class="more tile-surface pad"><summary>Bargain finder: cheapest thief gear by one stat</summary><div id="bargains"></div></details>`;
-  const ch = $("#citizen-host"); if (ch) { ch.innerHTML = citizenBoxHtml() + `<div class="cluster"><button type="button" class="btn btn--sm" id="get-ingredients" title="The extension reads the market price of every crafting ingredient on cozy.markets">Get ingredient prices</button><span class="small muted" id="ing-msg" role="status"></span></div>`; bindCitizenBox(ch, () => { repriceScrolls(D); PLAN.sig = ""; renderBuild(); }); }
-  $("#get-ingredients")?.addEventListener("click", async () => {
-    const msg = $("#ing-msg"); msg.textContent = "Looking up the ingredients…";
-    try {
-      const d = await hub("/api/crafting/ingredients", { ttl: 0 }), ids = d.ingredients.filter((x) => x.id && x.usual == null).map((x) => x.id);
-      if (!ids.length) { msg.textContent = `${d.priced} of ${d.total} ingredients have a price already.`; return; }
-      msg.textContent = `The extension reads ${ids.length} ingredients…`;
-      await getNewData({ kind: "items-scan", params: { ids } }, { onProgress: (x) => { msg.textContent = x; } });
-      D.craft = await loadCraft(hub); repriceScrolls(D); PLAN.sig = ""; renderBuild();
-    } catch (e) { msg.textContent = e.message; }
-  });
+  const ch = $("#citizen-host"); if (ch) { ch.innerHTML = citizenBoxHtml(); bindCitizenBox(ch, () => { repriceScrolls(D); PLAN.sig = ""; renderBuild(); }); }
   renderStatWindow($("#statw"), { title: "", rows: statRows(b), onInput: (id, v) => {
     const c = charOf(); const base = ["baseStr", "baseDex", "baseInt", "baseLuk"];
     if (base.includes(id)) { const total = c.startPoints + c.apPerLevel * (c.level - 1); const others = base.filter((k) => k !== id).reduce((a, k) => a + c[k], 0); v = Math.max(4, Math.min(v, total - others)); }   // you cannot spend more AP than you have
@@ -284,7 +275,7 @@ function renderBuildNow() {
   wornMap.hair = { id: String(hairBase(S.look?.hairId ?? 30130)) }; wornMap.face = { id: String(faceBase(S.look?.faceId ?? 20021)) }; wornMap.skin = { id: String(S.look?.skinId ?? 2000) };
   const filters = { job: S.pieceJob || "usable", lvMin: S.pieceLvMin || 0, lvMax: S.pieceLvMax || 0, gender: getGender(), sort: S.pieceSort || "level" };
   const draw = (keepFocus = false) => renderPiecePicker($("#eq"), {
-    slots: slotsList, worn: wornMap, pieces: [...equipPieces, ...lookPieces(LOOKS, { avail: AVAIL, gender: getGender() })], category: S.pieceCat || S.selected || "all", query: S.pieceQ || "", keepFocus, filters, allFirst: true, look: [["skin", "Skin", S.look?.skinId ?? 2000], ["hair", "Hair", S.look?.hairId ?? 30130], ["face", "Face", S.look?.faceId ?? 20021]].map(([key, label, id]) => ({ key, label, icon: lookIcon(id, key) })), wornTitle: "Equip inventory", allTitle: "Equips", extraCats: [{ key: "skin", label: "Skin" }, { key: "hair", label: "Hair" }, { key: "face", label: "Face" }],
+    slots: slotsList, worn: wornMap, pieces: [...equipPieces, ...lookPieces(LOOKS, { avail: AVAIL, gender: getGender(), catalog: CATALOG })], category: S.pieceCat || S.selected || "all", query: S.pieceQ || "", keepFocus, filters, allFirst: true, look: [["skin", "Skin", S.look?.skinId ?? 2000], ["hair", "Hair", S.look?.hairId ?? 30130], ["face", "Face", S.look?.faceId ?? 20021]].map(([key, label, id]) => ({ key, label, icon: lookIcon(id, key) })), wornTitle: "Equip inventory", allTitle: "Equips", extraCats: [{ key: "skin", label: "Skin" }, { key: "hair", label: "Hair" }, { key: "face", label: "Face" }],
     onWear: (slot, id) => {
       if (slot === "skin" || slot === "hair" || slot === "face") { S.look = { ...(S.look || {}) }; if (slot === "skin") S.look.skinId = Number(id); else if (slot === "hair") S.look.hairId = Number(id) + hairColor(S.look.hairId ?? 0); else S.look.faceId = Number(id) + faceColor(S.look.faceId ?? 20021) * 100; S.selected = slot; save(); renderBuild(); return; }
       if (slot === "stars") S.stars = { id, sets: S.stars?.sets || 3 };
@@ -375,7 +366,7 @@ function scrollRangeTable(stats, it, base, e) {
     const clean = Number(it.base?.[k]) || 0, planned = (Number(base[k]) || 0) + (fx?.stat === k ? fx.gain : 0);
     return `<tr><th>${esc(STAT_LABEL[k] || k)}</th><td class="num">${f(k, clean)}</td><td class="num">${f(k, planned)}${planned !== clean ? ` <small class="muted">(+${f(k, planned - clean)})</small>` : ""}</td><td class="num">${f(k, clean + n * gain(k, "lesser"))}</td><td class="num">${f(k, clean + n * gain(k, "intermediate"))}</td><td class="num">${f(k, clean + n * gain(k, "greater"))}</td></tr>`;
   }).join("");
-  return `<div class="table-wrap st-compact"><table class="sort-table"><thead><tr><th>Stat</th><th class="num">Clean</th><th class="num" title="What this piece has now: your edits and planned scrolls">Now</th><th class="num" title="${n} slots of 100% scrolls">Max 100%</th><th class="num" title="${n} slots of 60% scrolls, if all succeed">Max 60%</th><th class="num" title="${n} slots of 10% scrolls, if all succeed">Max 10%</th></tr></thead><tbody>${rows}</tbody></table></div><p class="small muted">Maximums assume every one of the ${n} slots succeeds.</p>`;
+  return `<div class="table-wrap st-compact"><table class="sort-table"><thead><tr><th>Stat</th><th class="num">Clean</th><th class="num" title="What this piece has now: your edits and planned scrolls">Now</th><th class="num" title="${n} slots of 100% scrolls">100%ed</th><th class="num" title="${n} slots of 60% scrolls, if all succeed">60%ed</th><th class="num" title="${n} slots of 10% scrolls, if all succeed">10%ed</th></tr></thead><tbody>${rows}</tbody></table></div><p class="small muted">Maximums assume every one of the ${n} slots succeeds.</p>`;
 }
 function renderSlotDetail(b) {
   const host = $("#slot-detail");
@@ -580,6 +571,7 @@ async function main() {
   // first visit in this browser: bring back what the hub kept
   if (!load()) { try { const p = await (await fetch("http://127.0.0.1:8770/api/prefs?keys=sinState")).json(); if (p.prefs?.sinState?.value) Object.assign(S, JSON.parse(p.prefs.sinState.value)); } catch { /* hub off */ } }
   try { BUFFS = (await hub("/api/buffs", { ttl: 60000 })).buffs || []; } catch { /* hub older than the buff data */ }
+  try { CATALOG = await hub("/api/looks-catalog", { ttl: 300000 }); } catch { /* no catalogue yet */ }
   try { AVAIL = await hub("/api/looks-available", { ttl: 300000 }); } catch { /* no list yet: every look is shown */ }
   try { LOOKS = await (await fetch("/data/knowledge/looks.json", { cache: "no-store" })).json(); } catch { /* optional */ }
   loading.step("Loading buffs and looks", 0.6);
