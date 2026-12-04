@@ -120,5 +120,16 @@
 
 .color-btn { display: grid; justify-items: center; gap: 2px; } .color-btn small { font-size: .65rem; color: var(--muted); } .color-btn img, .look-btn img { image-rendering: auto; object-fit: contain; }
 
-/* Look pictures: just the head. A skin shows the bare head, a face shows the face and a hair shows the hair, never the whole character. */
-.look-btn img, .color-btn img, .pp-icon[src*="maplestory.io/api/character"], .item-icon[src*="maplestory.io/api/character"] { width: 44px; height: 38px; object-fit: none; object-position: 50% 4%; transform: scale(1.5); transform-origin: 50% 22%; image-rendering: pixelated; }
+/* Look pictures are the game's own small icons (head, hair, face), drawn crisp. */
+.look-btn img, .color-btn img { width: 44px; height: auto; max-height: 44px; object-fit: contain; image-rendering: pixelated; }
+
+/* Presets and the character row */
+.preset-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.preset-chip { display: inline-flex; align-items: center; border-radius: 999px; }
+.preset-chip.is-on .chip-btn { box-shadow: 0 0 0 2px var(--accent); }
+.preset-x { border: 0; background: transparent; color: var(--muted); cursor: pointer; font-size: 1rem; padding: 0 .35rem; } .preset-x:hover { color: var(--bad); }
+.preset-new { display: inline-flex; gap: var(--space-2); margin-left: auto; } .preset-new input { width: 11rem; }
+.char-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-2); align-items: center; }
+.char-row .look-buttons { display: flex; gap: var(--space-1); }
+.look-btn { width: 3rem; height: 3rem; padding: 0; display: grid; place-items: center; background: var(--panel-2); border: var(--border-w) solid var(--border); cursor: pointer; }
+.look-btn.is-on { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 45%, transparent); }
