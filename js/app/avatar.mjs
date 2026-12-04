@@ -33,9 +33,9 @@ export async function suggestNames(q, category) {
 }
 
 /** The preview image address for a look and a list of worn item names. */
-export async function avatarSrc({ skinId = 2000, hairName = "", faceName = "", wornNames = [] }) {
+export async function avatarSrc({ skinId = 2000, hairName = "", faceName = "", hairId = null, faceId = null, wornNames = [] }) {
   const ids = [skinId, skinId + 10000];
-  const hair = hairName ? await idForName(hairName, "Hair") : null, face = faceName ? await idForName(faceName, "Face") : null;
+  const hair = hairId ?? (hairName ? await idForName(hairName, "Hair") : null), face = faceId ?? (faceName ? await idForName(faceName, "Face") : null);
   ids.push(hair ?? 30000, face ?? 20000);
   const found = await Promise.all(wornNames.map((n) => idForName(n)));
   for (const id of found) if (id) ids.push(id);
@@ -44,3 +44,32 @@ export async function avatarSrc({ skinId = 2000, hairName = "", faceName = "", w
 }
 
 export const SKINS = [["Light", 2000], ["Tanned", 2001], ["Dark", 2002], ["Pale", 2003], ["Blue", 2004], ["Green", 2005], ["Ghostly", 2009], ["Clay", 2010]];
+
+// ---------- skin, hair and face: every style the msclassicfashion.com index can draw ----------
+// hair id = style x 10 + colour (0..7); face id = 20000 + style (0..99) + colour x 100 (thousands keep the style group). Pieces show the base colour; colours are chosen in "Item stats".
+const NAMES_KEY = "sin-builder.lookNames.v1";
+let lookNames = {};
+try { lookNames = JSON.parse(localStorage.getItem(NAMES_KEY)) || {}; } catch { lookNames = {}; }
+// Icons are drawn sprites, never the shop icon (it shows a hat on and cuts the hair off, and its skin icons did not match their names):
+// skin = the whole body, hair = the whole hair on a bare head, face = the face on a bare head. Same service as the preview.
+const sprite = (ids) => "https://maplestory.io/api/character/" + encodeURIComponent(ids.map((itemId) => JSON.stringify({ itemId, version: "83", region: "GMS" })).join(",")) + "/stand1/0?showears=false&resize=1";
+export const lookIcon = (id, kind = id >= 30000 ? "hair" : id >= 20000 ? "face" : "skin", skin = 2000) => sprite(kind === "skin" ? [id, id + 10000] : kind === "hair" ? [skin, skin + 10000, id, 20000] : [skin, skin + 10000, 30000, id]);
+export const hairBase = (id) => id - (id % 10), hairColor = (id) => id % 10;
+export const faceColor = (id) => Math.floor((id % 1000) / 100), faceBase = (id) => id - faceColor(id) * 100;
+const COLOR = /^(Black|Brown|Red|Orange|Blonde|Yellow|Green|Blue|Purple|Violet|Dark|Light|White|Gray|Grey|Silver|Pink|Emerald|Sapphire|Amber|Hazel|Lavender|Aqua|Teal) /i;
+export const lookName = (id) => (lookNames[id] ? lookNames[id].replace(COLOR, "") : null);
+export const lookColor = (id) => ((lookNames[id] || "").match(COLOR) || [])[1] || null;
+/** Looks up the names of the given ids on maplestory.io (6 at a time, remembered); calls done() when new names arrived. */
+export async function fetchLookNames(ids, done) {
+  const todo = ids.filter((id) => !(id in lookNames));
+  let got = 0;
+  await Promise.all(Array.from({ length: 6 }, async () => { for (let id; (id = todo.shift()); ) { try { const r = await fetch(`${API}/item/${id}/name`); if (r.ok) { const j = await r.json(); lookNames[id] = String(j.name || "") || null; got++; } else lookNames[id] = null; } catch { /* try again next time */ } } }));
+  try { localStorage.setItem(NAMES_KEY, JSON.stringify(lookNames)); } catch { /* storage blocked */ }
+  if (got) done?.();
+}
+export function lookPieces(looks) {
+  const hairs = [...new Set((looks?.hair || []).map(hairBase))].map((id) => ({ id: String(id), slot: "hair", name: lookName(id) || "Hair " + Math.floor(id / 10), icon: lookIcon(id), level: null, price: null, always: true }));
+  const faces = [...new Set((looks?.face || []).map(faceBase))].map((id) => ({ id: String(id), slot: "face", name: lookName(id) || "Face " + (id - 20000), icon: lookIcon(id), level: null, price: null, always: true }));
+  const skins = (looks?.skins || []).map((id) => ({ id: String(id), slot: "skin", name: (SKINS.find(([, s]) => s === id) || [])[0] || "Skin " + (id - 2000), icon: lookIcon(id) , level: null, price: null, always: true }));
+  return [...skins, ...hairs, ...faces];
+}
