@@ -184,3 +184,14 @@
 /* Skin tiles: a bigger head (cropped from the character sprite where the shop icon is wrong) and a name that fills the tile */
 .pp-icon[src*="/api/character/"], .pp-look img[src*="/api/character/"] { object-fit: none; object-position: 50% 6%; transform: scale(1.5); transform-origin: 50% 25%; image-rendering: pixelated; }
 .pp-tile[data-slot="skin"] .pp-icon { width: 3.6rem; height: 3.2rem; } .pp-tile[data-slot="skin"] .pp-tile__name { font-size: .95rem; font-weight: 700; }
+
+/* Skin, hair and face have no level, stats or price: their tiles use the room for a big picture and the name */
+.pp-tile[data-slot="skin"], .pp-tile[data-slot="hair"], .pp-tile[data-slot="face"] { grid-template-rows: 4rem auto; align-content: center; }
+.pp-tile[data-slot="skin"] .pp-icon, .pp-tile[data-slot="hair"] .pp-icon, .pp-tile[data-slot="face"] .pp-icon { width: 3.8rem; height: 3.8rem; transform: none; object-fit: contain; image-rendering: pixelated; }
+.pp-tile[data-slot="skin"] .pp-tile__name, .pp-tile[data-slot="hair"] .pp-tile__name, .pp-tile[data-slot="face"] .pp-tile__name { font-size: .95rem; font-weight: 700; -webkit-line-clamp: 3; }
+.pp-tile[data-slot="skin"] .pp-tile__stats, .pp-tile[data-slot="hair"] .pp-tile__stats, .pp-tile[data-slot="face"] .pp-tile__stats { display: none; }
+.pp-icon[src*="/api/character/"] { transform: none; }
+/* Citizenship and crafting: fits the stats width, with space between the boxes */
+.citizen-grid { gap: var(--space-3); padding: var(--space-2) var(--space-2) 0; box-sizing: border-box; width: 100%; }
+.citizen-grid .field { min-width: 0; } .citizen-grid .field > .stepper, .citizen-grid .field input, .citizen-grid .field .pick-btn { width: 100%; min-width: 0; }
+.bt--char .avatar { width: 162px; height: 162px; } 
