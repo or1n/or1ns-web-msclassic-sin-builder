@@ -168,3 +168,10 @@
 .citizen-grid .field__label { font-size: .68rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .avatar-tile { overflow: visible; }
 .bt--char #statw { padding: 0; }
+
+/* Stats without inner outlines, as wide as the citizenship block; the third column has room for every row */
+.build-top__grid { grid-template-rows: 40rem 40rem; }
+.bt--char .statw, .bt--char .statw__body { border: 0; background: none; box-shadow: none; padding: 0; width: 100%; }
+.bt--char .statw__row { width: 100%; }
+.bt--char .avatar { width: 72px; height: 72px; }
+.bt--char .gender-btn { width: auto; }

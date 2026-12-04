@@ -13,6 +13,7 @@ import { hubPost } from "../../../../../shared/js/hub.mjs";
 import { avatarSrc, suggestNames, SKINS, lookPieces, fetchLookNames, lookColor, lookName, lookIcon, hairBase, hairColor, faceBase, faceColor } from "./avatar.mjs";
 import { esc, fmt, meso, pct, signed, ago, ageClass, tile, chip, statusChip, table, bindSort, statChips } from "./ui.mjs";
 import { loadAll, equipChoices, repriceScrolls } from "./data.mjs";
+import { loadCraft } from "./craft.mjs";
 import { citizenBoxHtml, bindCitizenBox } from "../../../../../formulas/npc.mjs";
 import { enhanceInputs } from "../../../../../shared/js/inputs.mjs";
 import { listingInfo } from "../../../../../shared/js/listing-info.mjs";
@@ -37,6 +38,7 @@ const save = () => {
 
 const S = Object.assign({ character: {}, equips: {}, stars: { id: "wolbi", sets: 5 }, starsCustom: {}, budget: 10000000, selected: "claw", planBudget: 10 }, load() || {});
 let BUFFS = [];       // potions, food and blessings with effect, duration, conflicts, shops and drops (hub /api/buffs, from meowdb + cozy.markets)
+let AVAIL = null;      // hair and face styles you can get today (msclassicfashion.com, via the hub)
 let LOOKS = null;      // every skin, hair and face id the msclassicfashion.com index can draw (data/knowledge/looks.json)
 let D = null;          // everything loaded (knowledge, workbook, hub)
 window.__sin = { S, get D() { return D; } };
@@ -77,6 +79,7 @@ function statRows(b) {
   // where each gear bonus comes from, so the numbers can be checked piece by piece
   const src = (k) => b.parts.filter((p) => p[k]).map((p) => `${p.item.name} ${p[k] > 0 ? "+" : ""}${Math.round(p[k] * 100) / 100}`).join(", ") || "no gear gives this";
   return [
+    { kind: "pink", label: "GENDER", html: `<button type="button" class="gender-btn" id="gender-toggle" aria-pressed="${getGender() === "female"}" title="Click to switch between male and female">${getGender() === "female" ? "♀ Female" : "♂ Male"}</button>` },
     { kind: "pink", label: "LEVEL", input: { id: "level", value: c.level, min: 1, max: 200 } },
     { kind: "pink", label: "JOB", value: D.kb.character.job },
     { kind: "pink", label: "AP LEFT", value: String(left), note: left < 0 ? "over by " + -left : `of ${totalAp} points` },
@@ -103,7 +106,7 @@ function statRows(b) {
 function pieceOf(it, ov = null) {
   const c = charOf();
   const tooHigh = it.level != null && it.level > c.level;
-  return { id: it.id, slot: it.slot, name: it.name, level: it.level, job: it.job ?? null, gender: it.gender ?? null, always: it.slot === "pet", price: it.live?.usual ?? it.price, icon: iconUrl(it.icon_url), stats: statChips({ ...(it.base || {}), ...(ov?.base || {}) }, { slots: ov?.slots ?? it.slots }), dim: tooHigh };
+  return { id: it.id, slot: it.slot, name: it.name, level: it.level, job: it.job ?? null, gender: it.gender ?? null, always: it.slot === "pet", price: it.crafted ? it.price : (it.live?.usual ?? it.price), crafted: !!it.crafted, icon: iconUrl(it.icon_url), stats: statChips({ ...(it.base || {}), ...(ov?.base || {}) }, { slots: ov?.slots ?? it.slots }), dim: tooHigh };
 }
 
 // Can this piece be worn? Level, and the stat it needs (and every other worn piece still needs) must be met by base + the other gear.
@@ -174,7 +177,7 @@ function renderBuildNow() {
       <div class="build-top__grid">
         <div id="eq" class="bt bt--eq"></div>
         <div id="slot-detail" class="bt bt--edit"></div>
-        <div class="bt bt--char"><section class="tile-surface avatar-tile"><h3 class="char-title">Character</h3><div class="avatar-row"><img id="avatar" class="avatar" src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==" alt="Your character wearing the equipment" width="96" height="96"></div><datalist id="dl-hair"></datalist><datalist id="dl-face"></datalist><details class="citizen-details" id="stats-details" open><summary>Stats</summary><div class="gender-row"><span class="statw__label statw__label--pink">GENDER</span><button type="button" class="gender-btn" id="gender-toggle" aria-pressed="${getGender() === "female"}" title="Click to switch between male and female">${getGender() === "female" ? "♀ Female" : "♂ Male"}</button></div><div id="statw"></div></details><details class="citizen-details" open><summary>Citizenship and crafting</summary><div id="citizen-host"></div></details></section></div>
+        <div class="bt bt--char"><section class="tile-surface avatar-tile"><h3 class="char-title">Character</h3><div class="avatar-row"><img id="avatar" class="avatar" src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==" alt="Your character wearing the equipment" width="72" height="72"></div><datalist id="dl-hair"></datalist><datalist id="dl-face"></datalist><details class="citizen-details" id="stats-details" open><summary>Stats</summary><div id="statw"></div></details><details class="citizen-details" open><summary>Citizenship and crafting</summary><div id="citizen-host"></div></details></section></div>
       </div></section>
     <div class="build-mid">
       ${tile("Buffs and skills", `<div class="form-grid">
@@ -190,7 +193,17 @@ function renderBuildNow() {
         <div class="cluster">${[1000, 5000, 10000, 25000, 50000, 100000].map((k) => `<button type="button" class="btn btn--sm bud-q" data-k="${k}">${k >= 1000 ? k / 1000 + "M" : k + "K"}</button>`).join("")}</div></div>`, { sub: `items ${meso(b.cost.items)} · scrolls ${meso(b.cost.scrolls)} · stars ${meso(b.cost.stars)}. The builder below spends this budget.` })}
     <div id="planner" class="planner"></div>
     <details id="bargains-box" class="more tile-surface pad"><summary>Bargain finder: cheapest thief gear by one stat</summary><div id="bargains"></div></details>`;
-  const ch = $("#citizen-host"); if (ch) { ch.innerHTML = citizenBoxHtml(); bindCitizenBox(ch, () => { repriceScrolls(D); PLAN.sig = ""; renderBuild(); }); }
+  const ch = $("#citizen-host"); if (ch) { ch.innerHTML = citizenBoxHtml() + `<div class="cluster"><button type="button" class="btn btn--sm" id="get-ingredients" title="The extension reads the market price of every crafting ingredient on cozy.markets">Get ingredient prices</button><span class="small muted" id="ing-msg" role="status"></span></div>`; bindCitizenBox(ch, () => { repriceScrolls(D); PLAN.sig = ""; renderBuild(); }); }
+  $("#get-ingredients")?.addEventListener("click", async () => {
+    const msg = $("#ing-msg"); msg.textContent = "Looking up the ingredients…";
+    try {
+      const d = await hub("/api/crafting/ingredients", { ttl: 0 }), ids = d.ingredients.filter((x) => x.id && x.usual == null).map((x) => x.id);
+      if (!ids.length) { msg.textContent = `${d.priced} of ${d.total} ingredients have a price already.`; return; }
+      msg.textContent = `The extension reads ${ids.length} ingredients…`;
+      await getNewData({ kind: "items-scan", params: { ids } }, { onProgress: (x) => { msg.textContent = x; } });
+      D.craft = await loadCraft(hub); repriceScrolls(D); PLAN.sig = ""; renderBuild();
+    } catch (e) { msg.textContent = e.message; }
+  });
   renderStatWindow($("#statw"), { title: "", rows: statRows(b), onInput: (id, v) => {
     const c = charOf(); const base = ["baseStr", "baseDex", "baseInt", "baseLuk"];
     if (base.includes(id)) { const total = c.startPoints + c.apPerLevel * (c.level - 1); const others = base.filter((k) => k !== id).reduce((a, k) => a + c[k], 0); v = Math.max(4, Math.min(v, total - others)); }   // you cannot spend more AP than you have
@@ -206,7 +219,8 @@ function renderBuildNow() {
     const img = $("#avatar"); if (img) { img.src = r.src; img.style.opacity = "1"; }
     const note = $("#avatar-note"); if (note) note.textContent = `Drawn from maplestory.io by item name (GMS v83). ${r.resolved.worn} of ${r.resolved.total} worn pieces found${look.hairName && !r.resolved.hair ? "; hair name not found" : ""}${look.faceName && !r.resolved.face ? "; face name not found" : ""}.`;
   };
-  $("#gender-toggle")?.addEventListener("click", () => { setGender(getGender() === "female" ? "male" : "female"); renderBuild(); });
+  $("#statw")?.addEventListener("click", (e) => { if (!e.target.closest("#gender-toggle")) return; setGender(getGender() === "female" ? "male" : "female"); renderBuild(); });
+  false && $("#gender-toggle")?.addEventListener("click", () => { setGender(getGender() === "female" ? "male" : "female"); renderBuild(); });
   host.querySelectorAll("[data-look]").forEach((i) => i.addEventListener("change", () => { S.look = { ...(S.look || {}), [i.dataset.look]: i.tagName === "SELECT" ? Number(i.value) : i.value }; save(); refreshAvatar(); }));
   [["hairName", "dl-hair", "Hair"], ["faceName", "dl-face", "Face"]].forEach(([k, dl, cat]) => { const inp = host.querySelector('[data-look="' + k + '"]'); inp?.addEventListener("input", async () => { const names = await suggestNames(inp.value, cat); $("#" + dl).innerHTML = names.map((n) => '<option value="' + esc(n) + '">').join(""); }); });
   host.querySelectorAll("[data-look-cat]").forEach((b) => b.addEventListener("click", () => { S.pieceCat = b.dataset.lookCat; S.selected = b.dataset.lookCat; save(); renderBuild(); }));
@@ -270,7 +284,7 @@ function renderBuildNow() {
   wornMap.hair = { id: String(hairBase(S.look?.hairId ?? 30130)) }; wornMap.face = { id: String(faceBase(S.look?.faceId ?? 20021)) }; wornMap.skin = { id: String(S.look?.skinId ?? 2000) };
   const filters = { job: S.pieceJob || "usable", lvMin: S.pieceLvMin || 0, lvMax: S.pieceLvMax || 0, gender: getGender(), sort: S.pieceSort || "level" };
   const draw = (keepFocus = false) => renderPiecePicker($("#eq"), {
-    slots: slotsList, worn: wornMap, pieces: [...equipPieces, ...lookPieces(LOOKS)], category: S.pieceCat || S.selected || "all", query: S.pieceQ || "", keepFocus, filters, allFirst: true, look: [["skin", "Skin", S.look?.skinId ?? 2000], ["hair", "Hair", S.look?.hairId ?? 30130], ["face", "Face", S.look?.faceId ?? 20021]].map(([key, label, id]) => ({ key, label, icon: lookIcon(id, key) })), wornTitle: "Equip inventory", allTitle: "Equips", extraCats: [{ key: "skin", label: "Skin" }, { key: "hair", label: "Hair" }, { key: "face", label: "Face" }],
+    slots: slotsList, worn: wornMap, pieces: [...equipPieces, ...lookPieces(LOOKS, { avail: AVAIL, gender: getGender() })], category: S.pieceCat || S.selected || "all", query: S.pieceQ || "", keepFocus, filters, allFirst: true, look: [["skin", "Skin", S.look?.skinId ?? 2000], ["hair", "Hair", S.look?.hairId ?? 30130], ["face", "Face", S.look?.faceId ?? 20021]].map(([key, label, id]) => ({ key, label, icon: lookIcon(id, key) })), wornTitle: "Equip inventory", allTitle: "Equips", extraCats: [{ key: "skin", label: "Skin" }, { key: "hair", label: "Hair" }, { key: "face", label: "Face" }],
     onWear: (slot, id) => {
       if (slot === "skin" || slot === "hair" || slot === "face") { S.look = { ...(S.look || {}) }; if (slot === "skin") S.look.skinId = Number(id); else if (slot === "hair") S.look.hairId = Number(id) + hairColor(S.look.hairId ?? 0); else S.look.faceId = Number(id) + faceColor(S.look.faceId ?? 20021) * 100; S.selected = slot; save(); renderBuild(); return; }
       if (slot === "stars") S.stars = { id, sets: S.stars?.sets || 3 };
@@ -566,6 +580,7 @@ async function main() {
   // first visit in this browser: bring back what the hub kept
   if (!load()) { try { const p = await (await fetch("http://127.0.0.1:8770/api/prefs?keys=sinState")).json(); if (p.prefs?.sinState?.value) Object.assign(S, JSON.parse(p.prefs.sinState.value)); } catch { /* hub off */ } }
   try { BUFFS = (await hub("/api/buffs", { ttl: 60000 })).buffs || []; } catch { /* hub older than the buff data */ }
+  try { AVAIL = await hub("/api/looks-available", { ttl: 300000 }); } catch { /* no list yet: every look is shown */ }
   try { LOOKS = await (await fetch("/data/knowledge/looks.json", { cache: "no-store" })).json(); } catch { /* optional */ }
   loading.step("Loading buffs and looks", 0.6);
   D = await loading.track(loadAll(), "Reading items and prices");
