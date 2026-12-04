@@ -19,7 +19,9 @@ export function buildScrollCatalog(kb, hubScrolls, facts, market = null, npc = {
         const name = `${fam[stat]} Scroll: ${t.label}`;
         const f = fact.get(norm(name)), h = byName.get(norm(name));
         const old = kb.scrolls.find((x) => x.slot === slot && x.stat === stat && x.tier === t.tier);
-        const gain = f?.gain != null ? (PCT_STATS.has(stat) ? f.gain / 100 : f.gain) : old?.gain ?? null;
+        // every scroll family climbs +1 / +2 / +3 / +4 (Complete Scrolling Guide) unless the site says otherwise, so a scroll the data has no gain for (shoes Speed) is still offered
+        const std = { lesser: 1, intermediate: 2, greater: 3, chaos: 4 }[t.tier];
+        const gain = f?.gain != null ? (PCT_STATS.has(stat) ? f.gain / 100 : f.gain) : old?.gain ?? (std != null ? (PCT_STATS.has(stat) ? std / 100 : std) : null);
         // price = what it costs on the market now (cheap end of the last 24 h of listings); nobody listing it means it is not available
         const mk = market && h ? scrollPrice(market.get(h.id), h.usual) : null;
         let price = mk ? mk.price : h?.usual ?? old?.price ?? null;

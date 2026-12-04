@@ -69,14 +69,17 @@ export async function fetchLookNames(ids, done) {
   try { localStorage.setItem(NAMES_KEY, JSON.stringify(lookNames)); } catch { /* storage blocked */ }
   if (got) done?.();
 }
-const lk = (n) => String(n || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").replace(/ (hair|face|look|style)$/, "").trim();
+const lk = (n) => String(n || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").replace(/ (hair|face|look|style|cut|do)$/, "").replace(/^(the) /, "").trim();
 /** avail: the hub's list of styles you can get today ({ rows: [{ kind, gender, name }] }, from msclassicfashion.com). With it, only those styles are shown, and only the ones for your gender. */
-export function lookPieces(looks, { avail = null, gender = "male" } = {}) {
+export function lookPieces(looks, { avail = null, gender = "male", catalog = null } = {}) {
+  // the appearance catalogue (msclassicfashion.com) knows every face you can get today, with its id and where it comes from: faces 20xxx are male, 21xxx female
+  const cat = catalog?.rows ? new Map(catalog.rows.map(([id, name, tag]) => [Number(id), { name, tag }])) : null;
+  const catOk = (id) => { if (!cat) return true; const c = cat.get(id); if (!c || c.tag === "Collab") return false; const g = id >= 30000 ? (id < 31000 ? "male" : "female") : id < 21000 ? "male" : id < 22000 ? "female" : null; return !g || g === gender; };
   const allowed = (kind) => { const rows = (avail?.rows || []).filter((r) => r.kind === kind); return rows.length ? new Set(rows.filter((r) => r.gender === gender).map((r) => lk(r.name))) : null; };
   const aH = allowed("hair"), aF = allowed("face");
-  const ok = (set, id) => !set || (lookNames[id] && set.has(lk(lookName(id))));
-  const hairs = [...new Set((looks?.hair || []).map(hairBase))].filter((id) => ok(aH, id)).map((id) => ({ id: String(id), slot: "hair", name: lookName(id) || "Hair " + Math.floor(id / 10), icon: lookIcon(id), level: null, price: null, always: true }));
-  const faces = [...new Set((looks?.face || []).map(faceBase))].filter((id) => ok(aF, id)).map((id) => ({ id: String(id), slot: "face", name: lookName(id) || "Face " + (id - 20000), icon: lookIcon(id), level: null, price: null, always: true }));
+  const ok = (set, id) => { if (!set) return true; const n = lookName(id); if (!n) return false; const k = lk(n); if (set.has(k)) return true; for (const a of set) if (a.length > 4 && (k.startsWith(a) || a.startsWith(k)) && k.length > 3) return true; return false; };
+  const hairs = [...new Set((looks?.hair || []).map(hairBase))].filter((id) => (cat && cat.has(id) ? catOk(id) : ok(aH, id)) || (cat?.has(id) && catOk(id))).map((id) => ({ id: String(id), slot: "hair", name: cat?.get(id)?.name?.replace(/ Hair$/, "") || lookName(id) || "Hair " + Math.floor(id / 10), icon: lookIcon(id), level: null, price: null, always: true }));
+  const faces = (cat ? [...cat.keys()].filter((id) => id >= 20000 && id < 30000 && catOk(id)) : [...new Set((looks?.face || []).map(faceBase))].filter((id) => ok(aF, id))).map((id) => ({ id: String(id), slot: "face", name: cat?.get(id)?.name || lookName(id) || "Face " + (id - 20000), icon: lookIcon(id), level: null, price: null, always: true }));
   const skins = (looks?.skins || []).map((id) => ({ id: String(id), slot: "skin", name: (SKINS.find(([, s]) => s === id) || [])[0] || "Skin " + (id - 2000), icon: lookIcon(id), level: null, price: null, always: true }));
   return [...skins, ...hairs, ...faces];
 }

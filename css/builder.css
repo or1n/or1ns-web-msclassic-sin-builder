@@ -175,3 +175,12 @@
 .bt--char .statw__row { width: 100%; }
 .bt--char .avatar { width: 72px; height: 72px; }
 .bt--char .gender-btn { width: auto; }
+
+/* Stats as wide as the citizenship block: no side padding around them; bigger avatar */
+.bt--char .avatar-tile { padding: var(--space-2); } .bt--char #statw, .bt--char .statw { padding: 0; margin: 0; width: 100%; }
+.bt--char .statw__row { grid-template-columns: 6.2rem minmax(0, 1fr); } .bt--char .avatar { width: 108px; height: 108px; }
+.citizen-details { width: 100%; }
+
+/* Skin tiles: a bigger head (cropped from the character sprite where the shop icon is wrong) and a name that fills the tile */
+.pp-icon[src*="/api/character/"], .pp-look img[src*="/api/character/"] { object-fit: none; object-position: 50% 6%; transform: scale(1.5); transform-origin: 50% 25%; image-rendering: pixelated; }
+.pp-tile[data-slot="skin"] .pp-icon { width: 3.6rem; height: 3.2rem; } .pp-tile[data-slot="skin"] .pp-tile__name { font-size: .95rem; font-weight: 700; }
