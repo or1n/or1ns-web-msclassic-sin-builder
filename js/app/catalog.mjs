@@ -15,7 +15,6 @@ export function buildScrollCatalog(kb, hubScrolls, facts, market = null, npc = {
   for (const [slot, fam] of Object.entries(FAMILY)) {
     for (const stat of Object.keys(fam)) {
       if (!SIN_STATS.includes(stat)) continue;
-      if (slot === "shoes" && stat !== "jump") continue;       // shoes: jump only, speed comes from potions and haste
       for (const t of TIERS) {
         const name = `${fam[stat]} Scroll: ${t.label}`;
         const f = fact.get(norm(name)), h = byName.get(norm(name));

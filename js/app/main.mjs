@@ -152,7 +152,7 @@ const snapshot = () => JSON.parse(JSON.stringify({ equips: S.equips, stash: S.st
 const syncPreset = () => { if (S.activePreset && S.presets?.[S.activePreset]) S.presets[S.activePreset] = snapshot(); };
 function presetBar() {
   const names = Object.keys(S.presets || {});
-  return `<div class="preset-bar" role="group" aria-label="Presets">${names.map((n) => `<span class="preset-chip${S.activePreset === n ? " is-on" : ""}"><button type="button" class="chip-btn${S.activePreset === n ? " is-on" : ""}" data-preset="${esc(n)}" aria-pressed="${S.activePreset === n}">${esc(n)}</button><button type="button" class="preset-x" data-preset-del="${esc(n)}" aria-label="Delete preset ${esc(n)}" title="Delete this preset">×</button></span>`).join("")}${names.includes("My level 47 Sin") ? "" : `<button type="button" id="preset" class="chip-btn" title="Fills the equipment with the gear you listed (level 47 Assassin)">My level 47 Sin</button>`}<span class="preset-new"><input id="preset-name" type="text" placeholder="Name this set…" aria-label="Preset name" maxlength="40"><button type="button" id="preset-save" class="btn btn--sm">Save as preset</button></span><span id="preset-msg" class="small muted" role="status">${esc(presetNote)}</span></div>`;
+  return `<div class="preset-bar" role="group" aria-label="Presets">${names.map((n) => `<span class="preset-chip${S.activePreset === n ? " is-on" : ""}"><button type="button" class="chip-btn${S.activePreset === n ? " is-on" : ""}" data-preset="${esc(n)}" aria-pressed="${S.activePreset === n}">${esc(n)}</button><button type="button" class="preset-x" data-preset-del="${esc(n)}" aria-label="Delete preset ${esc(n)}" title="Delete this preset">×</button></span>`).join("")}${names.includes("My level 47 Sin") || S.hideSeed ? "" : `<button type="button" id="preset" class="chip-btn" title="Fills the equipment with the gear you listed (level 47 Assassin)">My level 47 Sin</button>`}<span class="preset-new"><input id="preset-name" type="text" placeholder="Name this set…" aria-label="Preset name" maxlength="40"><button type="button" id="preset-save" class="btn btn--sm">Save as preset</button></span><span id="preset-msg" class="small muted" role="status">${esc(presetNote)}</span></div>`;
 }
 // Many handlers call save(); renderBuild() in one go: draw once per frame instead of once per call.
 let rbFrame = 0, presetNote = "";
@@ -169,11 +169,11 @@ function renderBuildNow() {
   host.innerHTML = `<section class="tile-surface build-top" aria-label="Pieces, equipment, character and stats">
       <header class="tile__head"><h2 class="tile__title">Character builder</h2><p class="tile__sub">Equips, item stats, equip inventory and character</p></header>
       <div class="build-top__tools">${presetBar()}</div>
-<div class="look-row" role="group" aria-label="Look">${[["skin", "Skin", S.look?.skinId ?? 2000], ["hair", "Hair", S.look?.hairId ?? 30130], ["face", "Face", S.look?.faceId ?? 20021]].map(([k, l, id]) => `<button type="button" class="look-btn${S.selected === k ? " is-on" : ""}" data-look-cat="${k}" title="Choose ${l.toLowerCase()}" aria-label="${l}"><img src="${lookIcon(id, k)}" alt="" width="32" height="32"><span>${l}</span></button>`).join("")}</div>
+
       <div class="build-top__grid">
         <div id="eq" class="bt bt--eq"></div>
         <div id="slot-detail" class="bt bt--edit"></div>
-        <div class="bt bt--char"><header class="pp__head"><span>Character</span></header><section class="tile-surface avatar-tile"><img id="avatar" class="avatar" src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==" alt="Your character wearing the equipment" width="96" height="96"><div class="gender-toggle" role="group" aria-label="Character gender">${[["male", "Male"], ["female", "Female"]].map(([v, l]) => `<button type="button" class="chip-btn${(getGender() === "female" ? "female" : "male") === v ? " is-on" : ""}" data-gender="${v}" aria-pressed="${(getGender() === "female" ? "female" : "male") === v}">${l}</button>`).join("")}</div><datalist id="dl-hair"></datalist><datalist id="dl-face"></datalist></section><div id="statw"></div></div>
+        <div class="bt bt--char"><section class="tile-surface avatar-tile"><div class="avatar-row"><img id="avatar" class="avatar" src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==" alt="Your character wearing the equipment" width="96" height="96"><button type="button" class="gender-btn" id="gender-toggle" aria-pressed="${getGender() === "female"}" title="Click to switch between male and female">${getGender() === "female" ? "♀ Female" : "♂ Male"}</button></div><datalist id="dl-hair"></datalist><datalist id="dl-face"></datalist><div id="statw"></div></section></div>
       </div></section>
     <div class="build-mid">
       ${tile("Buffs and skills", `<div class="form-grid">
@@ -189,7 +189,7 @@ function renderBuildNow() {
         <div class="cluster">${[1000, 5000, 10000, 25000, 50000, 100000].map((k) => `<button type="button" class="btn btn--sm bud-q" data-k="${k}">${k >= 1000 ? k / 1000 + "M" : k + "K"}</button>`).join("")}</div></div>`, { sub: `items ${meso(b.cost.items)} · scrolls ${meso(b.cost.scrolls)} · stars ${meso(b.cost.stars)}. The builder below spends this budget.` })}
     <div id="planner" class="planner"></div>
     <details id="bargains-box" class="more tile-surface pad"><summary>Bargain finder: cheapest thief gear by one stat</summary><div id="bargains"></div></details>`;
-  renderStatWindow($("#statw"), { rows: statRows(b), onInput: (id, v) => {
+  renderStatWindow($("#statw"), { title: "", rows: statRows(b), onInput: (id, v) => {
     const c = charOf(); const base = ["baseStr", "baseDex", "baseInt", "baseLuk"];
     if (base.includes(id)) { const total = c.startPoints + c.apPerLevel * (c.level - 1); const others = base.filter((k) => k !== id).reduce((a, k) => a + c[k], 0); v = Math.max(4, Math.min(v, total - others)); }   // you cannot spend more AP than you have
     S.character[id] = v; save(); renderBuild();
@@ -204,7 +204,7 @@ function renderBuildNow() {
     const img = $("#avatar"); if (img) { img.src = r.src; img.style.opacity = "1"; }
     const note = $("#avatar-note"); if (note) note.textContent = `Drawn from maplestory.io by item name (GMS v83). ${r.resolved.worn} of ${r.resolved.total} worn pieces found${look.hairName && !r.resolved.hair ? "; hair name not found" : ""}${look.faceName && !r.resolved.face ? "; face name not found" : ""}.`;
   };
-  host.querySelectorAll("[data-gender]").forEach((b) => b.addEventListener("click", () => { setGender(b.dataset.gender); renderBuild(); }));
+  $("#gender-toggle")?.addEventListener("click", () => { setGender(getGender() === "female" ? "male" : "female"); renderBuild(); });
   host.querySelectorAll("[data-look]").forEach((i) => i.addEventListener("change", () => { S.look = { ...(S.look || {}), [i.dataset.look]: i.tagName === "SELECT" ? Number(i.value) : i.value }; save(); refreshAvatar(); }));
   [["hairName", "dl-hair", "Hair"], ["faceName", "dl-face", "Face"]].forEach(([k, dl, cat]) => { const inp = host.querySelector('[data-look="' + k + '"]'); inp?.addEventListener("input", async () => { const names = await suggestNames(inp.value, cat); $("#" + dl).innerHTML = names.map((n) => '<option value="' + esc(n) + '">').join(""); }); });
   host.querySelectorAll("[data-look-cat]").forEach((b) => b.addEventListener("click", () => { S.pieceCat = b.dataset.lookCat; S.selected = b.dataset.lookCat; save(); renderBuild(); }));
@@ -237,13 +237,13 @@ function renderBuildNow() {
     for (const [slot, names, ov] of want) { const it = find(slot, ...names); if (it) S.equips[slot] = ov ? { item: it.id, scrolls: {}, override: ov } : { item: it.id, scrolls: {} }; else missing.push(names[0]); }
     S.character = { ...S.character, level: 47, baseStr: 4, baseDex: 28, baseInt: 4, baseLuk: 219 };
     for (const e of Object.values(S.equips)) { e.owned = true; e.ownedScrolls = JSON.stringify(e.scrolls || {}); }
-    S.credit = 0; S.presets = { ...(S.presets || {}), "My level 47 Sin": snapshot() }; S.activePreset = "My level 47 Sin";
+    S.credit = 0; S.hideSeed = false; S.presets = { ...(S.presets || {}), "My level 47 Sin": snapshot() }; S.activePreset = "My level 47 Sin";
     save(); renderBuild();
     presetNote = missing.length ? `Not in the hub yet: ${missing.join(", ")}.` : "";
   });
   $("#preset-save")?.addEventListener("click", () => { const n = $("#preset-name").value.trim(); if (!n) { presetNote = "Give the preset a name first."; renderBuild(); return; } for (const e of Object.values(S.equips)) if (e.owned === undefined) { e.owned = true; e.ownedScrolls = JSON.stringify(e.scrolls || {}); } S.presets = { ...(S.presets || {}), [n]: snapshot() }; S.activePreset = n; save(); renderBuild(); });
   host.querySelector(".preset-bar")?.addEventListener("click", (e) => {
-    const d = e.target.closest("[data-preset-del]"); if (d) { delete S.presets[d.dataset.presetDel]; if (S.activePreset === d.dataset.presetDel) S.activePreset = null; save(); renderBuild(); return; }
+    const d = e.target.closest("[data-preset-del]"); if (d) { delete S.presets[d.dataset.presetDel]; if (d.dataset.presetDel === "My level 47 Sin") S.hideSeed = true; if (S.activePreset === d.dataset.presetDel) S.activePreset = null; save(); renderBuild(); return; }
     const b = e.target.closest("[data-preset]"); if (!b) return; const p = S.presets?.[b.dataset.preset]; if (!p) return;
     Object.assign(S, JSON.parse(JSON.stringify(p))); S.activePreset = b.dataset.preset; save(); renderBuild();
   });
@@ -268,7 +268,7 @@ function renderBuildNow() {
   wornMap.hair = { id: String(hairBase(S.look?.hairId ?? 30130)) }; wornMap.face = { id: String(faceBase(S.look?.faceId ?? 20021)) }; wornMap.skin = { id: String(S.look?.skinId ?? 2000) };
   const filters = { job: S.pieceJob || "usable", lvMin: S.pieceLvMin || 0, lvMax: S.pieceLvMax || 0, gender: getGender(), sort: S.pieceSort || "level" };
   const draw = (keepFocus = false) => renderPiecePicker($("#eq"), {
-    slots: slotsList, worn: wornMap, pieces: [...equipPieces, ...lookPieces(LOOKS)], category: S.pieceCat || S.selected || "all", query: S.pieceQ || "", keepFocus, filters, allFirst: true, wornTitle: "Equip inventory", allTitle: "Equips", extraCats: [{ key: "skin", label: "Skin" }, { key: "hair", label: "Hair" }, { key: "face", label: "Face" }],
+    slots: slotsList, worn: wornMap, pieces: [...equipPieces, ...lookPieces(LOOKS)], category: S.pieceCat || S.selected || "all", query: S.pieceQ || "", keepFocus, filters, allFirst: true, look: [["skin", "Skin", S.look?.skinId ?? 2000], ["hair", "Hair", S.look?.hairId ?? 30130], ["face", "Face", S.look?.faceId ?? 20021]].map(([key, label, id]) => ({ key, label, icon: lookIcon(id, key) })), wornTitle: "Equip inventory", allTitle: "Equips", extraCats: [{ key: "skin", label: "Skin" }, { key: "hair", label: "Hair" }, { key: "face", label: "Face" }],
     onWear: (slot, id) => {
       if (slot === "skin" || slot === "hair" || slot === "face") { S.look = { ...(S.look || {}) }; if (slot === "skin") S.look.skinId = Number(id); else if (slot === "hair") S.look.hairId = Number(id) + hairColor(S.look.hairId ?? 0); else S.look.faceId = Number(id) + faceColor(S.look.faceId ?? 20021) * 100; S.selected = slot; save(); renderBuild(); return; }
       if (slot === "stars") S.stars = { id, sets: S.stars?.sets || 3 };
