@@ -3,11 +3,19 @@
 import { buildScrollCatalog, addVariants } from "./catalog.mjs";
 import { hubOnline, hubOverview, hubEquip, hubSources, hub } from "../../../../shared/js/hub.mjs";
 import { statChips } from "./ui.mjs";
+import { scrollMarket } from "../../../../shared/js/scroll-market.mjs";
+import { genderOf } from "../../../../shared/js/gender.mjs";
 
 const getJson = async (path) => (await fetch(path, { cache: "no-store" })).json();
 const norm = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 
 // Hub category per slot (what the extension saves equips under).
+// Stars that are not released yet are left out; the game id (2070xxx) gives the icon
+const UNRELEASED_STARS = new Set(["ilbi", "hwabi"]);
+const STAR_GAME_ID = { subi: 2070000, wolbi: 2070001, mokbi: 2070002, kumbi: 2070003, tobi: 2070004, steely: 2070005, snowball: 2070008, "wooden-top": 2070009, icicle: 2070010 };
+export const starIcon = (id) => (STAR_GAME_ID[id] ? `https://maplestory.io/api/GMS/83/item/${STAR_GAME_ID[id]}/icon` : null);
+export const PET_EQUIPS = ["Red Ribbon", "Yellow Hat", "Red Hat", "Black Hat", "Pink Laced Cap", "Sky Blue Laced Cap", "Blue Top Hat", "Red Top Hat"];
+const SLOT_OF_GID = { 100: "hat", 101: "hat", 103: "earring", 104: "top", 105: "overall", 106: "bottom", 107: "shoes", 108: "gloves", 110: "cape", 147: "claw" };
 export const SLOT_CATEGORY = { claw: "Claw", gloves: "Gloves", cape: "Cape", earring: "Earring", top: "Top", bottom: "Bottom", hat: "Hat", overall: "Overall", shoes: "Shoes", pet: "Pet" };
 
 // The site's stat names → the builder's.
@@ -34,22 +42,51 @@ export async function loadAll(log = () => {}) {
   if (!out.hub.online || !out.kb) return out;
   try { out.hub.overview = await hubOverview(); } catch (e) { out.hub.error = e.message; }
   try { out.hub.sources = await hubSources(); } catch { /* optional */ }
-  // live items per slot: attach prices and icons to the workbook's items, add the site's other items as choices
-  for (const [slot, category] of Object.entries(SLOT_CATEGORY)) {
-    let list = [];
-    try { list = await hubEquip(category); } catch { continue; }
+  // live items per slot: attach prices and icons to the workbook's items, add the site's other items as choices.
+  // The site's own sub-category decides the slot (the hub may have saved Dark Pilfer under "Equip" and Dark Cleave under "Claw").
+  const subOf = new Map();
+  let ALL = [];
+  try { ALL = (await hub("/api/items?limit=4000", { ttl: 60000 })).items; for (const h of ALL) if (h.site_sub) subOf.set(h.id, h.site_sub); } catch { /* optional */ }
+  const SLOT_OF_SUB = Object.fromEntries(Object.entries(SLOT_CATEGORY).map(([slot, cat]) => [cat.toLowerCase(), slot]));
+  const bySlot = {};
+  try {
+    for (const h of (await hub("/api/equip", { ttl: 60000 })).items) {
+      const sub = String(h.site_sub || subOf.get(h.id) || h.category || "").toLowerCase();
+      // the game id is the surest sign of what a piece is (a female "Blue Moon" top had been filed as an earring)
+      const slot = SLOT_OF_GID[String(h.game_id || "").slice(0, 3)] || SLOT_OF_SUB[sub];
+      if (slot) (bySlot[slot] ||= []).push(h);
+    }
+  } catch { /* hub list missing */ }
+  const kbNames = new Set(out.kb.items.map((i) => norm(i.name)));
+  for (const [slot, list] of Object.entries(bySlot)) {
+    list.sort((p, q) => (kbNames.has(norm(q.name)) ? 1 : 0) - (kbNames.has(norm(p.name)) ? 1 : 0));   // an exact name wins over a loose match ("Emerald Dome" is not "Emerald Earrings")
     for (const h of list) {
-      const hit = out.kb.items.filter((i) => i.slot === slot && ((i.match && norm(h.name).includes(norm(i.match))) || (!i.match && norm(i.name).startsWith(norm(h.name)))));
+      const hit = out.kb.items.filter((i) => i.slot === slot && !i.variantOf && ((i.match && norm(h.name).includes(norm(i.match))) || (!i.match && norm(i.name).startsWith(norm(h.name)))));
+      const g = genderOf(h.game_id);
       if (hit.length) {
-        for (const it of hit) { it.job = it.job ?? h.job ?? null; it.req = reqOf(h); it.game_id = it.game_id ?? h.game_id ?? null; it.live = it.live && it.live.usual != null && h.usual == null ? it.live : { usual: h.usual, lowest: h.lowest, asof: h.last_scanned, hubId: h.id, icon_url: h.icon_url, level: h.level }; if (h.icon_url) it.icon_url = h.icon_url; if (h.level != null) it.level = h.level; }
+        for (let it of hit) {
+          // one name can exist twice (a male and a female top): each gets its own piece, never one overwriting the other
+          if (it.hubId != null && it.hubId !== h.id && it.gender !== g) { const copy = { ...it, id: it.id + "-" + (g || "u"), live: null, icon_url: null }; out.kb.items.push(copy); it = copy; }
+          else if (it.hubId != null && it.hubId !== h.id) continue;
+          it.hubId = h.id; it.gender = g; it.job = it.job ?? h.job ?? null; it.req = reqOf(h); it.game_id = it.game_id ?? h.game_id ?? null; it.live = it.live && it.live.usual != null && h.usual == null ? it.live : { usual: h.usual, lowest: h.lowest, asof: h.last_scanned, hubId: h.id, icon_url: h.icon_url, level: h.level }; if (h.icon_url) it.icon_url = h.icon_url; if (h.level != null) it.level = h.level;
+        }
       } else if (Object.keys(h.stats || {}).length || (h.job != null || h.level != null)) {
-        out.kb.items.push(fromHub(slot, h));
+        const it = fromHub(slot, h); it.gender = g; out.kb.items.push(it);
       }
     }
   }
+  // cash-shop pet equips: 3,200 NXC each, 5 slots, tradable once when bought with NX, so they have a market value on cozy.markets
+  try {
+    const found = (await hub(`/api/items/lookup?names=${encodeURIComponent(PET_EQUIPS.join("|"))}`)).items || [];
+    for (const name of PET_EQUIPS) {
+      const h = found.find((x) => norm(x.name) === norm(name));
+      out.kb.items.push({ id: "pet-" + norm(name).replace(/ /g, "-"), slot: "pet", name, base: {}, slots: 5, price: h?.usual ?? null, hubId: h?.id ?? null, icon_url: h?.icon_url ?? null, game_id: h?.game_id ?? null, level: null, job: null, req: {}, status: h?.usual != null ? "site data" : "unverified", source: h?.usual != null ? "cozy.markets (hub)" : "cash shop", asof: h?.last_scanned ?? null, note: "Cash shop 3,200 NXC · 5 slots · tradable once if bought with NX", live: h ? { usual: h.usual, hubId: h.id, icon_url: h.icon_url } : null });
+    }
+  } catch { /* optional */ }
   // throwing stars: the workbook's sets plus every star the hub knows (price per set = the usual price, W.ATK only where known)
   try {
-    const names = ["Subi", "Wolbi", "Mokbi", "Kumbi", "Tobi", "Steely"].map((n) => (n === "Steely" ? "Steely Throwing Knives" : n + " Throwing Stars")).concat(["Icicle"]);
+    // every throwing star or knife the hub knows (all the stars in the game), not a fixed few
+    const names = [...new Set(["Subi", "Wolbi", "Mokbi", "Kumbi", "Tobi", "Steely", "Ilbi"].map((n) => (n === "Steely" ? "Steely Throwing Knives" : n + " Throwing Stars")).concat(["Icicle"], ALL.filter((h) => /throwing (stars|knives)$/i.test(h.name)).map((h) => h.name)))];
     const found = (await hub(`/api/items/lookup?names=${encodeURIComponent(names.join("|"))}`)).items;
     const slug = (n) => n.toLowerCase().replace(/ throwing (stars|knives)/, "").replace(/[^a-z0-9]+/g, "-");
     for (const h of found) {
@@ -59,6 +96,9 @@ export async function loadAll(log = () => {}) {
       else out.kb.stars.push({ id, name: slug(h.name).replace(/^./, (c) => c.toUpperCase()), watk: null, per_set: null, price_per_set: h.usual ?? null, source: "cozy.markets (hub)", status: "site data", hubId: h.id, icon_url: h.icon_url, note: "W.ATK and stars per set not read yet: enter them in the Stars slot." });
     }
   } catch { /* optional */ }
+  for (const it of out.kb.items) { it.name = it.name.replace(/ +Lv[0-9]+/, ""); if (it.slot === "earring" && it.slots > 5) it.slots = 5; }   // the level is a separate parameter; earrings have 5 upgrade slots
+  out.kb.stars = out.kb.stars.filter((x) => !UNRELEASED_STARS.has(x.id));
+  for (const x of out.kb.stars) { const u = starIcon(x.id); if (u) x.icon_url = u; }
   // stack sizes and attack from henesys.gg item pages
   try {
     const f = await getJson("/data/knowledge/stars.json");
@@ -68,7 +108,8 @@ export async function loadAll(log = () => {}) {
   try {
     const facts = await getJson("/data/knowledge/scrolls.json").catch(() => null);
     const hubScrolls = (await hub("/api/items?category=Scrolls&limit=500", { ttl: 60000 })).items;
-    buildScrollCatalog(out.kb, hubScrolls, facts);
+    let market = null; try { market = await scrollMarket(hubScrolls); } catch { /* usual prices then */ }
+    buildScrollCatalog(out.kb, hubScrolls, facts, market);
     out.variants = await addVariants(out.kb);
   } catch (e) { out.notes.push("scroll catalogue: " + e.message); }
   // live claw price tiers (Steel Slain by W.ATT, newest scan)
