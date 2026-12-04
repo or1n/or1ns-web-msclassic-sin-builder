@@ -1,14 +1,10 @@
-.view { display: none; }
-.view.is-active { display: grid; gap: var(--space-3); }
+/* this app: its views are grids */
+:root { --view-display: grid; --view-gap: var(--space-3); }
 .build-grid { display: grid; gap: var(--space-3); grid-template-columns: minmax(220px, 280px) minmax(0, 1fr); align-items: start; }
 .build-grid > .col { display: grid; gap: var(--space-3); min-width: 0; }
 .build-main { display: grid; gap: var(--space-3); grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); }
 @media (max-width: 1100px) { .build-main { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 760px) { .build-grid { grid-template-columns: minmax(0, 1fr); } }
-.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: var(--space-2); }
-.kpi { border: var(--border-w) solid var(--border); padding: var(--space-2); }
-.kpi b { display: block; font-size: 1.25rem; }
-.kpi small { color: var(--muted); }
 .warn-list { margin: 0; padding-left: 1.1rem; color: var(--warn, #c80); }
 .sort-table .tt-sort { all: unset; cursor: pointer; font-weight: 600; }
 .sort-table th[aria-sort] .tt-sort::after { content: attr(aria-sort); font-size: 0; }
@@ -17,7 +13,6 @@
 .age { font-size: .8em; }
 .age.fresh { color: var(--good, #2a7); } .age.aging { color: var(--warn, #c80); } .age.stale { color: var(--bad, #c44); }
 .tt-row-icon { display: flex; align-items: center; gap: var(--space-2); }
-.form-row { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: end; }
 .empty { color: var(--muted); margin: 0; }
 .slot-detail { display: grid; gap: var(--space-2); }
 .scroll-pick { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space-2); }

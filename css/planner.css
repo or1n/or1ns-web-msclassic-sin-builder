@@ -2,8 +2,7 @@
    buttons and the MapleStory theme come from ../../shared (see shared/UI-DATABASE.md). */
 :root { --frame-max: 1280px; }
 body { margin: 0; padding: var(--space-3); }
-.view { display: none; }
-.view.is-active { display: grid; gap: var(--space-3); }
+
 /* wide workbook tables scroll inside their tile, never the whole page (phone width) */
 .tile__body { overflow-x: auto; }
 .fresh--fresh { color: var(--good, #7ddf8a); }
