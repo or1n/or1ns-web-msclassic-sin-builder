@@ -147,3 +147,12 @@
 .gender-toggle { display: flex; gap: var(--space-2); margin-top: var(--space-2); }
 .pp-tile__stats { display: block; font-size: .68rem; color: var(--muted); line-height: 1.2; white-space: normal; text-align: center; }
 .look-row { max-width: 32rem; margin: 0 0 var(--space-3); }
+.avatar-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
+.gender-btn { height: var(--control-h); padding: 0 var(--space-4); border: var(--border-w) solid var(--accent); background: color-mix(in srgb, var(--accent) 18%, var(--panel-2)); color: var(--fg); font: inherit; font-weight: 700; cursor: pointer; border-radius: 999px; }
+.gender-btn:hover { background: color-mix(in srgb, var(--accent) 32%, var(--panel-2)); }
+.avatar-tile #statw .statw { border: 0; box-shadow: none; background: transparent; }
+
+/* Buffs and skills across the whole width: many small columns instead of one long list */
+.build-mid { grid-template-columns: minmax(0, 1fr); }
+.buff-groups { grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); }
+.build-mid .form-grid { grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); }
