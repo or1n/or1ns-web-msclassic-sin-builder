@@ -31,7 +31,7 @@ export function howTo(kb, step, itemById) {
     const src = it.live?.usual != null ? "cozy.markets usual price" : it.source || "workbook";
     return `Buy ${it.name} for about ${meso(it.live?.usual ?? it.price)} (${src}). ${it.slots ? `It has ${it.slots} slots to scroll.` : ""}`;
   }
-  if (step.kind === "scroll") return `Apply one ${step.tier} ${step.stat} scroll (price in the label). Do the risky scrolls first, so a failure stops you early.`;
+  if (step.kind === "scroll") return `Apply "${step.scrollName || step.tier + " " + step.stat + " scroll"}". Do the risky scrolls first, so a failure stops you early.`;
   if (step.kind === "stars") return `Buy the star sets from an NPC or the market, then throw them.`;
   return "";
 }

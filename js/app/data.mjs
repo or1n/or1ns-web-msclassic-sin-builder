@@ -1,5 +1,6 @@
 // Loads everything the Sin Builder shows: the knowledge file, the workbook, the hub's items, prices and scans.
 // Each loader fails softly: a missing hub or workbook leaves that part empty and says why, the rest still works.
+import { buildScrollCatalog, addVariants } from "./catalog.mjs";
 import { hubOnline, hubOverview, hubEquip, hubSources, hub } from "../../../../shared/js/hub.mjs";
 import { statChips } from "./ui.mjs";
 
@@ -63,6 +64,13 @@ export async function loadAll(log = () => {}) {
     const f = await getJson("/data/knowledge/stars.json");
     for (const x of f.stars) { const k = out.kb.stars.find((s) => s.id === x.id); if (!k) continue; if (x.watk != null && k.watk == null) { k.watk = x.watk; k.watk_source = "henesys.gg"; } if (x.per_set != null && !k.per_set) { k.per_set = x.per_set; k.per_set_source = "henesys.gg"; } }
   } catch { /* optional */ }
+  // every scroll worth using (henesys.gg numbers, cozy.markets prices) and pre-scrolled variants of the items
+  try {
+    const facts = await getJson("/data/knowledge/scrolls.json").catch(() => null);
+    const hubScrolls = (await hub("/api/items?category=Scrolls&limit=500", { ttl: 60000 })).items;
+    buildScrollCatalog(out.kb, hubScrolls, facts);
+    out.variants = await addVariants(out.kb);
+  } catch (e) { out.notes.push("scroll catalogue: " + e.message); }
   // live claw price tiers (Steel Slain by W.ATT, newest scan)
   try {
     const lookup = await hub(`/api/items/lookup?names=${encodeURIComponent("Steel Slain")}`);

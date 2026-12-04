@@ -224,7 +224,7 @@ const c0 = () => charOf();
 const setStars = () => D.kb.stars.find((s) => s.id === S.stars?.id) || null;
 
 // Only stats the item itself has, or that a scroll for this slot can add; the clean roll range is the item's own value ±10% (rounded outward).
-const SCROLL_STATS = { claw: ["watk"], gloves: ["watk", "acc", "critRate"], cape: ["dex", "luk", "str", "int", "acc", "wdef", "mdef"], earring: ["dex", "luk", "str", "int", "critDmg", "avoid"], hat: ["acc", "hp", "mp"], top: ["wdef"], bottom: ["wdef"], overall: ["wdef", "dex", "int", "luk", "str"], shoes: ["avoid", "jump", "speed"], pet: ["jump", "speed"] };
+const SCROLL_STATS = { claw: ["watk"], gloves: ["watk", "acc", "critRate"], cape: ["luk", "dex", "acc"], earring: ["luk", "dex", "critDmg"], hat: ["acc"], top: [], bottom: [], overall: ["luk", "dex"], shoes: ["jump"], pet: ["jump"] };
 function ovFields(it, slot, cur) {
   const label = Object.fromEntries(OV_FIELDS);
   const keys = new Set([...Object.keys(it.base || {}).filter((k) => it.base[k]), ...(SCROLL_STATS[slot] || [])]);

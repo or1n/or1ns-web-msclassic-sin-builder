@@ -9,7 +9,7 @@
 import { starDamage } from "./damage.mjs";
 
 export const SLOT_ORDER = ["claw", "gloves", "cape", "earring", "top", "bottom", "hat", "overall", "shoes", "pet"];
-export const TIERS = ["lesser", "intermediate", "greater"];
+export const TIERS = ["lesser", "intermediate", "greater", "chaos"];
 // Items with no DEX requirement of their own count first when wearing the gear (workbook Notes); the rest need DEX to wear.
 export const DEX_FREE_SLOTS = new Set(["earring", "cape", "overall", "shoes"]);
 
@@ -40,7 +40,7 @@ export function scrollEffect(kb, slot, entry) {
     if (!s) continue;
     out.count += n;
     out.gain += n * s.success * s.gain;
-    if (s.price == null) out.missingPrice = true; else out.cost += n * s.price;
+    if (s.price == null) out.missingPrice = true; else out.cost += n * (s.price + (1 - s.success) * (s.destroyOnFail || 0) * (itemById(kb, entry?.item)?.price || 0));   // a failed chaos scroll can destroy the item: its price is at risk
   }
   return out;
 }
@@ -155,7 +155,7 @@ export function suggestUpgrades(kb, state, { budgetLeft = Infinity, limit = 10, 
       next.equips[slot].scrollStat = stat;
       next.equips[slot].scrolls = { ...(next.equips[slot].scrolls || {}) };
       next.equips[slot].scrolls[tier] = num(next.equips[slot].scrolls[tier]) + 1;
-      push(`${kb.slot_labels[slot]}: one ${tier} ${stat} scroll (${Math.round(s.success * 100)}%)`, s.price, next, { slot, kind: "scroll", stat, tier });
+      push(`${kb.slot_labels[slot]}: use "${s.name || tier + " " + stat + " scroll"}" (${Math.round(s.success * 100)}%)${s.destroyOnFail ? ", destroys the item " + Math.round((1 - s.success) * s.destroyOnFail * 100) + "% of the time" : ""}`, s.price, next, { slot, kind: "scroll", stat, tier, scrollName: s.name });
     }
   }
   // 3) star sets
