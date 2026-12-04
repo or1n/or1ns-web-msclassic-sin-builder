@@ -58,7 +58,7 @@ const FASHION = "https://msclassicfashion.com/maple/characters/icons/";
 const IO = "https://maplestory.io/api/GMS/83/item/";
 /** skin = the bare head with its ears (drawn from maplestory.io's character sprite, cropped by CSS), hair = the whole hair (the shop icon of maplestory.io), face = msclassicfashion's face picture */
 const sprite = (ids, ears) => "https://maplestory.io/api/character/" + ids.map((i) => encodeURIComponent(JSON.stringify({ itemId: i, version: "255", region: "GMS" }))).join(",") + `/stand1/0?showears=${ears}&resize=1`;
-export const lookIcon = (id, kind = id >= 30000 ? "hair" : id >= 20000 ? "face" : "skin") => (kind === "skin" ? sprite([id, id + 10000], false) : kind === "hair" ? sprite([id], false) : `${FASHION}${id}.png`);   // skin = the head with ears, hair = the whole hair on a bare head, face = msclassicfashion's face picture
+export const lookIcon = (id, kind = id >= 30000 ? "hair" : id >= 20000 ? "face" : "skin") => (kind === "skin" ? sprite([id, id + 10000], false) : kind === "hair" ? `${IO}${id}/icon` : `${FASHION}${id}.png`);   // skin = the head with ears, hair = the whole hair on a bare head, face = msclassicfashion's face picture
 export const lookIconAlt = (id, kind) => (kind === "hair" ? `${FASHION}${id}.png` : null);
 export const hairBase = (id) => id - (id % 10), hairColor = (id) => id % 10;
 export const faceColor = (id) => Math.floor((id % 1000) / 100), faceBase = (id) => id - faceColor(id) * 100;

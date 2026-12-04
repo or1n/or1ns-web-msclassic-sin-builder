@@ -345,13 +345,14 @@ function renderStarsEditor(host) {
   $("#st-sets").addEventListener("change", (e) => { S.stars = { ...S.stars, sets: Math.max(0, Number(e.target.value) || 0) }; save(); renderBuild(); });
 }
 
+const catName = (id) => (CATALOG?.rows || []).find((r) => r.id === Number(id))?.name?.replace(/ Hair$/, "") || null;   // the name msclassicfashion gives the style
 function renderLookEditor(host, kind) {
   const L = S.look || {}, id = kind === "hair" ? L.hairId ?? 30130 : kind === "face" ? L.faceId ?? 20021 : L.skinId ?? 2000;
   const base = kind === "hair" ? hairBase(id) : kind === "face" ? faceBase(id) : id, n = kind === "skin" ? 0 : 8;
   const colorId = (c) => (kind === "hair" ? base + c : base + c * 100);
   if (kind !== "skin") fetchLookNames(Array.from({ length: 8 }, (_, c) => colorId(c)), () => { if (S.selected === kind) renderLookEditor(host, kind); });
   const have = new Set((kind === "hair" ? LOOKS?.hair : LOOKS?.face) || []);
-  host.innerHTML = `<section class="pp__col"><header class="pp__head"><span>Item stats</span><span class="pp__count">${kind[0].toUpperCase() + kind.slice(1)}</span></header><div class="item-stats"><div class="slot-hero"><img class="item-icon item-icon--lg" src="${lookIcon(id, kind)}" alt=""><div><b>${esc(kind === "skin" ? (SKINS.find(([, s]) => s === id) || ["Skin"])[0] : (lookName(base) || "Style " + (kind === "hair" ? Math.floor(base / 10) : base - 20000)))}</b><div class="muted small">${kind === "skin" ? "Skin tone" : "Colour: " + esc(lookColor(id) || "…")}</div></div></div></div>${n ? `<div class="color-row" role="group" aria-label="Colour">${Array.from({ length: n }, (_, c) => c).filter((c) => have.has(colorId(c))).map((c) => `<button type="button" class="color-btn${colorId(c) === id ? " is-on" : ""}" data-color="${colorId(c)}" title="${esc(lookColor(colorId(c)) || "Colour " + (c + 1))}"><img src="${lookIcon(colorId(c), kind)}" alt="" width="48" height="48"><small>${esc(lookColor(colorId(c)) || "")}</small></button>`).join("")}</div>` : ""}</div></section>`;
+  host.innerHTML = `<section class="pp__col"><header class="pp__head"><span>Item stats</span><span class="pp__count">${kind[0].toUpperCase() + kind.slice(1)}</span></header><div class="item-stats"><div class="slot-hero"><img class="item-icon item-icon--lg" src="${lookIcon(id, kind)}" alt=""><div><b>${esc(kind === "skin" ? (SKINS.find(([, s]) => s === id) || ["Skin"])[0] : (catName(base) || lookName(base) || "Style " + (kind === "hair" ? Math.floor(base / 10) : base - 20000)))}</b><div class="muted small">${kind === "skin" ? "Skin tone" : "Colour: " + esc(lookColor(id) || "…")}</div></div></div></div>${n ? `<div class="color-row" role="group" aria-label="Colour">${Array.from({ length: n }, (_, c) => c).filter((c) => have.has(colorId(c))).map((c) => `<button type="button" class="color-btn${colorId(c) === id ? " is-on" : ""}" data-color="${colorId(c)}" title="${esc(lookColor(colorId(c)) || "Colour " + (c + 1))}"><img src="${lookIcon(colorId(c), kind)}" alt="" width="48" height="48"><small>${esc(lookColor(colorId(c)) || "")}</small></button>`).join("")}</div>` : ""}</div></section>`;
   host.querySelectorAll("[data-color]").forEach((b) => b.addEventListener("click", () => { S.look = { ...(S.look || {}), [kind === "hair" ? "hairId" : "faceId"]: Number(b.dataset.color) }; save(); renderBuild(); }));
 }
 /** Clean stats against what the slots can make: planned scrolls, and the maximum with Lesser (100%), Intermediate (60%) and Greater (10%) scrolls on every slot. */
@@ -492,13 +493,15 @@ async function renderMarket() {
       <label class="field"><span class="field__label">Category</span><select id="h-cat">${["Earring", "Cape", "Gloves", "Claw", "Hat", "Top", "Bottom", "Overall", "Shoes"].map((c) => `<option${c === (S.hunt?.category || "Earring") ? " selected" : ""}>${c}</option>`).join("")}</select></label>
       <label class="field"><span class="field__label">Stat</span><select id="h-stat">${["luk", "dex", "watk", "str", "critDamage", "critRate"].map((c) => `<option${c === (S.hunt?.stat || "luk") ? " selected" : ""}>${c}</option>`).join("")}</select></label>
       <label class="field"><span class="field__label">At least</span><input id="h-min" type="number" min="0" value="${S.hunt?.min ?? 1}"></label>
+      <label class="field"><span class="field__label" title="Listings with at least this many upgrade slots left">Slots left (at least)</span><input id="h-slots" type="number" min="0" max="10" value="${S.hunt?.slots ?? 0}"></label>
+      <label class="view-menu__check" title="Only listings with every slot of the item still free"><input type="checkbox" id="h-clean"${S.hunt?.clean ? " checked" : ""}> Clean only</label>
       <label class="field"><span class="field__label">Max level</span><input id="h-lvl" type="number" min="0" value="${S.hunt?.maxLevel ?? 50}"></label>
       <label class="field"><span class="field__label">Listed within (h)</span><input id="h-win" type="number" min="0" value="${S.hunt?.within ?? 1}"></label>
       <button id="h-go" class="btn btn--primary" type="button">Filter</button></div><div id="hunt-out"><p class="empty">Loading…</p></div>`,
     { sub: "Re-filters the scan already saved in the hub: no new page loads. To refresh the scan, use “Get new prices” in the bar above, or the scan buttons in Scroll Lab." });
   const run = async () => {
-    S.hunt = { category: $("#h-cat").value, stat: $("#h-stat").value, min: Number($("#h-min").value), maxLevel: Number($("#h-lvl").value), within: Number($("#h-win").value) }; save();
-    const q = (within) => new URLSearchParams({ category: S.hunt.category, stat: S.hunt.stat, min: S.hunt.min, ...(within ? { within } : {}), maxLevel: S.hunt.maxLevel, limit: 100 });
+    S.hunt = { slots: Number($("#h-slots").value) || 0, clean: $("#h-clean").checked, category: $("#h-cat").value, stat: $("#h-stat").value, min: Number($("#h-min").value), maxLevel: Number($("#h-lvl").value), within: Number($("#h-win").value) }; save();
+    const q = (within) => new URLSearchParams({ ...(S.hunt.slots ? { slots: S.hunt.slots } : {}), ...(S.hunt.clean ? { clean: 1 } : {}), category: S.hunt.category, stat: S.hunt.stat, min: S.hunt.min, ...(within ? { within } : {}), maxLevel: S.hunt.maxLevel, limit: 100 });
     try {
       let r = await hub(`/api/hunt?${q(S.hunt.within * 60)}`, { ttl: 0 });   // the hub counts minutes; the box says hours
       let note = "";

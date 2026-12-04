@@ -206,5 +206,5 @@
 .bt--char .gender-btn:focus-visible { box-shadow: 0 0 0 2px var(--accent); }
 
 /* Skin heads and hair drawn from the character sprite: only the head (or hair) is shown, cropped from the top of the sprite */
-.pp-tile[data-slot] .pp-icon[src*="/api/character/"], .pp-icon[src*="/api/character/"] { width: 51px; height: 34px; object-fit: none; object-position: 50% 0; transform: scale(1.45); transform-origin: 50% 0; margin-bottom: .55rem; image-rendering: pixelated; }
-.pp-look img[src*="/api/character/"] { width: 51px; height: 34px; object-fit: none; object-position: 50% 0; transform: scale(.85); transform-origin: 50% 50%; }
+.pp-tile[data-slot] .pp-icon[src*="/api/character/"], .pp-icon[src*="/api/character/"] { width: 51px; height: 42px; object-fit: none; object-position: 50% 0; transform: scale(1.35); transform-origin: 50% 0; margin-bottom: .9rem; image-rendering: pixelated; }
+.pp-look img[src*="/api/character/"] { width: 51px; height: 42px; object-fit: none; object-position: 50% 0; transform: scale(.85); transform-origin: 50% 50%; }
