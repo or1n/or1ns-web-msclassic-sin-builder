@@ -14,6 +14,7 @@ import { esc, fmt, meso, pct, signed, ago, ageClass, tile, chip, statusChip, tab
 import { loadAll, equipChoices } from "./data.mjs";
 import { enhanceInputs } from "../../../../../shared/js/inputs.mjs";
 import { listingInfo } from "../../../../../shared/js/listing-info.mjs";
+import { totalAccuracy } from "../../../../../shared/js/game-formulas.mjs";
 import { getGender, setGender, genderOk, genderSelect } from "../../../../../shared/js/gender.mjs";
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -82,7 +83,9 @@ function statRows(b) {
     { kind: "sep" },
     { kind: "blue", label: "STR", value: fmt(b.str), note: "total" },
     { kind: "blue", label: "DEX", value: fmt(b.dex), note: "total" },
+    { kind: "blue", label: "INT", value: fmt(c.baseInt + g.int), note: "total" },
     { kind: "blue", label: "LUK", value: fmt(b.luk, 1), note: "total" },
+    { kind: "blue", label: "ACC", value: fmt(totalAccuracy({ dex: b.dex, level: c.level, luk: b.luk, direct: g.acc || 0, nimbleBody: 15 })), note: "with Nimble Body" },
     { kind: "blue", label: "W.ATK", value: fmt(b.watk, 1), note: b.starWatk ? `${b.starWatk} from stars` : "" },
     { kind: "blue", label: "ATK POWER", value: fmt(b.attackPower) },
     { kind: "blue", label: "CRIT RATE", value: pct(b.critRate, 0) },
