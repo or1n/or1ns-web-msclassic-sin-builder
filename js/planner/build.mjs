@@ -114,14 +114,28 @@ export const cloneState = (s) => ({ ...s, equips: Object.fromEntries(Object.entr
  * The best next buys: every swap of an item and every extra scroll, scored by the average damage it adds per million
  * meso it costs, limited to what the budget left can pay. Expected values only: a failed scroll burns its slot.
  */
+/** For one slot: the scrolls to fill remaining slots with: per stat the two tiers with the most expected stat for the meso (a sure +1 and a risky +5 are both worth a look). */
+function fillScrolls(kb, slot) {
+  const out = [];
+  for (const stat of kb.scroll_stats[slot] || []) {
+    const list = TIERS.map((tier) => scrollFor(kb, slot, stat, tier)).filter((x) => x && x.price != null && x.price > 0 && x.gain > 0);
+    list.sort((a, b) => (b.success * b.gain) / b.price - (a.success * a.gain) / a.price);
+    for (const sc of list.slice(0, 2)) out.push({ stat, sc });
+  }
+  return out;
+}
+const scrollLabel = (sc, tier) => sc.name || (tier + " " + sc.stat + " scroll");
+
 function* suggestGen(kb, state, { budgetLeft = Infinity, limit = 10, canWear = null } = {}) {
   const base = computeBuild(kb, state);
   const out = [];
   const push = (label, cost, next, extra = {}) => {
+    if (!(cost > 0) || cost > budgetLeft) return;      // too dear (or free): no need to work out its damage
     const b = computeBuild(kb, next);
     const gain = b.avg - base.avg;
     if (!(gain > 0.001) || !(cost > 0) || cost > budgetLeft) return;
-    out.push({ label, cost, gain, gainPct: base.avg ? gain / base.avg : null, perMillion: gain / (cost / 1e6), after: b.avg, next, ...extra });
+    const deltas = { avg: gain, watk: b.watk - base.watk, luk: b.luk - base.luk, dex: b.dex - base.dex, str: b.str - base.str, critRate: b.critRate - base.critRate, critDmg: b.critDmg - base.critDmg };
+    out.push({ label, cost, gain, gainPct: base.avg ? gain / base.avg : null, perMillion: gain / (cost / 1e6), after: b.avg, next, deltas, ...extra });
   };
   // 1) swap the item in a slot
   for (const slot of SLOT_ORDER) {
@@ -142,6 +156,15 @@ function* suggestGen(kb, state, { budgetLeft = Infinity, limit = 10, canWear = n
       if (slot === "overall") { drop("top"); drop("bottom"); } else if (slot === "top" || slot === "bottom") drop("overall");
       const cost = it.price - freed;
       push(`${cur ? "Swap" : "Add"} ${kb.slot_labels[slot]}: ${it.name}`, cost, next, { slot, kind: "item", item: it.id });
+      // buy it and scroll every open slot (clean piece: all its slots; a pre-scrolled one: what is left): the whole way to a finished piece
+      if (left > 0 && left <= 12 && cost < budgetLeft) for (const { stat, sc } of fillScrolls(kb, slot)) {
+        if (cost + left * sc.price > budgetLeft) continue;
+        yield;
+        const n2 = cloneState(next);
+        n2.equips[slot] = { ...n2.equips[slot], scrollStat: stat, scrolls: { ...(n2.equips[slot].scrolls || {}), [sc.tier]: num((n2.equips[slot].scrolls || {})[sc.tier]) + left } };
+        const c2 = cost + left * (sc.price + (1 - sc.success) * (sc.destroyOnFail || 0) * it.price);
+        push(`${cur ? "Swap" : "Add"} ${kb.slot_labels[slot]}: ${it.name}, then ${left}× "${scrollLabel(sc, sc.tier)}" (${Math.round(sc.success * 100)}%)`, c2, n2, { slot, kind: "combo", item: it.id, stat, tier: sc.tier, count: left, scrollName: scrollLabel(sc, sc.tier), buys: true });
+      }
     }
   }
   // 2) one more scroll on a slot that has room
@@ -159,6 +182,21 @@ function* suggestGen(kb, state, { budgetLeft = Infinity, limit = 10, canWear = n
       next.equips[slot].scrolls = { ...(next.equips[slot].scrolls || {}) };
       next.equips[slot].scrolls[tier] = num(next.equips[slot].scrolls[tier]) + 1;
       push(`${kb.slot_labels[slot]}: use "${s.name || tier + " " + stat + " scroll"}" (${Math.round(s.success * 100)}%)${s.destroyOnFail ? ", destroys the item " + Math.round((1 - s.success) * s.destroyOnFail * 100) + "% of the time" : ""}`, s.price, next, { slot, kind: "scroll", stat, tier, scrollName: s.name });
+    }
+  }
+  // 2b) use up every open slot of a piece you already wear with one scroll
+  for (const slot of SLOT_ORDER) {
+    const e = state.equips?.[slot];
+    if (!e) continue;
+    const room = slotsLeft(kb, slot, e);
+    if (room == null || room < 2 || room > 12) continue;
+    for (const { stat, sc } of fillScrolls(kb, slot)) {
+      yield;
+      const next = cloneState(state);
+      next.equips[slot].scrollStat = stat;
+      next.equips[slot].scrolls = { ...(next.equips[slot].scrolls || {}), [sc.tier]: num((next.equips[slot].scrolls || {})[sc.tier]) + room };
+      const it = itemById(kb, e.item);
+      push(`${kb.slot_labels[slot]}: use the last ${room} slots on "${scrollLabel(sc, sc.tier)}" (${Math.round(sc.success * 100)}%)`, room * (sc.price + (1 - sc.success) * (sc.destroyOnFail || 0) * (it?.price || 0)), next, { slot, kind: "combo", item: e.item, stat, tier: sc.tier, count: room, scrollName: scrollLabel(sc, sc.tier), buys: false });
     }
   }
   // 3) star sets

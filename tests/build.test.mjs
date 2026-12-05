@@ -75,3 +75,25 @@ assert.equal(itemSlots(kb.items.find((i) => i.id === "steel-slain-clean-34"), { 
 const noCrit = computeBuild(kb, { character: { critSkill: false }, equips: {} });
 assert.equal(noCrit.critRate, 0);
 console.log("manual stats tests passed");
+
+// Buy + scroll to the end ("combo") and the use-up-the-slots move: every suggestion says what it changes, and a combo costs
+// the piece plus every scroll it uses (a failed scroll still costs its price).
+{
+  const t0 = Date.now();
+  const st = { equips: { claw: { item: "steel-slain-clean-34" } }, stars: { id: "wolbi", sets: 5 } };
+  const all = suggestUpgrades(kb, st, { budgetLeft: 50_000_000, limit: 5000 }).suggestions;
+  const ms = Date.now() - t0;
+  const combos = all.filter((s) => s.kind === "combo");
+  assert.ok(combos.length > 0, "combo moves exist");
+  assert.ok(ms < 5000, `suggestions stay fast: ${ms} ms`);
+  for (const s of combos) {
+    assert.ok(s.count >= 1 && s.scrollName && s.deltas && s.cost > 0 && s.gain > 0);
+    assert.ok(Number.isFinite(s.deltas.watk) && Number.isFinite(s.deltas.critRate));
+  }
+  const fill = combos.find((s) => s.buys === false);
+  if (fill) { const after = computeBuild(kb, fill.next), before = computeBuild(kb, st); assert.ok(after.avg > before.avg, "using up the slots adds damage"); }
+  const buy = combos.find((s) => s.buys === true);
+  if (buy) { const it = kb.items.find((i) => i.id === buy.item); assert.ok(buy.cost >= (it.price ?? 0) - (kb.items.find((i) => i.id === "steel-slain-clean-34").price ?? 0), "a combo costs at least the piece"); }
+  assert.ok(all.every((s) => s.deltas && Math.abs(s.deltas.avg - s.gain) < 1e-9), "every suggestion carries what it changes");
+}
+console.log("build combos: ok");

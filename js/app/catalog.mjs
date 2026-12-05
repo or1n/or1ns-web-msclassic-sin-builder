@@ -68,14 +68,17 @@ function possible(cell, item, facts, kb) {
 }
 
 /**
- * Pre-scrolled versions of an item as the market lists them: one variant per (stats, slots left). Only the last 24 hours count
- * (older listings are sold or gone), mistakes and bait are dropped, and each variant keeps the cheapest real listing so you can find it.
+ * Pre-scrolled versions of an item as the market lists them: one variant per (stats, slots left). Only the last 6 hours count
+ * (older listings are mostly sold or gone), mistakes and bait are dropped, and each variant keeps the cheapest real listing so you can find it.
  */
+// The market the builder looks at: listings of the last 6 hours (older ones are mostly sold), the cheapest of the last hour when there is one.
+export const MARKET_WINDOW_MIN = 6 * 60;
+const MAX_VARIANTS = 12;
 async function variantsFor(item, hubId, kb) {
   let data, facts = {};
   try { data = await hub(`/api/listings?item_id=${hubId}`, { ttl: 60000 }); } catch { return []; }
   try { const h = (await hub(`/api/items/${hubId}`, { ttl: 60000 })).item; item = { ...item, hubName: h?.name || item.name }; const st = await hub(`/api/item-stats?names=${encodeURIComponent(item.hubName)}`, { ttl: 60000 }); facts = Object.values(st.stats || {})[0] || {}; } catch { /* without ranges only the basic checks run */ }
-  const day = (data.listings || []).filter((l) => isFresh(l, 24 * 60) && l.price > 0);
+  const day = (data.listings || []).filter((l) => isFresh(l, MARKET_WINDOW_MIN) && l.price > 0);
   // a clean copy (all slots left) sets the floor: a scrolled copy of the same item never really sells far below it
   const maxSlots = Math.max(0, ...day.map((l) => l.slots ?? l.stats?.slots).filter(Number.isFinite));
   const cleanPrices = day.filter((l) => (l.slots ?? l.stats?.slots) === maxSlots).map((l) => l.price);
@@ -110,7 +113,7 @@ async function variantsFor(item, hubId, kb) {
   }
   // the best few: most main-stat for the money
   const main = item.slot === "claw" || item.slot === "gloves" ? "watk" : "luk";
-  return out.sort((a, b) => (b.base[main] ?? 0) - (a.base[main] ?? 0) || a.price - b.price).slice(0, 6);
+  return out.sort((a, b) => (b.base[main] ?? 0) - (a.base[main] ?? 0) || a.price - b.price).slice(0, MAX_VARIANTS);
 }
 
 /** Adds the pre-scrolled variants as items of their own ("buy it already scrolled"). */

@@ -8,7 +8,8 @@ Part of [or1n's web hub](https://github.com/or1n/or1ns-web-hub) · repo `or1ns-w
 
 - Character builder: equips, item stats (clean against scrolled and the maximum), look picker (skin, hair, face), buffs, presets that follow your changes.
 - Budget kept separate from gear you already own; selling replaced gear adds to the budget.
-- Planner with expected costs, NPC shop prices against market prices, and the numbers behind every plan.
+- Planner with expected costs, NPC shop prices against market prices, and the numbers behind every plan: what +1 of each stat adds to damage for your character (LUK, DEX, STR, W.ATK, crit rate, crit damage).
+- Every way to add damage, worked out for your character from the market of the last 6 hours: swap to any listed piece (clean, pre-scrolled, finished), one more scroll, use up all open slots, buy a piece and scroll it to the end, and star sets. Each way shows its cost, the damage it adds, damage per meso and exactly which stats change.
 
 ## Run
 
