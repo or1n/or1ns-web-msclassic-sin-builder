@@ -2,6 +2,7 @@
 // Greedy by damage per meso from your current build; every step is a real item swap or scroll with its price and source.
 import { esc, fmt, meso, pct, tile } from "./ui.mjs";
 import { suggestUpgradesAsync, cloneState } from "../planner/build.mjs";
+import { optimizeBuild, cheapestFor } from "../planner/optimize.mjs";
 import { listingInfo } from "../../../../../shared/js/listing-info.mjs";
 
 const clone = cloneState;
@@ -28,6 +29,7 @@ export async function planForAsync({ kb, state, budget, computeBuild, canWear, m
   return { budget, start, end, steps, spent, state: cur };
 }
 let RUN = 0;
+const scrollText = (p) => { const parts = Object.entries(p.scrolls || {}).filter(([, n]) => n > 0).map(([t, n]) => `${n}× ${t}${p.scrollStat ? " " + p.scrollStat : ""}`); return parts.length ? esc(parts.join(", ")) : ""; };
 let ALLWAYS = [];
 const DELTA_LABELS = [["watk", "W.ATK", 0], ["luk", "LUK", 0], ["dex", "DEX", 0], ["str", "STR", 0], ["critRate", "crit", 1], ["critDmg", "crit DMG", 1]];
 /** What a step changes: +12 W.ATK, +3 LUK, +4% crit ... */
@@ -169,6 +171,23 @@ export async function renderPlanner(host, ctx) {
   host.insertAdjacentHTML("beforeend", tile("The numbers behind the plan", `<p class="small muted">What +1 of each stat adds to your average damage right now, and the cheapest way the market sells that point (expected cost of one point = scroll price / (success chance x gain); a failed scroll still burns its slot). The builder always takes the step with the most extra damage per meso, one step at a time, so a point that is cheap but adds little is skipped for a dearer point that adds more.</p><div class="table-wrap"><table class="builder-grid"><thead><tr><th>Stat</th><th>Damage per +1</th><th>Cheapest scroll route</th><th>Meso per point</th><th>Damage per 1M meso</th></tr></thead><tbody>${pv.map((r) => `<tr><th scope="row">${esc(r.label)}</th><td>${r.gain == null ? "—" : "+" + fmt(r.gain, 2)}</td><td>${r.best ? `${esc(r.best.slot)}: ${esc(r.best.tier)} ${Math.round(r.best.success * 100)}% (${meso(r.best.price)})` : "no scroll on sale"}</td><td>${r.best ? meso(r.best.cost) : "—"}</td><td>${r.perMeso != null ? fmt(r.perMeso, 2) : "—"}</td></tr>`).join("")}</tbody></table></div>`));
   const cellS = (x) => (x ? `${esc(x.label.replace(/^(Swap|Add) [^:]+: /, "").slice(0, 46))}<br><small class="muted">${meso(x.cost)} · +${fmt(x.gain, 2)} dmg · ${fmt(x.perMillion, 1)} per 1M</small>${x.deltas ? `<br><small class="muted">${esc(deltaText(x.deltas))}</small>` : ""}` : "—");
   if (bySlot.length) host.insertAdjacentHTML("beforeend", tile("Replace or scroll, slot by slot", `<p class="small muted">For each slot, the best piece to swap in and the best scroll to add, within your budget. The higher "damage per 1M meso" wins; the builder takes the winners one after another, so a cheap small step is never skipped for a big one that is worse per meso.</p><div class="table-wrap"><table class="builder-grid"><thead><tr><th>Slot</th><th>Best swap</th><th>Best extra scroll</th><th>Buy and scroll to finish</th><th>Better per meso</th></tr></thead><tbody>${bySlot.map((r) => { const opts = [["swap", r.swap], ["scroll", r.scr], ["buy + scroll", r.combo]].filter(([, x]) => x); const best = opts.sort((a, b) => b[1].perMillion - a[1].perMillion)[0]; return `<tr><th scope="row">${esc(r.label)}</th><td>${cellS(r.swap)}</td><td>${cellS(r.scr)}</td><td>${cellS(r.combo)}</td><td><b>${best ? best[0] : ""}</b></td></tr>`; }).join("")}</tbody></table></div>`));
+  // the whole build searched at once: the most damage for your budget, and the cheapest way to each damage level
+  try {
+    await new Promise((r) => setTimeout(r, 0));
+    const budget = S.budget > 0 ? S.budget : Math.max(base.cost.total, 1e6);
+    const res = optimizeBuild(kb, S, { budget, canWear: ctx.canWear });
+    if (res.best) {
+      const b = res.best, gainPct = res.current.avg ? b.avg / res.current.avg - 1 : null;
+      const pickRows = b.picks.map((p) => p.slot === "stars" ? `<tr><td>Stars</td><td>${esc(p.name)} × ${p.sets} sets</td><td></td></tr>` : p.keep ? `<tr><td>${esc(SLOTS.find(([k]) => k === p.slot)?.[1] || p.slot)}</td><td>${esc(p.name)} <span class="muted">(what you wear)</span></td><td>${scrollText(p)}</td></tr>` : `<tr><td>${esc(SLOTS.find(([k]) => k === p.slot)?.[1] || p.slot)}</td><td>${esc(p.name)}</td><td>${scrollText(p)}</td></tr>`).join("");
+      const levels = [0.05, 0.1, 0.2, 0.35, 0.5].map((x) => ({ x, f: cheapestFor(res.frontier, res.current.avg * (1 + x)) })).filter((r) => r.f);
+      const steps = [0.25, 0.5, 1, 2, 4].map((m) => { const cap = budget * m; const f = [...res.frontier].filter((q) => q.cost <= cap).pop(); return f ? { m, f } : null; }).filter(Boolean);
+      host.insertAdjacentHTML("beforeend", tile("Best build for your budget (the whole build searched at once)", `<p class="small muted">The suggestions above take the best next step again and again. This looks at every combination: any piece on the market (clean, pre-scrolled, finished) with scrolls of the best types, an overall instead of a top and a bottom, and the star sets, and keeps the build with the most damage that fits ${meso(budget)}. Gear you own and replace is sold (less the 3% fee). Scroll results are random: the damage shown is the average; "count on" is the damage you reach nine times in ten.</p>
+        <div class="stat-chips"><span class="stat-chip"><small>now</small>${fmt(res.current.avg, 1)}</span><span class="stat-chip stat-chip--good"><small>best for ${meso(budget)}</small>${fmt(b.avg, 1)}${gainPct != null ? " (+" + pct(gainPct, 1) + ")" : ""}</span><span class="stat-chip"><small>count on (9 in 10)</small>${fmt(b.low, 1)}</span><span class="stat-chip"><small>cost</small>${meso(b.cost)}</span></div>
+        <div class="table-wrap"><table class="sort-table"><thead><tr><th>Slot</th><th>Piece</th><th>Scrolls</th></tr></thead><tbody>${pickRows}</tbody></table></div>
+        <h4>Best damage at other budgets</h4><div class="table-wrap"><table class="sort-table"><thead><tr><th class="num">Budget</th><th class="num">Spends</th><th class="num">Average damage</th><th class="num">Count on</th><th class="num">vs now</th></tr></thead><tbody>${steps.map((r) => `<tr><td class="num">${meso(budget * r.m)}</td><td class="num">${meso(r.f.cost)}</td><td class="num">${fmt(r.f.avg, 1)}</td><td class="num">${fmt(r.f.low, 1)}</td><td class="num">${res.current.avg ? "+" + pct(r.f.avg / res.current.avg - 1, 1) : ""}</td></tr>`).join("")}</tbody></table></div>
+        <h4>Cheapest way to each damage level</h4><div class="table-wrap"><table class="sort-table"><thead><tr><th class="num">More damage</th><th class="num">Average damage</th><th class="num">Cheapest build costs</th></tr></thead><tbody>${levels.map((r) => `<tr><td class="num">+${pct(r.x, 0)}</td><td class="num">${fmt(r.f.avg, 1)}</td><td class="num">${meso(r.f.cost)}</td></tr>`).join("") || '<tr><td colspan="3" class="muted">No build on the market reaches +5% from what you wear.</td></tr>'}</tbody></table></div>`));
+    }
+  } catch (e) { if (e.message === "replaced") return; }
   if (ALLWAYS.length) {
     const rankRows = (list) => list.map((x, i) => `<tr><td class="num">${i + 1}</td><td>${esc(x.label)}</td><td class="num">${meso(x.cost)}</td><td class="num">+${fmt(x.gain, 2)}</td><td class="num">${x.gainPct != null ? "+" + pct(x.gainPct, 1) : ""}</td><td class="num">${fmt(x.perMillion, 1)}</td><td>${esc(deltaText(x.deltas))}</td></tr>`).join("");
     const head = "<thead><tr><th class=\"num\">#</th><th>Way</th><th class=\"num\">Cost</th><th class=\"num\">+Damage</th><th class=\"num\">+%</th><th class=\"num\">Per 1M meso</th><th>What changes</th></tr></thead>";
