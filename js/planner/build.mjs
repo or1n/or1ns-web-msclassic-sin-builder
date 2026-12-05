@@ -14,6 +14,9 @@ export const TIERS = ["lesser", "intermediate", "greater", "chaos"];
 export const DEX_FREE_SLOTS = new Set(["earring", "cape", "overall", "shoes"]);
 
 const num = (v) => (Number.isFinite(v) ? v : 0);
+/** What selling a piece you own really brings: the market keeps a fee, and a sale pays only a share of the asked price (the app sets `share` from what the hub measured). */
+export const RESALE = { fee: 0.03, share: 1 };
+export const resaleOf = (price) => (price > 0 ? price * (1 - RESALE.fee) * RESALE.share : 0);
 export const itemById = (kb, id) => kb.items.find((i) => i.id === id) || null;
 export const scrollFor = (kb, slot, stat, tier) => kb.scrolls.find((s) => s.slot === slot && s.stat === stat && s.tier === tier) || null;
 export const starSet = (kb, id) => kb.stars.find((s) => s.id === id) || null;
@@ -151,8 +154,8 @@ function* suggestGen(kb, state, { budgetLeft = Infinity, limit = 10, canWear = n
       for (const t of TIERS) { const n = Math.min(num(keep[t]), left); if (n) scrolls[t] = n; left -= n; }
       next.equips[slot] = { item: it.id, scrolls, scrollStat: next.equips[slot]?.scrollStat };
       // an overall replaces top and bottom (and the other way round): the pieces that go off are refunded in the net cost
-      let freed = cur?.price ?? 0;
-      const drop = (s2) => { const o = itemById(kb, next.equips[s2]?.item); if (o) { freed += o.price ?? 0; delete next.equips[s2]; } };
+      let freed = state.equips?.[slot]?.owned ? resaleOf(cur?.price) : 0;   // only gear you own can be sold, and it sells for less than the asked price
+      const drop = (s2) => { const o = itemById(kb, next.equips[s2]?.item); if (o) { if (next.equips[s2]?.owned) freed += resaleOf(o.price); delete next.equips[s2]; } };
       if (slot === "overall") { drop("top"); drop("bottom"); } else if (slot === "top" || slot === "bottom") drop("overall");
       const cost = it.price - freed;
       push(`${cur ? "Swap" : "Add"} ${kb.slot_labels[slot]}: ${it.name}`, cost, next, { slot, kind: "item", item: it.id });

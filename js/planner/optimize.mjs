@@ -11,10 +11,9 @@
 // Damage is the same formula as computeBuild (checked in tests). Scroll results are random: the numbers are expected values, and `low` is the
 // damage you can count on (10th percentile, from the spread of the scrolls' results). Pure: no DOM, no network.
 import { starDamage } from "./damage.mjs";
-import { computeBuild, SLOT_ORDER, TIERS, itemById, scrollFor, scrollEffect, baseDexNeeded, cloneState } from "./build.mjs";
+import { computeBuild, SLOT_ORDER, TIERS, itemById, scrollFor, scrollEffect, baseDexNeeded, cloneState, resaleOf } from "./build.mjs";
 
 const num = (v) => (Number.isFinite(v) ? v : 0);
-const SELL_FEE = 0.03;      // the market keeps 3% of every sale
 
 /** The character's fixed numbers, read the way computeBuild reads them. Returns { avg(totals), derivs(totals) }. */
 export function damageModel(kb, state) {
@@ -65,7 +64,7 @@ function scrollTypes(kb, slot) {
 function slotCandidates(kb, state, slot, { canWear }) {
   const e = state.equips?.[slot], cur = itemById(kb, e?.item);
   const out = [];
-  const credit = cur && e?.owned && cur.price ? cur.price * (1 - SELL_FEE) : 0;       // gear you own and replace is sold
+  const credit = cur && e?.owned && cur.price ? resaleOf(cur.price) : 0;       // gear you own and replace is sold
   // keep what you wear, exactly as it is (an owned piece is already paid for)
   if (cur) {
     const fx = scrollEffect(kb, slot, e), b = { ...(cur.base || {}), ...(e.override?.base || {}) };

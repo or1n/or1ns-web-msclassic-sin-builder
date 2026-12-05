@@ -1,7 +1,7 @@
 // The builder: for a budget (and 0.5x, 2x, 3x, 5x of it) which pieces to change, in which order, and how to get each one.
 // Greedy by damage per meso from your current build; every step is a real item swap or scroll with its price and source.
 import { esc, fmt, meso, pct, tile } from "./ui.mjs";
-import { suggestUpgradesAsync, cloneState } from "../planner/build.mjs";
+import { suggestUpgradesAsync, cloneState, RESALE } from "../planner/build.mjs";
 import { optimizeBuild, cheapestFor } from "../planner/optimize.mjs";
 import { listingInfo } from "../../../../../shared/js/listing-info.mjs";
 
@@ -29,6 +29,12 @@ export async function planForAsync({ kb, state, budget, computeBuild, canWear, m
   return { budget, start, end, steps, spent, state: cur };
 }
 let RUN = 0;
+/** What the hub measured from real sales: a sale pays about this share of the asked price. Used when you sell gear you replace. */
+let SHARE_LOADED = false;
+async function loadResaleShare() {
+  if (SHARE_LOADED) return; SHARE_LOADED = true;
+  try { const r = await fetch("http://127.0.0.1:8770/api/market-calibration", { cache: "no-store" }); if (r.ok) { const c = await r.json(); const v = c?.priors?._all; if (v > 0.3 && v <= 1) RESALE.share = v; } } catch { /* hub off: resale stays at the asked price less the fee */ }
+}
 const scrollText = (p) => { const parts = Object.entries(p.scrolls || {}).filter(([, n]) => n > 0).map(([t, n]) => `${n}× ${t}${p.scrollStat ? " " + p.scrollStat : ""}`); return parts.length ? esc(parts.join(", ")) : ""; };
 let ALLWAYS = [];
 const DELTA_LABELS = [["watk", "W.ATK", 0], ["luk", "LUK", 0], ["dex", "DEX", 0], ["str", "STR", 0], ["critRate", "crit", 1], ["critDmg", "crit DMG", 1]];
@@ -128,6 +134,7 @@ const itemOf = (kb, e) => kb.items.find((i) => i.id === e?.item);
 export async function renderPlanner(host, ctx) {
   const { kb, S, computeBuild, canWear, itemById, iconUrl } = ctx;
   const my = ++RUN, pace = pacer(() => my !== RUN);
+  await loadResaleShare();
   const base = computeBuild(kb, S);
   const mults = [0.5, 1, 2, 3, 5];
   const N = 8, total = mults.length + N;
