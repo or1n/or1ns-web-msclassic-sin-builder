@@ -9,6 +9,7 @@ Part of [or1n's web hub](https://github.com/or1n/or1ns-web-hub) · repo `or1ns-w
 - Character builder: equips, item stats (clean against scrolled and the maximum), look picker (skin, hair, face), buffs, presets that follow your changes.
 - Budget kept separate from gear you already own; selling replaced gear adds to the budget.
 - Planner with expected costs, NPC shop prices against market prices, and the numbers behind every plan: what +1 of each stat adds to damage for your character (LUK, DEX, STR, W.ATK, crit rate, crit damage).
+- Best build for your budget: the whole build searched at once (`js/planner/optimize.mjs`): every listed piece with scrolls of the best types, an overall or a top and a bottom, star sets, gear you own and replace sold at the market price less the fee. Gives the most damage for any budget (3 to 6% more than taking the best next step again and again), the damage you can count on 9 times in 10, and the cheapest build for each damage level.
 - Every way to add damage, worked out for your character from the market of the last 6 hours: swap to any listed piece (clean, pre-scrolled, finished), one more scroll, use up all open slots, buy a piece and scroll it to the end, and star sets. Each way shows its cost, the damage it adds, damage per meso and exactly which stats change.
 
 ## Run
