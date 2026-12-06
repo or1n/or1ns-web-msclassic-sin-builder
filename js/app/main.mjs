@@ -119,6 +119,8 @@ function makeCanWear() {
   const totalsOf = (st) => { let t = cache.get(st); if (!t) { const b = computeBuild(D.kb, st); t = { str: b.str, dex: b.dex, luk: b.luk, int: c.baseInt + b.gear.int }; cache.set(st, t); } return t; };
   return (it, slot, st = S) => {
     if (it.level != null && it.level > c.level) return false;
+    // class: gear for your own class or for any class (a hat, a work glove); never another class's (a Warrior's gloves)
+    { const j = String(it.job ?? "").toLowerCase(), pj = S.pieceJob || "usable"; if (j && pj !== "all") { const mine = String(D.kb.character.job || "Thief").toLowerCase(), ok = pj === "usable" ? (j === "any" || j === "all" || j.includes(mine)) : (j === "any" || j.includes(String(pj).toLowerCase())); if (!ok) return false; } }
     if (!genderOk(it.gender)) return false;          // a female-only top is never suggested to a male character
     const totals = totalsOf(st), eq = st.equips || {};
     const baseOf = (sl, k) => { const w = itemById(D.kb, eq[sl]?.item); return eq[sl]?.item ? (eq[sl].override?.base?.[k] ?? w?.base?.[k] ?? 0) : 0; };
