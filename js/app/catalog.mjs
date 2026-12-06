@@ -109,7 +109,7 @@ async function variantsFor(item, hubId, kb) {
     const use = hour.length ? hour : sane;
     const cheapest = [...use].sort((x, y) => x.price - y.price)[0];
     out.push({ cleanBase: Object.fromEntries(Object.keys(c.base).map((k) => { const rk = RANGE_KEY[k] || k; const v = facts[rk]?.value; return [k, v == null ? 0 : (k === "critDmg" || k === "critRate" ? v / 100 : v)]; })), hubName: item.hubName, base: c.base, slots: c.slots, price: Math.round(quantile(use.map((r) => r.price), 0.25)), n: sane.length, freshN: hour.length,
-      listing: { price: cheapest.price, listed_at: cheapest.listed_at ?? null, channel: cheapest.channel ?? null, room: cheapest.room ?? null, map_name: cheapest.map_name ?? null, shop: cheapest.shop ?? null, shop_title: cheapest.shop_title ?? null } });
+      listing: { hubId, sig: cheapest.sig ?? `${cheapest.price}|${cheapest.listed_at}|${cheapest.channel}|${cheapest.room}`, price: cheapest.price, listed_at: cheapest.listed_at ?? null, channel: cheapest.channel ?? null, room: cheapest.room ?? null, map_name: cheapest.map_name ?? null, shop: cheapest.shop ?? null, shop_title: cheapest.shop_title ?? null } });
   }
   // the best few: most main-stat for the money
   const main = item.slot === "claw" || item.slot === "gloves" ? "watk" : "luk";
