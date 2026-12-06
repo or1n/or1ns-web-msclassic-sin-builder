@@ -395,7 +395,7 @@ function renderSlotDetail(b) {
   host.innerHTML = `<section class="pp__col"><header class="pp__head"><span>Item stats</span><span class="pp__count">${esc(UI_LABEL[slot] || slot)}</span></header>
     <div class="item-stats">
       <div class="slot-hero">${it.icon_url ? `<img class="item-icon item-icon--lg" src="${esc(iconUrl(it.icon_url))}" alt="">` : ""}<div><b>${esc(it.name)}</b><div class="muted small">${it.level != null ? "Lv " + esc(it.level) : ""}${it.level != null && price != null ? " · " : ""}${price != null ? meso(price) : ""}</div></div></div>
-      ${it.listing ? listingInfo(it.listing) : ""}
+      ${it.listing ? listingInfo(it.listing) + (it.listing.sig && it.listing.hubId ? `<button type="button" class="btn btn--sm btn--ghost" id="gone-listing" title="Sold or gone: leave this listing out of the plan for good">Unavailable</button>` : "") : ""}
       ${scrollRangeTable(stats, it, base, e)}
       <div class="ov-grid" data-stepper="fill">${ovFields(it, slot, base).map(([k, l, lo, hi]) => `<label class="field"><span class="field__label">${l}${hi != null ? ` <small class="muted">(${lo}–${hi})</small>` : ""}</span><input class="ov" data-k="${k}" type="number" step="1" ${lo != null ? `min="${lo}"` : ""} value="${k === "critDmg" || k === "critRate" ? Math.round((base[k] ?? 0) * 100) : base[k] ?? 0}"></label>`).join("")}<label class="field"><span class="field__label">Upgrade slots</span><input id="ov-slots" type="number" min="0" max="12" value="${slots ?? ""}" placeholder="?"></label></div>
     </div></section>`;
@@ -403,6 +403,7 @@ function renderSlotDetail(b) {
   host.querySelectorAll(".sc-n").forEach((i) => i.addEventListener("change", () => { e.scrolls = e.scrolls || {}; e.scrolls[i.dataset.t] = Math.max(0, Number(i.value) || 0); e.scrollStat = $("#sc-stat")?.value || stat; save(); renderBuild(); }));
   host.querySelectorAll(".ov").forEach((i) => i.addEventListener("change", () => { e.override = e.override || { base: {} }; e.override.base = { ...(e.override.base || {}), [i.dataset.k]: (Number(i.value) || 0) / (i.dataset.k === "critDmg" || i.dataset.k === "critRate" ? 100 : 1) }; save(); renderBuild(); }));
   $("#ov-slots")?.addEventListener("change", (ev) => { e.override = e.override || { base: {} }; e.override.slots = ev.target.value === "" ? null : Math.max(0, Number(ev.target.value)); save(); renderBuild(); });
+  $("#gone-listing")?.addEventListener("click", async () => { const l = it.listing; await hubPost("/api/listing-flags", { item_id: Number(l.hubId), sig: l.sig, price: l.price, reason: "unavailable" }); location.reload(); });   // the plan is rebuilt from the remaining listings
   $("#ov-reset")?.addEventListener("click", () => { delete e.override; save(); renderBuild(); });
   enhanceInputs(host);
 }
@@ -530,6 +531,7 @@ async function renderMarket() {
       const draw = () => { $("#hunt-out").innerHTML = rows.length ? table({ columns: [
         { key: "name", label: "Item", cell: (x) => `<span class="tt-row-icon">${x.icon_url ? `<img class="item-icon" src="${esc(hubUrl(x.icon_url))}" alt="">` : ""}<b>${esc(x.name)}</b></span>`, value: (x) => x.name },
         { key: "level", label: "Lv", num: true }, { key: "value", label: S.hunt.stat.toUpperCase(), num: true, cell: (x) => fmt(x.value ?? x.stat_value) },
+        { key: "stats", label: "Stats", title: "Every stat of this listing: slots left, attack, magic attack, accuracy, crit rate and damage", cell: (x) => { const L = { str: "STR", dex: "DEX", int: "INT", luk: "LUK", watk: "W.ATK", matk: "M.ATK", acc: "ACC", avoid: "AVOID", critRate: "Crit rate", critDamage: "Crit DMG", wdef: "W.DEF", mdef: "M.DEF", speed: "Speed", jump: "Jump" }, st = x.stats || {}; const s = Object.keys(L).filter((k) => Number.isFinite(st[k]) && st[k] !== 0).map((k) => `${L[k]} ${st[k]}`); if (x.slots != null) s.unshift(`Slots ${x.slots}`); return s.length ? `<small>${esc(s.join(" · "))}</small>` : "—"; }, value: () => 0 },
         { key: "delta", label: "Your damage", num: true, title: "Average damage change if you swapped it in, counting every stat you would gain or lose", cell: (x) => (x.delta == null ? "—" : `<b class="${x.delta >= 0 ? "pos" : "neg"}">${x.delta >= 0 ? "+" : ""}${fmt(x.delta, 1)}</b>`) },
         { key: "price", label: "Price", num: true, cell: (x) => meso(x.price) },
         { key: "shop", label: "Seller / shop", cell: (x) => `${x.shop ? "🏪 " + esc(x.shop) : '<span class="muted">unknown</span>'}${x.shop_title ? `<br><small class="muted">“${esc(x.shop_title)}”</small>` : ""}` },
