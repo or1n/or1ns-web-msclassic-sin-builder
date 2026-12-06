@@ -38,3 +38,12 @@ This repo holds methods (code, algorithms, parsers, tests). Personal data (saved
 ## Saving changes
 
 From the umbrella repo: `node scripts/sync.mjs "what changed"` checks only the changed files, runs the tests (`node --test tests`), refuses private-looking files, commits and pushes.
+
+## What changed (December 2026)
+- Build: the view no longer redraws whole on a stat change; only the stat window, item stats and the plan's "out of date" note are redrawn. An out-of-date plan stays on screen under a notice (Build again).
+- Stars: "Stars wanted in total" (2000 by default); the plan picks the star type by cost per star (Wooden Top and Mokbi before Icicle).
+- A "What changes: gear set" table after clicking a plan cell: old vs new piece with its own icon, key stats, and the whole plan's damage per 1M meso.
+- Bargain finder and planner: scrolls only for gear a Sin wears (no two-handed blunt weapons).
+- Presets and characters kept by the hub are added back if this browser lacks them.
+- "Unavailable" marks a listing gone for good (kept out of the plan).
+- Listings show "Ch X · Room Y" (the "Free Market <n>" place is dropped).
