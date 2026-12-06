@@ -168,7 +168,7 @@ export async function renderPlanner(host, ctx) {
   host.innerHTML = tile("Builder: what to wear at each budget", `<p class="small muted">From your character, the best next step again and again (most extra damage per meso), only pieces you can wear. Highlighted cells changed from the row above. <b>Click a cell</b> for the steps to get that piece. Budget is set in the Budget box just above.</p>
       <div class="plan-chart-wrap">${chartSvg(pts, base.avg)}</div>
       <div class="table-wrap"><table class="builder-grid"><thead><tr><th scope="col">Budget</th><th scope="col">Avg dmg</th>${head}</tr></thead><tbody>${rows}</tbody></table></div>
-      <div id="bdetail" class="bdetail"><p class="empty">Pick a cell to see how to get that piece.</p></div>`, { sub: `Now: ${fmt(base.avg, 1)} average damage, ${meso(base.cost.total)} worth of gear.` });
+      <div id="bdetail" class="bdetail"><p class="empty">Pick a cell to see how to get that piece.</p></div><div id="bdiff" class="bdiff"></div>`, { sub: `Now: ${fmt(base.avg, 1)} average damage, ${meso(base.cost.total)} worth of gear.` });
   // replace or scroll, slot by slot: the best swap and the best extra scroll for each slot within your budget, side by side
   let bySlot = [];
   try {
@@ -213,6 +213,26 @@ export async function renderPlanner(host, ctx) {
     const it = slot !== "stars" ? itemById(kb, p.state.equips?.[slot]?.item) : null;
     const lines = mine.length ? mine.map((s) => `<li class="pstep"><span class="pstep__ico">${c?.icon ? `<img class="item-icon" src="${esc(c.icon)}" alt="">` : ""}</span><div class="pstep__main"><b>${esc(s.label)}</b><small>${esc(howTo(kb, s, itemById))}</small></div><div class="pstep__nums"><span>${meso(s.cost)}</span><span class="pos">+${fmt(s.gain, 1)}</span></div></li>`).join("") : `<li class="small muted">${c ? "You already wear this piece: nothing to do for it at this budget." : "Nothing at this budget."}</li>`;
     $d(host.querySelector("#bdetail"), `<h3>${esc(c ? c.name : slot)} · ${esc(p.label)} (${meso(p.budget)})</h3>${it ? `<p class="small muted">${it.level != null ? "Level " + it.level + ". " : ""}${it.slots ? it.slots + " slots. " : ""}Price about ${meso(it.live?.usual ?? it.price)} (${esc(it.live?.usual != null ? "cozy.markets usual price" : it.source || "workbook")}).</p>` : ""}${it?.listing ? `<h4 class="small">Where to find it</h4>${listingInfo(it.listing)}` : ""}<ol class="psteps">${lines}</ol>`);
+    $d(host.querySelector("#bdiff"), gearDiffHtml(kb, S, p, { itemById, iconUrl }));
   };
 }
 const $d = (el, html) => { if (el) el.innerHTML = html; };
+
+// Gear-set diff: for a plan at one budget, every slot that changes, what you had vs the change, the key stats, and the damage per 1M meso of the whole plan.
+// Old and new pieces each show their own icon (a swapped piece never shows the other piece's picture).
+const DIFF_STATS = [["watk", "W.ATK"], ["luk", "LUK"], ["dex", "DEX"], ["acc", "ACC"], ["critRate", "Crit rate"], ["critDmg", "Crit DMG"], ["slots", "Slots"]];
+export function gearDiffHtml(kb, S0, p, { itemById, iconUrl }) {
+  const eff = (e) => { const it = e?.item ? itemById(kb, e.item) : null; const base = { ...(it?.base || {}), ...(e?.override?.base || {}) }; return { it, stats: { ...base, slots: e?.override?.slots ?? it?.slots ?? null } }; };
+  const rows = [];
+  const slots = new Set([...Object.keys(S0.equips || {}), ...Object.keys(p.state?.equips || {})]);
+  for (const slot of slots) {
+    const a = eff(S0.equips?.[slot]), b = eff(p.state?.equips?.[slot]);
+    if ((S0.equips?.[slot]?.item) === (p.state?.equips?.[slot]?.item) && JSON.stringify(S0.equips?.[slot]?.override || null) === JSON.stringify(p.state?.equips?.[slot]?.override || null)) continue;
+    const ico = (x) => (x.it?.icon_url ? `<img class="item-icon" src="${esc(iconUrl ? iconUrl(x.it.icon_url) : x.it.icon_url)}" alt="">` : "");
+    const keys = DIFF_STATS.filter(([k]) => (a.stats[k] ?? 0) !== (b.stats[k] ?? 0) || a.stats[k] != null || b.stats[k] != null);
+    rows.push(`<tr><th>${esc(kb.slot_labels?.[slot] || slot)}</th><td>${ico(a)} ${esc(a.it?.name || "nothing")}</td><td>${ico(b)} ${esc(b.it?.name || "nothing")}</td><td>${keys.map(([k, l]) => { const x = a.stats[k] ?? 0, y = b.stats[k] ?? 0; const d = y - x; return `${l} ${x}→${y}${d ? ` <b class="${d > 0 ? "pos" : "neg"}">${d > 0 ? "+" : ""}${fmt(d, 2)}</b>` : ""}`; }).join("<br>")}</td></tr>`);
+  }
+  const plan = p.steps.reduce((t, s) => ({ cost: t.cost + (s.cost || 0), gain: t.gain + (s.gain || 0) }), { cost: 0, gain: 0 });
+  const perM = plan.cost > 0 ? plan.gain / (plan.cost / 1e6) : null;
+  return `<h4 class="small">What changes: gear set</h4>${rows.length ? `<div class="table-wrap"><table class="sort-table"><thead><tr><th>Slot</th><th>You have</th><th>After the change</th><th>Key stats</th></tr></thead><tbody>${rows.join("")}</tbody></table></div>` : `<p class="small muted">No piece changes in this plan.</p>`}<p class="small">Whole plan: ${meso(plan.cost)} for +${fmt(plan.gain, 1)} damage${perM != null ? ` · ${fmt(perM, 2)} damage per 1M meso` : ""}.</p>`;
+}
