@@ -118,7 +118,8 @@ export function pointValues(kb, S, computeBuild) {
   ];
   for (const r of rows) {
     let best = null;
-    for (const sc of kb.scrolls.filter((x) => x.stat === r.stat && x.price != null && x.gain > 0)) {
+    // only scrolls for gear a Sin wears: a claw, never a two-handed blunt weapon
+    for (const sc of kb.scrolls.filter((x) => x.stat === r.stat && x.price != null && x.gain > 0 && SIN_SLOTS.has(x.slot))) {
       const unit = r.stat === "critDmg" || r.stat === "critRate" ? 0.01 : 1;
       const cost = sc.price / (sc.success * (sc.gain / unit));
       if (!best || cost < best.cost) best = { cost, slot: kb.slot_labels[sc.slot] || sc.slot, tier: sc.tier, price: sc.price, success: sc.success };
@@ -128,6 +129,7 @@ export function pointValues(kb, S, computeBuild) {
   }
   return rows;
 }
+const SIN_SLOTS = new Set(["claw", "gloves", "cape", "earring", "hat", "top", "bottom", "overall", "shoes", "pet"]);
 const num0 = (v) => (Number.isFinite(v) ? v : 0);
 const itemOf = (kb, e) => kb.items.find((i) => i.id === e?.item);
 
