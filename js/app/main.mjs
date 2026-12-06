@@ -308,7 +308,7 @@ function renderBuildNow() {
   if (pl) {
     if (PLAN.sig === sig && PLAN.nodes) pl.replaceChildren(...PLAN.nodes);
     else {
-      pl.innerHTML = tile("Builder", `<p class="empty">Waiting for the builder to be on screen…</p>`);
+      pl.innerHTML = tile("Builder: what to wear at each budget", `<div class="plan-start"><p><strong>The plan is not worked out while you change things.</strong> Set your character, gear, stars and budget first; changing a stat or a piece does nothing slow. When you are ready, press Build: it compares every upgrade, every piece on the market and every scroll mix for this exact character, which takes a few seconds.</p><p class="small muted">${PLAN.nodes ? "You changed something since the last plan: the plan below is out of date until you build again." : "Nothing is built yet."}</p><button type="button" class="btn btn--primary plan-go" id="plan-go">Build</button></div>`);
       clearTimeout(planTimer); PLAN.io?.disconnect();
       const run = () => {
         if (!$("#planner")) return;
@@ -316,8 +316,7 @@ function renderBuildNow() {
         planTimer = setTimeout(() => renderPlanner($("#planner"), { kb: D.kb, S, suggestUpgrades, computeBuild, canWear, itemById, iconUrl })
           .then(() => { PLAN.sig = sig; PLAN.nodes = [...($("#planner")?.childNodes || [])]; }).catch((e) => console.error(e)).finally(() => loading.done()), 60);
       };
-      PLAN.io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) { PLAN.io.disconnect(); run(); } }, { rootMargin: "300px" });
-      PLAN.io.observe(pl);
+      $("#plan-go")?.addEventListener("click", () => { $("#plan-go").disabled = true; $("#plan-go").textContent = "Building…"; run(); });
     }
   }
   renderMarket();
