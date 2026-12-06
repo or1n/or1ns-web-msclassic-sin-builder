@@ -584,6 +584,11 @@ async function main() {
   status("Loading…"); loading.step("Reading your saved build", 0.45);
   // first visit in this browser: bring back what the hub kept
   if (!load()) { try { const p = await (await fetch("http://127.0.0.1:8770/api/prefs?keys=sinState")).json(); if (p.prefs?.sinState?.value) Object.assign(S, JSON.parse(p.prefs.sinState.value)); } catch { /* hub off */ } }
+  // presets and characters the hub kept are never lost: any preset or character this browser does not have yet is added back
+  try { const p = await (await fetch("http://127.0.0.1:8770/api/prefs?keys=sinState")).json(); const h = p.prefs?.sinState?.value ? JSON.parse(p.prefs.sinState.value) : null;
+    if (h?.presets) { S.presets = { ...h.presets, ...(S.presets || {}) }; }
+    if (h?.chars?.length) { const have = new Set((S.chars || []).map((c) => c.name)); S.chars = [...(S.chars || []), ...h.chars.filter((c) => !have.has(c.name))]; }
+  } catch { /* hub off */ }
   try { BUFFS = (await hub("/api/buffs", { ttl: 60000 })).buffs || []; } catch { /* hub older than the buff data */ }
   try { CATALOG = await hub("/api/looks-catalog", { ttl: 300000 }); } catch { /* no catalogue yet */ }
   try { AVAIL = await hub("/api/looks-available", { ttl: 300000 }); } catch { /* no list yet: every look is shown */ }
