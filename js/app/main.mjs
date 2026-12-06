@@ -310,6 +310,12 @@ function renderBuildNow() {
   if (pl) {
     if (PLAN.sig === sig && PLAN.nodes) pl.replaceChildren(...PLAN.nodes);
     else {
+      // an out-of-date plan stays on screen under a short notice, so the page keeps its height (swapping it for the small Build box made the whole page shrink and grow on every click)
+      if (PLAN.nodes) {
+        pl.replaceChildren(...PLAN.nodes);
+        const old = document.createElement("div"); old.className = "plan-stale"; old.innerHTML = `<span>You changed something since this plan was built: it is out of date.</span> <button type="button" class="btn btn--primary plan-go" id="plan-go">Build again</button>`;
+        pl.prepend(old);
+      } else
       pl.innerHTML = tile("Builder: what to wear at each budget", `<div class="plan-start"><p><strong>The plan is not worked out while you change things.</strong> Set your character, gear, stars and budget first; changing a stat or a piece does nothing slow. When you are ready, press Build: it compares every upgrade, every piece on the market and every scroll mix for this exact character, which takes a few seconds.</p><p class="small muted">${PLAN.nodes ? "You changed something since the last plan: the plan below is out of date until you build again." : "Nothing is built yet."}</p><button type="button" class="btn btn--primary plan-go" id="plan-go">Build</button></div>`);
       clearTimeout(planTimer); PLAN.io?.disconnect();
       const run = () => {
@@ -527,7 +533,7 @@ async function renderMarket() {
         { key: "delta", label: "Your damage", num: true, title: "Average damage change if you swapped it in, counting every stat you would gain or lose", cell: (x) => (x.delta == null ? "—" : `<b class="${x.delta >= 0 ? "pos" : "neg"}">${x.delta >= 0 ? "+" : ""}${fmt(x.delta, 1)}</b>`) },
         { key: "price", label: "Price", num: true, cell: (x) => meso(x.price) },
         { key: "shop", label: "Seller / shop", cell: (x) => `${x.shop ? "🏪 " + esc(x.shop) : '<span class="muted">unknown</span>'}${x.shop_title ? `<br><small class="muted">“${esc(x.shop_title)}”</small>` : ""}` },
-        { key: "channel", label: "Where", cell: (x) => (x.channel != null ? "Ch " + x.channel : "—") + (x.room != null ? " · Room " + x.room : "") + (x.map_name ? "<br><small class=\"muted\">" + esc(x.map_name) + "</small>" : "") },
+        { key: "channel", label: "Where", cell: (x) => (x.channel != null ? "Ch " + x.channel : "—") + (x.room != null ? " · Room " + x.room : "") + (x.map_name && !/^free market\s*<\d+>$/i.test(String(x.map_name).trim()) ? "<br><small class=\"muted\">" + esc(x.map_name) + "</small>" : "") },
         { key: "listed_at", label: "Listed", cell: (x) => (x.listed_at ? esc(ago(x.listed_at)) : "—") },
         { key: "act", label: "", cell: (x, i) => `<button type="button" class="btn btn--sm btn--ghost" data-gone="${esc(x.sig)}" data-item="${x.item_id}" data-price="${x.price}" title="Gone, sold or fake: remove it for good">Unavailable</button>`, value: () => 0 },
       ], rows, sort: sorts.hunt }) : `<p class="empty">No saved listing has that stat at all. Scan this category first (Scroll Lab: “Scan the shown …”).</p>`; };
