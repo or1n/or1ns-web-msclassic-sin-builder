@@ -1,7 +1,7 @@
 // Sin Builder: one app. Sections: Build, Budget plan, Items & prices, Scroll routes, Stars, Market, Sources & data.
 import { initShell } from "../../../../../shared/js/shell.mjs";
-import { addMathTab } from "/shared/js/math-logic.mjs";
-import { sinMath } from "./math-panel.mjs";
+import { addMathPanel } from "/shared/js/math-logic.mjs";
+import { sinMath } from "/formulas/math/sin.mjs";
 import { mountSourceBar } from "../../../../../shared/js/source-bar.mjs";
 import { renderPiecePicker } from "../../../../../shared/js/piece-picker.mjs";
 import { renderStatWindow } from "../../../../../shared/js/stat-window.mjs";
@@ -567,7 +567,7 @@ function switchView(v) {
 
 async function main() {
   window.__appLoading = true;
-  await initShell({ appId: "sin-builder", liveInputs: true, defaultNav: "left", defaultShape: "soft", footer: { about: "Plans gear, scrolls and stars for a level 50 Assassin. Your data stays on your computer.", sources: [
+  await initShell({ appId: "sin-builder", arrange: ["#view-build"], liveInputs: true, defaultNav: "left", defaultShape: "soft", footer: { about: "Plans gear, scrolls and stars for a level 50 Assassin. Your data stays on your computer.", sources: [
     { name: "cozy.markets", url: "https://cozy.markets/", used: "Item prices and listings", ageFrom: "cozy" },
     { name: "meso.watch", url: "https://meso.watch/", used: "Typical sale prices (workbook, 26 Nov 2026)" },
     { name: "meowdb", url: "https://meowdb.com/msclassic", used: "Item stats", ageFrom: "meowdb" },
@@ -597,7 +597,7 @@ async function main() {
   const start = (location.hash || "").slice(1);
   loading.step("Drawing the builder", 0.9);
   switchView(renderers[start] ? start : "build");
-  addMathTab({ render: sinMath });
+  addMathPanel({ render: sinMath });
   setTimeout(() => loading.done(), 80);
 }
 main().catch((e) => { loading.done(); console.error(e); status("Error: " + e.message); });
