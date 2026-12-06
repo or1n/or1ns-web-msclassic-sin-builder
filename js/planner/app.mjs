@@ -2,9 +2,9 @@
 import { initTabs, initTheme, initNavSwitch } from "../../../shared/js/ui.mjs";
 import { initMapleCursor, bindCursorSize } from "../../../shared/js/cursor.mjs";
 import { hubItems, hubOnline } from "../../../shared/js/hub.mjs";
-import { starDamage } from "./damage.mjs";
+import { starDamage } from "../../../hub/formulas/sin/damage.mjs";
 import { renderEquipWindow } from "../../../shared/js/equip-window.mjs";
-import { expectedCostToFinish, comparePaths, buyPartialCost, starSets, maxDamage, chance, cozyItemUrl, parseMarketExport, lowestPrice } from "./math.mjs";
+import { expectedCostToFinish, comparePaths, buyPartialCost, starSets, maxDamage, chance, cozyItemUrl, parseMarketExport, lowestPrice } from "../../../hub/formulas/sin/math.mjs";
 
 const $ = (id) => document.getElementById(id);
 const num = (id) => {

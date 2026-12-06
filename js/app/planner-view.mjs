@@ -1,8 +1,8 @@
 // The builder: for a budget (and 0.5x, 2x, 3x, 5x of it) which pieces to change, in which order, and how to get each one.
 // Greedy by damage per meso from your current build; every step is a real item swap or scroll with its price and source.
 import { esc, fmt, meso, pct, tile } from "./ui.mjs";
-import { suggestUpgradesAsync, cloneState, RESALE } from "../planner/build.mjs";
-import { optimizeBuild, cheapestFor } from "../planner/optimize.mjs";
+import { suggestUpgradesAsync, cloneState, RESALE } from "/formulas/sin/build.mjs";
+import { optimizeBuild, cheapestFor } from "/formulas/sin/optimize.mjs";
 import { listingInfo } from "../../../../../shared/js/listing-info.mjs";
 
 const clone = cloneState;

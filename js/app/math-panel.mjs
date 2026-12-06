@@ -1,10 +1,10 @@
 // Sin Builder: the equations behind the damage numbers, the upgrade ranking and the whole-build search.
 import { mathLogicHtml } from "/shared/js/math-logic.mjs";
-import { RESALE } from "../planner/build.mjs";
+import { RESALE } from "/formulas/sin/build.mjs";
 
 export function sinMath() {
   return mathLogicHtml({
-    intro: "The damage formula is the workbook's (meowdb damage guide). The market parts use real listings and sales from the hub. Constants are in planner/damage.mjs; the search is planner/optimize.mjs.",
+    intro: "The damage formula is the workbook's (meowdb damage guide). The market parts use real listings and sales from the hub. The maths lives in the hub: hub/formulas/sin/damage.mjs (constants), build.mjs and optimize.mjs (the search); the Sin Builder only draws it.",
     sections: [
       { title: "Damage per star throw", open: true, items: [
         { name: "Min, max and average", formula: "min = wATK * ( 0.8 + ( LUK * 1.925 + STR + DEX ) / 100 + attackPower / 50 )\nmax = wATK * ( 1.0 + ( LUK * 2.5   + STR + DEX ) / 100 + attackPower / 50 )\naverage = ( min + max ) / 2 * ( 1 + critRate * critDamage )", note: "1.925 = claw mastery 0.77 * star multiplier 2.5. attackPower is Claw Mastery plus potion." },
