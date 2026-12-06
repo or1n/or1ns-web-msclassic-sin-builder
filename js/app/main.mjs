@@ -166,6 +166,24 @@ function presetBar() {
 // Many handlers call save(); renderBuild() in one go: draw once per frame instead of once per call.
 let rbFrame = 0, presetNote = "";
 function renderBuild() { if (rbFrame) return; rbFrame = 1; queueMicrotask(() => { rbFrame = 0; renderBuildNow(); }); }
+// A stat typed in the character's stat window: only the stat window, the item stats and the plan's "out of date" note are redrawn, never the whole view.
+function statInput(id, v) {
+  const c = charOf(); const base = ["baseStr", "baseDex", "baseInt", "baseLuk"];
+  if (base.includes(id)) { const total = c.startPoints + c.apPerLevel * (c.level - 1); const others = base.filter((k) => k !== id).reduce((a, k) => a + c[k], 0); v = Math.max(4, Math.min(v, total - others)); }   // you cannot spend more AP than you have
+  S.character[id] = v; save(); renderStatsOnly();
+}
+function renderStatsOnly() {
+  applyBuffs(); applyStarsCustom();
+  S.character = { ...CHAR0, ...S.character };
+  const b = computeBuild(D.kb, S);
+  if ($("#statw")) renderStatWindow($("#statw"), { title: "", rows: statRows(b), onInput: statInput });
+  if ($("#slot-detail")) renderSlotDetail(b);
+  // the plan is not redrawn: only its "out of date" notice follows the change
+  const sig = JSON.stringify([S.equips, S.stars, S.character, S.buffs, S.budget, S.credit, S.planBudget, S.starsCustom]);
+  const stale = $("#planner .plan-stale");
+  if (PLAN.nodes && PLAN.sig !== sig && !stale && $("#planner")) { const n = document.createElement("div"); n.className = "plan-stale"; n.innerHTML = `<span>You changed something since this plan was built: it is out of date.</span> <button type="button" class="btn btn--primary plan-go" id="plan-go">Build again</button>`; $("#planner").prepend(n); $("#plan-go")?.addEventListener("click", () => renderBuild()); }
+  else if (stale && PLAN.sig === sig) stale.remove();
+}
 function renderBuildNow() {
   applyBuffs();
   applyStarsCustom();
@@ -199,12 +217,8 @@ function renderBuildNow() {
     <div id="planner" class="planner"></div>
     <details id="bargains-box" class="more tile-surface pad"><summary>Bargain finder: cheapest thief gear by one stat</summary><div id="bargains"></div></details>`;
   const ch = $("#citizen-host"); if (ch) { ch.innerHTML = citizenBoxHtml(); bindCitizenBox(ch, () => { repriceScrolls(D); PLAN.sig = ""; renderBuild(); }); }
-  renderStatWindow($("#statw"), { title: "", rows: statRows(b), onInput: (id, v) => {
-    const c = charOf(); const base = ["baseStr", "baseDex", "baseInt", "baseLuk"];
-    if (base.includes(id)) { const total = c.startPoints + c.apPerLevel * (c.level - 1); const others = base.filter((k) => k !== id).reduce((a, k) => a + c[k], 0); v = Math.max(4, Math.min(v, total - others)); }   // you cannot spend more AP than you have
-    S.character[id] = v; save(); renderBuild();
-  } });
-  host.querySelectorAll("[data-c]").forEach((i) => i.addEventListener("change", () => { S.character[i.dataset.c] = Number(i.value) || 0; save(); renderBuild(); }));
+  renderStatWindow($("#statw"), { title: "", rows: statRows(b), onInput: statInput });
+  host.querySelectorAll("[data-c]").forEach((i) => i.addEventListener("change", () => { S.character[i.dataset.c] = Number(i.value) || 0; save(); renderStatsOnly(); }));
   const bg = $("#buff-groups"); if (bg) { bg.innerHTML = buffGroupsHtml(); bg.addEventListener("change", (e) => { const k = e.target.dataset.buff; if (!k) return; S.buffs = { ...(S.buffs || {}), [k]: e.target.value || null }; applyBuffs(); save(); renderBuild(); }); }
   host.querySelectorAll("[data-cb]").forEach((i) => i.addEventListener("change", () => { S.character[i.dataset.cb] = i.checked; save(); renderBuild(); }));
   const refreshAvatar = async () => {
@@ -399,12 +413,12 @@ function renderSlotDetail(b) {
       ${scrollRangeTable(stats, it, base, e)}
       <div class="ov-grid" data-stepper="fill">${ovFields(it, slot, base).map(([k, l, lo, hi]) => `<label class="field"><span class="field__label">${l}${hi != null ? ` <small class="muted">(${lo}–${hi})</small>` : ""}</span><input class="ov" data-k="${k}" type="number" step="1" ${lo != null ? `min="${lo}"` : ""} value="${k === "critDmg" || k === "critRate" ? Math.round((base[k] ?? 0) * 100) : base[k] ?? 0}"></label>`).join("")}<label class="field"><span class="field__label">Upgrade slots</span><input id="ov-slots" type="number" min="0" max="12" value="${slots ?? ""}" placeholder="?"></label></div>
     </div></section>`;
-  $("#sc-stat")?.addEventListener("change", (ev) => { e.scrollStat = ev.target.value; e.scrolls = {}; save(); renderBuild(); });
-  host.querySelectorAll(".sc-n").forEach((i) => i.addEventListener("change", () => { e.scrolls = e.scrolls || {}; e.scrolls[i.dataset.t] = Math.max(0, Number(i.value) || 0); e.scrollStat = $("#sc-stat")?.value || stat; save(); renderBuild(); }));
-  host.querySelectorAll(".ov").forEach((i) => i.addEventListener("change", () => { e.override = e.override || { base: {} }; e.override.base = { ...(e.override.base || {}), [i.dataset.k]: (Number(i.value) || 0) / (i.dataset.k === "critDmg" || i.dataset.k === "critRate" ? 100 : 1) }; save(); renderBuild(); }));
-  $("#ov-slots")?.addEventListener("change", (ev) => { e.override = e.override || { base: {} }; e.override.slots = ev.target.value === "" ? null : Math.max(0, Number(ev.target.value)); save(); renderBuild(); });
+  $("#sc-stat")?.addEventListener("change", (ev) => { e.scrollStat = ev.target.value; e.scrolls = {}; save(); renderStatsOnly(); });
+  host.querySelectorAll(".sc-n").forEach((i) => i.addEventListener("change", () => { e.scrolls = e.scrolls || {}; e.scrolls[i.dataset.t] = Math.max(0, Number(i.value) || 0); e.scrollStat = $("#sc-stat")?.value || stat; save(); renderStatsOnly(); }));
+  host.querySelectorAll(".ov").forEach((i) => i.addEventListener("change", () => { e.override = e.override || { base: {} }; e.override.base = { ...(e.override.base || {}), [i.dataset.k]: (Number(i.value) || 0) / (i.dataset.k === "critDmg" || i.dataset.k === "critRate" ? 100 : 1) }; save(); renderStatsOnly(); }));
+  $("#ov-slots")?.addEventListener("change", (ev) => { e.override = e.override || { base: {} }; e.override.slots = ev.target.value === "" ? null : Math.max(0, Number(ev.target.value)); save(); renderStatsOnly(); });
   $("#gone-listing")?.addEventListener("click", async () => { const l = it.listing; await hubPost("/api/listing-flags", { item_id: Number(l.hubId), sig: l.sig, price: l.price, reason: "unavailable" }); location.reload(); });   // the plan is rebuilt from the remaining listings
-  $("#ov-reset")?.addEventListener("click", () => { delete e.override; save(); renderBuild(); });
+  $("#ov-reset")?.addEventListener("click", () => { delete e.override; save(); renderStatsOnly(); });
   enhanceInputs(host);
 }
 
