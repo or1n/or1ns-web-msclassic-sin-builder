@@ -195,3 +195,6 @@
 /* Skin heads and hair drawn from the character sprite: only the head (or hair) is shown, cropped from the top of the sprite */
 .pp-tile[data-slot] .pp-icon[src*="/api/character/"], .pp-icon[src*="/api/character/"] { width: 51px; height: 42px; object-fit: none; object-position: 50% 0; transform: scale(1.35); transform-origin: 50% 0; margin-bottom: .9rem; image-rendering: pixelated; }
 .pp-look img[src*="/api/character/"] { width: 51px; height: 42px; object-fit: none; object-position: 50% 0; transform: scale(.85); transform-origin: 50% 50%; }
+
+.plan-start { display: grid; gap: .6rem; justify-items: stretch; }
+.plan-go { width: 100%; font-size: 1.25rem; padding: 1rem; letter-spacing: .04em; }
