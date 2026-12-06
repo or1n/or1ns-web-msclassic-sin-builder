@@ -358,7 +358,10 @@ function renderStarsEditor(host) {
   const star = setStars();
   if (!star) { host.innerHTML = tile("Stars", `<p class="empty">No stars chosen. Pick a star in the equipment list.</p>`); return; }
   const price = starPrice(star), sets = S.stars?.sets || 0;
-  host.innerHTML = tile(esc(star.name), `<label class="field"><span class="field__label">Sets</span><input id="st-sets" type="number" min="0" max="50" value="${sets}"></label>
+  const want = S.starsTarget || 2000, need = star.per_set > 0 ? Math.ceil(want / star.per_set) : null;
+  host.innerHTML = tile(esc(star.name), `<label class="field"><span class="field__label" title="The total stars you want on the gear (the plan picks sets to reach it)">Stars wanted in total</span><input id="st-target" type="number" min="0" step="100" value="${want}"></label>
+    <p class="small muted">${need != null ? `${need} set${need === 1 ? "" : "s"} of ${star.per_set} stars reach ${want}. ` : "Stars per set are not known for this star, so set the sets yourself. "}<button type="button" class="btn btn--sm" id="st-use"${need != null ? "" : " disabled"}>Use ${need ?? "—"} sets</button></p>
+    <label class="field"><span class="field__label">Sets</span><input id="st-sets" type="number" min="0" max="50" value="${sets}"></label>
     <div class="table-wrap st-compact"><table class="sort-table"><tbody>
       <tr><th>W.ATK per star</th><td class="num">${star.watk ?? "?"}</td></tr>
       <tr><th>Stars per set</th><td class="num">${star.per_set ?? "?"}</td></tr>
@@ -366,6 +369,8 @@ function renderStarsEditor(host) {
       <tr><th>Price per star</th><td class="num">${star.per_set && price ? "🪙 " + fmt(price / star.per_set, 2) : "—"}</td></tr>
       <tr><th>Total (${sets} sets)</th><td class="num">${price != null ? "🪙 " + meso(price * sets) : "—"}</td></tr></tbody></table></div>`, { sub: "The star itself is chosen in the equipment list." });
   $("#st-sets").addEventListener("change", (e) => { S.stars = { ...S.stars, sets: Math.max(0, Number(e.target.value) || 0) }; save(); renderBuild(); });
+  $("#st-target").addEventListener("change", (e) => { S.starsTarget = Math.max(0, Number(e.target.value) || 0); save(); renderBuild(); });
+  $("#st-use")?.addEventListener("click", () => { S.stars = { ...S.stars, sets: need }; save(); renderBuild(); });
 }
 
 const catName = (id) => (CATALOG?.rows || []).find((r) => r.id === Number(id))?.name?.replace(/ Hair$/, "") || null;   // the name msclassicfashion gives the style
