@@ -1,7 +1,7 @@
 // Assassin workbook page: shows the imported workbook (data/assassin-workbook.json) and re-checks its damage numbers
 // with js/planner/damage.mjs. Column letters are the workbook's own cell columns, so any number can be traced back.
-import { starDamage } from "./damage.mjs";
-import { freshness } from "./freshness.mjs";
+import { starDamage } from "../../../hub/formulas/sin/damage.mjs";
+import { freshness } from "../../../hub/formulas/sin/freshness.mjs";
 import { renderFooter } from "../../../shared/js/footer.mjs";
 import { cleanRows, summarize } from "../market/analyze.mjs";
 
