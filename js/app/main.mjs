@@ -534,7 +534,7 @@ async function renderMarket() {
     { sub: "Re-filters the scan already saved in the hub: no new page loads. To refresh the scan, use “Get new prices” in the bar above, or the scan buttons in Scroll Lab." });
   const run = async () => {
     S.hunt = { slots: Number($("#h-slots").value) || 0, clean: $("#h-clean").checked, category: $("#h-cat").value, stat: $("#h-stat").value, min: Number($("#h-min").value), maxLevel: Number($("#h-lvl").value), within: Number($("#h-win").value) }; save();
-    const q = (within) => new URLSearchParams({ ...(S.hunt.slots ? { slots: S.hunt.slots } : {}), ...(S.hunt.clean ? { clean: 1 } : {}), category: S.hunt.category, stat: S.hunt.stat, min: S.hunt.min, ...(within ? { within } : {}), maxLevel: S.hunt.maxLevel, limit: 100 });
+    const q = (within) => new URLSearchParams({ ...(S.hunt.slots ? { slots: S.hunt.slots } : {}), ...(S.hunt.clean ? { clean: 1 } : {}), category: S.hunt.category, stat: S.hunt.stat, min: S.hunt.min, ...(within ? { within } : {}), maxLevel: S.hunt.maxLevel, job: "Thief", limit: 100 });   // thief and all-class gear only
     try {
       let r = await hub(`/api/hunt?${q(S.hunt.within * 60)}`, { ttl: 0 });   // the hub counts minutes; the box says hours
       let note = "";
