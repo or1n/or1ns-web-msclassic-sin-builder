@@ -138,17 +138,22 @@ export async function renderPlanner(host, ctx) {
   const my = ++RUN, pace = pacer(() => my !== RUN);
   await loadResaleShare();
   const base = computeBuild(kb, S);
-  const mults = [0.5, 1, 2, 3, 5];
-  const N = 8, total = mults.length + N;
+  // Two ways to pick the budgets: every budget from 1M to 100M at once (no need to set one), or 0.5x to 5x of the budget you set.
+  const sweep = (S.planMode || "sweep") === "sweep";
+  const SWEEP = [1, 2, 3, 4, 5, 7.5, 10, 15, 20, 25, 30, 40, 50, 60, 75, 100].map((m) => m * 1e6);
+  const budgets = sweep ? SWEEP.map((b) => ({ m: b / (S.budget || 1), label: meso(b), budget: b })) : [0.5, 1, 2, 3, 5].map((m) => ({ m, label: m + "× budget", budget: S.budget * m }));
+  const N = sweep ? 0 : 8, total = budgets.length + N;
   let done = 0;
   const progress = () => { host.innerHTML = tile("Builder", `<p class="empty">Calculating plans… ${done} of ${total}</p><progress max="${total}" value="${done}" style="width:100%"></progress>`); };
   progress();
   const plans = [{ m: 0, label: "Now", budget: base.cost.total, end: base, state: S, steps: [], spent: base.cost.total }];
   const pts = [];
   try {
-    for (const m of mults) { plans.push({ m, label: m + "× budget", ...(await planForAsync({ kb, state: S, budget: S.budget * m, computeBuild, canWear, pace })) }); done++; progress(); }
+    for (const b of budgets) { const p = await planForAsync({ kb, state: S, budget: b.budget, computeBuild, canWear, pace }); plans.push({ ...b, ...p }); if (sweep) pts.push({ budget: b.budget, avg: p.end.avg }); done++; progress(); }
     for (let i = 1; i <= N; i++) { const bud = (S.budget * 5 * i) / N; const p = await planForAsync({ kb, state: S, budget: bud, computeBuild, canWear, maxSteps: 40, pace }); pts.push({ budget: bud, avg: p.end.avg }); done++; progress(); }
   } catch (e) { if (e.message === "replaced") return; throw e; }
+  // attack: what each budget adds to your weapon attack, as a number, as a percentage, and what one point of it costs
+  const atk = (p) => { const gain = num0(p.end.watk) - num0(base.watk), spent = Math.max(0, num0(p.spent ?? p.end.cost?.total) - num0(base.cost.total)); return { gain, pct: base.watk ? gain / base.watk : null, per: gain > 0 ? spent / gain : null }; };
   const cellOf = (p, slot) => {
     if (slot === "stars") { const st = kb.stars.find((x) => x.id === p.state.stars?.id); return st ? { key: st.id + ":" + (p.state.stars.sets || 0), name: `${st.name} × ${p.state.stars.sets || 0}`, icon: iconUrl(st.icon_url), extra: "" } : null; }
     const e = p.state.equips?.[slot], it = e && itemById(kb, e.item);
@@ -163,11 +168,15 @@ export async function renderPlanner(host, ctx) {
       const c = cellOf(p, slot), was = cellOf(prev, slot), changed = ri > 0 && (c?.key !== was?.key);
       return `<td class="bcell${changed ? " is-changed" : ""}${c ? "" : " is-empty"}" data-row="${ri}" data-slot="${slot}" tabindex="0" role="button" aria-label="${p.label} ${slot}: ${c ? c.name : "nothing"}">${c ? `${c.icon ? `<img class="item-icon" src="${esc(c.icon)}" alt="">` : ""}<b>${esc(c.name)}</b>${c.extra ? `<small>${esc(c.extra)}</small>` : ""}` : "—"}</td>`;
     }).join("");
-    return `<tr class="${ri === 0 ? "brow--now" : p.m === 1 ? "brow--main" : ""}"><th scope="row"><b>${esc(p.label)}</b><small>${meso(p.budget)}</small></th><td class="bdmg"><b>${fmt(p.end.avg, 1)}</b><small>${base.avg && ri ? (p.end.avg >= base.avg ? "+" : "") + pct((p.end.avg - base.avg) / base.avg, 0) : ""}</small></td>${cells}</tr>`;
+    const a = atk(p);
+    const atkCells = ri === 0 ? `<td class="num"><b>${fmt(num0(base.watk), 0)}</b></td><td class="num">—</td><td class="num">—</td>`
+      : `<td class="num"><b>${fmt(num0(p.end.watk), 0)}</b>${a.gain ? ` <small class="${a.gain > 0 ? "pos" : "neg"}">(${a.gain > 0 ? "+" : ""}${fmt(a.gain, 1)})</small>` : ""}</td><td class="num">${a.pct != null ? (a.pct >= 0 ? "+" : "") + pct(a.pct, 1) : "—"}</td><td class="num">${a.per != null ? meso(a.per) : "—"}</td>`;
+    return `<tr class="${ri === 0 ? "brow--now" : !sweep && p.m === 1 ? "brow--main" : ""}"><th scope="row"><b>${esc(p.label)}</b>${sweep && ri ? "" : `<small>${meso(p.budget)}</small>`}</th><td class="bdmg"><b>${fmt(p.end.avg, 1)}</b><small>${base.avg && ri ? (p.end.avg >= base.avg ? "+" : "") + pct((p.end.avg - base.avg) / base.avg, 0) : ""}</small></td>${atkCells}${cells}</tr>`;
   }).join("");
-  host.innerHTML = tile("Builder: what to wear at each budget", `<p class="small muted">From your character, the best next step again and again (most extra damage per meso), only pieces you can wear. Highlighted cells changed from the row above. <b>Click a cell</b> for the steps to get that piece. Budget is set in the Budget box just above.</p>
+  const modeBar = `<div class="seg" role="group" aria-label="Which budgets"><button type="button" class="seg__btn" data-plan-mode="sweep" aria-pressed="${sweep}">Every budget, 1M to 100M</button><button type="button" class="seg__btn" data-plan-mode="mult" aria-pressed="${!sweep}">0.5× to 5× my budget</button></div>`;
+  host.innerHTML = tile("Builder: what to wear at each budget", `${modeBar}<p class="small muted">From your character, the best next step again and again (most extra damage per meso), only pieces you can wear. Highlighted cells changed from the row above. <b>Click a cell</b> for the steps to get that piece. ${sweep ? "Every budget from 1M to 100M is worked out at once: no need to set one." : "Budget is set in the Budget box just above."} W.ATK: your weapon attack at that budget and what it adds; meso per +1 W.ATK is what was spent divided by the attack gained.</p>
       <div class="plan-chart-wrap">${chartSvg(pts, base.avg)}</div>
-      <div class="table-wrap"><table class="builder-grid"><thead><tr><th scope="col">Budget</th><th scope="col">Avg dmg</th>${head}</tr></thead><tbody>${rows}</tbody></table></div>
+      <div class="table-wrap" style="--table-max:26rem"><table class="builder-grid"><thead><tr><th scope="col">Budget</th><th scope="col">Avg dmg</th><th scope="col" class="num">W.ATK</th><th scope="col" class="num">+% W.ATK</th><th scope="col" class="num">Meso per +1 W.ATK</th>${head}</tr></thead><tbody>${rows}</tbody></table></div>
       <div id="bdetail" class="bdetail"><p class="empty">Pick a cell to see how to get that piece.</p></div><div id="bdiff" class="bdiff"></div>`, { sub: `Now: ${fmt(base.avg, 1)} average damage, ${meso(base.cost.total)} worth of gear.` });
   // replace or scroll, slot by slot: the best swap and the best extra scroll for each slot within your budget, side by side
   let bySlot = [];
@@ -206,6 +215,8 @@ export async function renderPlanner(host, ctx) {
       <h4>Most damage in total (within your budget)</h4><div class="table-wrap"><table class="sort-table">${head}<tbody>${rankRows(byGain)}</tbody></table></div>`));
   }
   host.onclick = (e) => {
+    const mb = e.target.closest("[data-plan-mode]");
+    if (mb) { S.planMode = mb.dataset.planMode; ctx.save?.(); renderPlanner(host, ctx).then(() => ctx.after?.()); return; }
     const td = e.target.closest(".bcell"); if (!td) return;
     host.querySelectorAll(".bcell.is-sel").forEach((x) => x.classList.remove("is-sel")); td.classList.add("is-sel");
     const p = plans[Number(td.dataset.row)], slot = td.dataset.slot, c = cellOf(p, slot);
