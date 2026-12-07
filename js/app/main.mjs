@@ -367,9 +367,9 @@ function renderStarsEditor(host) {
     <div class="table-wrap st-compact"><table class="sort-table"><tbody>
       <tr><th>W.ATK per star</th><td class="num">${star.watk ?? "?"}</td></tr>
       <tr><th>Stars per set</th><td class="num">${star.per_set ?? "?"}</td></tr>
-      <tr><th>Price per set</th><td class="num">${price != null ? "🪙 " + meso(price) : "—"}</td></tr>
-      <tr><th>Price per star</th><td class="num">${star.per_set && price ? "🪙 " + fmt(price / star.per_set, 2) : "—"}</td></tr>
-      <tr><th>Total (${sets} sets)</th><td class="num">${price != null ? "🪙 " + meso(price * sets) : "—"}</td></tr></tbody></table></div>`, { sub: "The star itself is chosen in the equipment list." });
+      <tr><th>Price per set</th><td class="num">${price != null ? meso(price) : "—"}</td></tr>
+      <tr><th>Price per star</th><td class="num">${star.per_set && price ? meso(Math.round(price / star.per_set)) : "—"}</td></tr>
+      <tr><th>Total (${sets} sets)</th><td class="num">${price != null ? meso(price * sets) : "—"}</td></tr></tbody></table></div>`, { sub: "The star itself is chosen in the equipment list." });
   $("#st-sets").addEventListener("change", (e) => { S.stars = { ...S.stars, sets: Math.max(0, Number(e.target.value) || 0) }; save(); renderBuild(); });
   $("#st-target").addEventListener("change", (e) => { S.starsTarget = Math.max(0, Number(e.target.value) || 0); save(); renderBuild(); });
   $("#st-use")?.addEventListener("click", () => { S.stars = { ...S.stars, sets: need }; save(); renderBuild(); });
