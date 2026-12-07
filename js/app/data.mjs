@@ -56,6 +56,8 @@ export async function loadAll(log = () => {}) {
       const sub = String(h.site_sub || subOf.get(h.id) || h.category || "").toLowerCase();
       // the game id is the surest sign of what a piece is (a female "Blue Moon" top had been filed as an earring)
       const slot = SLOT_OF_GID[String(h.game_id || "").slice(0, 3)] || SLOT_OF_SUB[sub];
+      // the sub-category wins over an old category: a Reef Claw is a Dagger (sub Dagger), never a claw
+      if (slot === "claw" && sub && sub !== "claw") continue;
       if (slot) (bySlot[slot] ||= []).push(h);
     }
   } catch { /* hub list missing */ }
