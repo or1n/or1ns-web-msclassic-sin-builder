@@ -339,7 +339,7 @@ function renderBuildNow() {
       const run = () => {
         if (!$("#planner")) return;
         loading.start("Working out the plans"); loading.step("Comparing upgrades", 0.3);
-        planTimer = setTimeout(() => renderPlanner($("#planner"), { kb: D.kb, S, suggestUpgrades, computeBuild, canWear, itemById, iconUrl })
+        planTimer = setTimeout(() => renderPlanner($("#planner"), { kb: D.kb, S, suggestUpgrades, computeBuild, canWear, itemById, iconUrl, save, after: () => { PLAN.nodes = [...($("#planner")?.childNodes || [])]; } })
           .then(() => { PLAN.sig = sig; PLAN.nodes = [...($("#planner")?.childNodes || [])]; }).catch((e) => console.error(e)).finally(() => loading.done()), 60);
       };
       $("#plan-go")?.addEventListener("click", () => { $("#plan-go").disabled = true; $("#plan-go").textContent = "Building…"; run(); });
