@@ -185,6 +185,8 @@ function renderStatsOnly() {
   else if (stale && PLAN.sig === sig) stale.remove();
 }
 function renderBuildNow() {
+  // keep the page the same size while the view is redrawn (a preset or a gear change no longer makes it jump)
+  const hostNow = document.querySelector("#view-build"); if (hostNow && hostNow.offsetHeight) { hostNow.style.minHeight = hostNow.offsetHeight + "px"; requestAnimationFrame(() => { hostNow.style.minHeight = ""; }); }
   applyBuffs();
   applyStarsCustom();
   const host = $("#view-build");
