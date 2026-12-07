@@ -1,5 +1,7 @@
 # MSClassic Sin Builder
 
+> **How this is made:** I am a software developer (or1n). I build and learn in the open, and I use Claude (Anthropic) as a coding assistant: for drafting, reviewing and explaining code. I write, test and decide on every change myself. This is stated openly, not hidden.
+
 > Plans an Assassin's gear, scrolls and stars for a budget: damage per throw, what each upgrade adds per million meso, and the cheapest next buy.
 
 Part of [or1n's web hub](https://github.com/or1n/or1ns-web-hub) · repo `or1ns-web-hub-msclassic-sin-builder` · app
