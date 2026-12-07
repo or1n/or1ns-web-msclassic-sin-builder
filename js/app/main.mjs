@@ -18,6 +18,7 @@ import { loadAll, equipChoices, repriceScrolls } from "./data.mjs";
 import { loadCraft } from "./craft.mjs";
 import { citizenBoxHtml, bindCitizenBox } from "../../../../../formulas/npc.mjs";
 import { enhanceInputs } from "../../../../../shared/js/inputs.mjs";
+import { holdLayout } from "../../../../../shared/js/hold-layout.mjs";
 import { listingInfo } from "../../../../../shared/js/listing-info.mjs";
 import { loading } from "../../../../../shared/js/loading.mjs";
 import { totalAccuracy } from "../../../../../formulas/game-formulas.mjs";
@@ -186,7 +187,7 @@ function renderStatsOnly() {
 }
 function renderBuildNow() {
   // keep the page the same size while the view is redrawn (a preset or a gear change no longer makes it jump)
-  const hostNow = document.querySelector("#view-build"); if (hostNow && hostNow.offsetHeight) { hostNow.style.minHeight = hostNow.offsetHeight + "px"; requestAnimationFrame(() => { hostNow.style.minHeight = ""; }); }
+  const pin = holdLayout(document.querySelector("#view-build"));
   applyBuffs();
   applyStarsCustom();
   const host = $("#view-build");
@@ -218,6 +219,7 @@ function renderBuildNow() {
         <div class="cluster">${[1000, 5000, 10000, 25000, 50000, 100000].map((k) => `<button type="button" class="btn btn--sm bud-q" data-k="${k}">${k >= 1000 ? k / 1000 + "M" : k + "K"}</button>`).join("")}</div></div>`, { sub: `items ${meso(b.cost.items)} · scrolls ${meso(b.cost.scrolls)} · stars ${meso(b.cost.stars)}. The builder below spends this budget.` })}
     <div id="planner" class="planner"></div>
     <details id="bargains-box" class="more tile-surface pad"><summary>Bargain finder: cheapest thief gear by one stat</summary><div id="bargains"></div></details>`;
+  pin();
   const ch = $("#citizen-host"); if (ch) { ch.innerHTML = citizenBoxHtml(); bindCitizenBox(ch, () => { repriceScrolls(D); PLAN.sig = ""; renderBuild(); }); }
   renderStatWindow($("#statw"), { title: "", rows: statRows(b), onInput: statInput });
   host.querySelectorAll("[data-c]").forEach((i) => i.addEventListener("change", () => { S.character[i.dataset.c] = Number(i.value) || 0; save(); renderStatsOnly(); }));
@@ -536,8 +538,10 @@ async function renderMarket() {
     try {
       let r = await hub(`/api/hunt?${q(S.hunt.within * 60)}`, { ttl: 0 });   // the hub counts minutes; the box says hours
       let note = "";
-      if (!(r.rows || []).length) { const all = await hub(`/api/hunt?${q(0)}`, { ttl: 0 }); if ((all.rows || []).length) { r = all; note = `<p class="small neg">Nothing matching was listed in the last ${S.hunt.within} h in the saved scan. These are the newest matches that are saved (${all.rows.length}); the scan itself is older than your window, so scan again for fresh ones.</p>`; } }
-      const rows = (r.rows || r.items || []).map((x) => ({ ...x, price: x.price ?? x.unit_price }));
+      // Only what was listed inside the window: older saved listings are not shown as bargains.
+      if (!(r.rows || []).length) note = `<p class="small neg">Nothing matching was listed in the last ${S.hunt.within} h in the saved scan. Scan again (“Get new prices”) for fresh listings.</p>`;
+      const NOT_THIEF = { claw: /^reef claw$/i };   // Reef Claw is not a thief claw: never a claw bargain
+      const rows = (r.rows || r.items || []).map((x) => ({ ...x, price: x.price ?? x.unit_price })).filter((x) => !NOT_THIEF[S.hunt.category.toLowerCase()]?.test(String(x.name).trim()));
       const slotKey = S.hunt.category.toLowerCase();
       const cur = computeBuild(D.kb, S).avg;
       const dmgDelta = (x) => {
