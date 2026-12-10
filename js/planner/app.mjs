@@ -1,4 +1,5 @@
 // Thief Planner page wiring. Maths lives in math.mjs; reference data in ../../data/planner-data.json.
+import "/shared/js/central-store.mjs?app=sin-planner&prefix=planner.";
 import { initTabs, initTheme, initNavSwitch } from "../../../shared/js/ui.mjs";
 import { initMapleCursor, bindCursorSize } from "../../../shared/js/cursor.mjs";
 import { hubItems, hubOnline } from "../../../shared/js/hub.mjs";
