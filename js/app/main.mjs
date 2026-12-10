@@ -10,6 +10,7 @@ import { hub, hubUrl, getNewData } from "../../../../../shared/js/hub.mjs";
 import { STAT_LABEL } from "../../../../../shared/js/scrolls-catalog.mjs";
 import { computeBuild, scrollEffect, suggestUpgrades, slotsLeft, itemById, scrollFor, TIERS, pricePerStar, setsFor } from "/formulas/sin/build.mjs";
 import { comparePaths } from "/formulas/sin/math.mjs";
+import { weaponRange, luckySevenRange } from "/formulas/damage.mjs";
 import { parseMarketExport } from "/formulas/sin/math.mjs";
 import { renderPlanner } from "./planner-view.mjs";
 import { hubPost } from "../../../../../shared/js/hub.mjs";
@@ -101,6 +102,9 @@ function statRows(b) {
     { kind: "blue", label: "ACC", value: fmt(totalAccuracy({ dex: b.dex, level: c.level, luk: b.luk, direct: g.acc || 0, nimbleBody: 15 })), note: "with Nimble Body" },
     { kind: "pink", label: "AVG / THROW", value: fmt(b.avg, 1), note: "crit-weighted" },
     { kind: "pink", label: "MIN / MAX", value: `${fmt(b.min, 0)} – ${fmt(b.max, 0)}` },
+    // the same build through the henesys.gg Damage Calculator formulas (claw range LUK x 3.6 + STR + DEX; Lucky Seven LUK x 5 / x 2.5), a cross-check
+    (() => { const w = weaponRange({ weapon: "claw", stats: { luk: b.luk, str: b.str, dex: b.dex }, watk: b.watk, mastery: 0.6 }), l7 = luckySevenRange({ luk: b.luk, watk: b.watk });
+      return { kind: "pink", label: "HENESYS.GG", value: `${fmt(l7.min, 0)} – ${fmt(l7.max, 0)}`, note: `Lucky Seven per star; claw ${fmt(w.min, 0)} – ${fmt(w.max, 0)}`, title: "henesys.gg Damage Calculator formulas, before skill % and monster defence" }; })(),
     { kind: "blue", label: "W.ATK", value: fmt(b.watk, 1), note: b.starWatk ? `${b.starWatk} from stars` : "" },
     { kind: "blue", label: "ATK POWER", value: fmt(b.attackPower) },
     { kind: "blue", label: "CRIT RATE", value: pct(b.critRate, 0) },
