@@ -10,7 +10,7 @@ import { hub, hubUrl, getNewData } from "../../../../../shared/js/hub.mjs";
 import { STAT_LABEL } from "../../../../../shared/js/scrolls-catalog.mjs";
 import { computeBuild, scrollEffect, suggestUpgrades, slotsLeft, itemById, scrollFor, TIERS, pricePerStar, setsFor } from "/formulas/sin/build.mjs";
 import { comparePaths } from "/formulas/sin/math.mjs";
-import { weaponRange, luckySevenRange } from "/formulas/damage.mjs";
+import { weaponHit, againstMob, hitsToKill, levelScale } from "/formulas/damage.mjs";
 import { parseMarketExport } from "/formulas/sin/math.mjs";
 import { renderPlanner } from "./planner-view.mjs";
 import { hubPost } from "../../../../../shared/js/hub.mjs";
@@ -56,7 +56,7 @@ const status = (t) => { $("#status").textContent = t; };
 const setStarsInPlan = () => D.kb.stars.find((s) => s.id === S.stars?.id);
 
 // ---------- Build ----------
-const CHAR0 = { level: 47, baseStr: 4, baseDex: 28, baseLuk: 219, baseInt: 4, apPerLevel: 5, startPoints: 25, manual: true, mastery: 20, warriorPot: true, cider: false, critSkill: true };
+const CHAR0 = { level: 47, baseStr: 4, baseDex: 28, baseLuk: 219, baseInt: 4, apPerLevel: 5, startPoints: 25, manual: true, mastery: 20, warriorPot: true, cider: false, critSkill: true, mobLevel: 0, mobDef: 0, mobHp: 0 };
 const charOf = () => ({ ...CHAR0, ...S.character });
 const SLOT_ORDER_UI = ["hat", "earring", "overall", "top", "bottom", "cape", "gloves", "shoes", "claw", "stars", "pet"];
 const UI_LABEL = { hat: "Hat", earring: "Earring", overall: "Overall", top: "Top", bottom: "Bottom", cape: "Cape", gloves: "Gloves", shoes: "Shoes", claw: "Weapon (claw)", stars: "Stars", pet: "Pet equip" };
@@ -100,11 +100,8 @@ function statRows(b) {
     { kind: "blue", label: "INT", value: fmt(c.baseInt + g.int), note: "total" },
     { kind: "blue", label: "LUK", value: fmt(b.luk, 1), note: "total" },
     { kind: "blue", label: "ACC", value: fmt(totalAccuracy({ dex: b.dex, level: c.level, luk: b.luk, direct: g.acc || 0, nimbleBody: 15 })), note: "with Nimble Body" },
-    { kind: "pink", label: "AVG / THROW", value: fmt(b.avg, 1), note: "crit-weighted" },
-    { kind: "pink", label: "MIN / MAX", value: `${fmt(b.min, 0)} – ${fmt(b.max, 0)}` },
-    // the same build through the henesys.gg Damage Calculator formulas (claw range LUK x 3.6 + STR + DEX; Lucky Seven LUK x 5 / x 2.5), a cross-check
-    (() => { const w = weaponRange({ weapon: "claw", stats: { luk: b.luk, str: b.str, dex: b.dex }, watk: b.watk, mastery: 0.6 }), l7 = luckySevenRange({ luk: b.luk, watk: b.watk });
-      return { kind: "pink", label: "HENESYS.GG", value: `${fmt(l7.min, 0)} – ${fmt(l7.max, 0)}`, note: `Lucky Seven per star; claw ${fmt(w.min, 0)} – ${fmt(w.max, 0)}`, title: "henesys.gg Damage Calculator formulas, before skill % and monster defence" }; })(),
+    { kind: "pink", label: "AVG / THROW", value: fmt(b.avg, 1), note: `${fmt(b.min, 0)} – ${fmt(b.max, 0)}, crit-weighted` },
+    ...damageTiles(b, c),
     { kind: "blue", label: "W.ATK", value: fmt(b.watk, 1), note: b.starWatk ? `${b.starWatk} from stars` : "" },
     { kind: "blue", label: "ATK POWER", value: fmt(b.attackPower) },
     { kind: "blue", label: "CRIT RATE", value: pct(b.critRate, 0) },
@@ -169,6 +166,20 @@ function presetBar() {
   const names = Object.keys(S.presets || {});
   return `<div class="preset-bar" role="group" aria-label="Presets">${names.map((n) => `<span class="preset-chip${S.activePreset === n ? " is-on" : ""}"><button type="button" class="chip-btn${S.activePreset === n ? " is-on" : ""}" data-preset="${esc(n)}" aria-pressed="${S.activePreset === n}">${esc(n)}</button><button type="button" class="preset-x" data-preset-del="${esc(n)}" aria-label="Delete preset ${esc(n)}" title="Delete this preset">×</button></span>`).join("")}${names.includes("My level 47 Sin") || S.hideSeed ? "" : `<button type="button" id="preset" class="chip-btn" title="Fills the equipment with the gear you listed (level 47 Assassin)">My level 47 Sin</button>`}<span class="preset-new"><input id="preset-name" type="text" placeholder="Name this set…" aria-label="Preset name" maxlength="40"><button type="button" id="preset-save" class="btn btn--sm">Save as preset</button></span><span id="preset-msg" class="small muted" role="status">${esc(presetNote)}</span></div>`;
 }
+// Lucky Seven against the monster you train on (the suite's damage model, /formulas/damage.mjs): per hit, per cast and casts to kill.
+// Monster level, W.DEF and HP are typed in (0 = no monster: no defence, no level gap).
+function damageTiles(b, c) {
+  const raw = weaponHit({ weapon: "claw", stats: { luk: b.luk, str: b.str, dex: b.dex }, watk: b.watk, attackPower: b.attackPower, skillPct: 150, attack: "luckySeven" });
+  const r = againstMob(raw, { level: c.level, mob: { level: c.mobLevel, def: c.mobDef }, crit: { rate: b.critRate || 0, damage: b.critDmg || 0 } });
+  const k = c.mobHp > 0 ? hitsToKill(c.mobHp, r) : null;
+  return [
+    { kind: "pink", label: "LUCKY SEVEN", value: `${fmt(r.hit.min, 0)} – ${fmt(r.crit.max, 0)}`, note: `${fmt(r.perCast.avg, 0)} a cast (2 stars)`, title: "Per star at Lv 20 (150%): multiplier 3.0, mastery 0.5, then the monster's W.DEF and level and your crits" },
+    { kind: "pink", label: "MOB LV", input: { id: "mobLevel", value: c.mobLevel, min: 0, max: 200 }, note: !c.mobLevel ? "0 = none" : c.mobLevel > c.level ? `${Math.round((1 - levelScale(c.mobLevel, c.level)) * 100)}% less: ${c.mobLevel - c.level} levels above you` : "no level penalty" },
+    { kind: "pink", label: "MOB W.DEF", input: { id: "mobDef", value: c.mobDef, min: 0, max: 9999 }, note: c.mobDef ? `x ${fmt(100 / (c.mobDef + 100), 2)}` : "" },
+    { kind: "pink", label: "MOB HP", input: { id: "mobHp", value: c.mobHp, min: 0, max: 99999999 }, note: k ? `${k.average} casts (${k.best}–${k.worst})` : "for casts to kill" },
+  ];
+}
+
 // Many handlers call save(); renderBuild() in one go: draw once per frame instead of once per call.
 let rbFrame = 0, presetNote = "";
 function renderBuild() { if (rbFrame) return; rbFrame = 1; queueMicrotask(() => { rbFrame = 0; renderBuildNow(); }); }
