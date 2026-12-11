@@ -11,6 +11,7 @@ const yieldMain = () => (globalThis.scheduler?.yield ? globalThis.scheduler.yiel
 function pacer(isStale) { let last = performance.now(); return () => { if (isStale()) throw new Error("replaced"); if (performance.now() - last > 8) { return yieldMain().then(() => { last = performance.now(); if (isStale()) throw new Error("replaced"); }); } return null; }; }
 
 /** planFor, but it never holds the page for long. */
+const bare = (_title, body, o = {}) => `${o.sub ? `<p class="small muted">${o.sub}</p>` : ""}${body}`;   // inside the "Budget and builder" tile: no tile of its own
 export async function planForAsync({ kb, state, budget, computeBuild, canWear, maxSteps = 30, pace }) {
   const start = computeBuild(kb, state);
   let cur = clone(state), spent = start.cost.total;
@@ -144,7 +145,7 @@ export async function renderPlanner(host, ctx) {
   const budgets = sweep ? SWEEP.map((b) => ({ m: b / (S.budget || 1), label: meso(b), budget: b })) : [0.5, 1, 2, 3, 5].map((m) => ({ m, label: m + "× budget", budget: S.budget * m }));
   const N = sweep ? 0 : 8, total = budgets.length + N;
   let done = 0;
-  const progress = () => { host.innerHTML = tile("Builder", `<p class="empty">Calculating plans… ${done} of ${total}</p><progress max="${total}" value="${done}" style="width:100%"></progress>`); };
+  const progress = () => { host.innerHTML = bare("", `<p class="empty">Calculating plans… ${done} of ${total}</p><progress max="${total}" value="${done}" style="width:100%"></progress>`); };
   progress();
   const plans = [{ m: 0, label: "Now", budget: base.cost.total, end: base, state: S, steps: [], spent: base.cost.total }];
   const pts = [];
@@ -174,7 +175,7 @@ export async function renderPlanner(host, ctx) {
     return `<tr class="${ri === 0 ? "brow--now" : !sweep && p.m === 1 ? "brow--main" : ""}"><th scope="row"><b>${esc(p.label)}</b>${sweep && ri ? "" : `<small>${meso(p.budget)}</small>`}</th><td class="bdmg"><b>${fmt(p.end.avg, 1)}</b><small>${base.avg && ri ? (p.end.avg >= base.avg ? "+" : "") + pct((p.end.avg - base.avg) / base.avg, 0) : ""}</small></td>${atkCells}${cells}</tr>`;
   }).join("");
   const modeBar = `<div class="seg" role="group" aria-label="Which budgets"><button type="button" class="seg__btn" data-plan-mode="sweep" aria-pressed="${sweep}">Every budget, 1M to 100M</button><button type="button" class="seg__btn" data-plan-mode="mult" aria-pressed="${!sweep}">0.5× to 5× my budget</button></div>`;
-  host.innerHTML = tile("Builder: what to wear at each budget", `${modeBar}<p class="small muted">From your character, the best next step again and again (most extra damage per meso), only pieces you can wear. Highlighted cells changed from the row above. <b>Click a cell</b> for the steps to get that piece. ${sweep ? "Every budget from 1M to 100M is worked out at once: no need to set one." : "Budget is set in the Budget box just above."} W.ATK: your weapon attack at that budget and what it adds; meso per +1 W.ATK is what was spent divided by the attack gained.</p>
+  host.innerHTML = bare("", `${modeBar}<p class="small muted">From your character, the best next step again and again (most extra damage per meso), only pieces you can wear. Highlighted cells changed from the row above. <b>Click a cell</b> for the steps to get that piece. ${sweep ? "Every budget from 1M to 100M is worked out at once: no need to set one." : "Budget is set just above."} W.ATK: your weapon attack at that budget and what it adds; meso per +1 W.ATK is what was spent divided by the attack gained.</p>
       <div class="plan-chart-wrap">${chartSvg(pts, base.avg)}</div>
       <div class="table-wrap" style="--table-max:26rem"><table class="builder-grid"><thead><tr><th scope="col">Budget</th><th scope="col">Avg dmg</th><th scope="col" class="num">W.ATK</th><th scope="col" class="num">+% W.ATK</th><th scope="col" class="num">Meso per +1 W.ATK</th>${head}</tr></thead><tbody>${rows}</tbody></table></div>
       <div id="bdetail" class="bdetail"><p class="empty">Pick a cell to see how to get that piece.</p></div><div id="bdiff" class="bdiff"></div>`, { sub: `Now: ${fmt(base.avg, 1)} average damage, ${meso(base.cost.total)} worth of gear.` });
