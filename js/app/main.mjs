@@ -712,7 +712,9 @@ async function main() {
     job: async () => { const lv = charOf().level || 200, eq = (await hub("/api/equip", { ttl: 0 })).items || [];
       const ids = eq.filter((h) => (h.level ?? 0) <= lv && (!h.job || /thief|any|beginner|all/i.test(h.job))).map((h) => h.id);
       return { kind: "items-scan", params: { ids, url: "https://cozy.markets/items?cat=Equip" } }; },
-    load: async () => { const o = await hub("/api/overview", { ttl: 5000 }); return { capturedAt: o.price_points?.newest || o.scans?.newest, count: o.items }; }, getLabel: "Get new prices" });
+    // the count: equips this character can wear (Thief and all-class, up to its level), not every item in the hub; the time: their newest scan
+    load: async () => { const lv = charOf().level || 200, eq = ((await hub("/api/equip", { ttl: 5000 })).items || []).filter((h) => (h.level ?? 0) <= lv && (!h.job || /thief|any|beginner|all/i.test(h.job)));
+      return { capturedAt: eq.map((h) => h.last_scanned).filter(Boolean).sort().pop() || null, count: eq.length }; }, getLabel: "Get new prices" });
   $("#tabs")?.addEventListener("click", (e) => { const b = e.target.closest(".tab"); if (b) switchView(b.dataset.view); });
   $("#import-file").addEventListener("change", async (e) => {
     const f = e.target.files[0]; if (!f) return;
