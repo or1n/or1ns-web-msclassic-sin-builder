@@ -10,6 +10,7 @@ import { hub, hubUrl, getNewData } from "../../../../../shared/js/hub.mjs";
 import { STAT_LABEL } from "../../../../../shared/js/scrolls-catalog.mjs";
 import { computeBuild, scrollEffect, suggestUpgrades, slotsLeft, itemById, scrollFor, TIERS, pricePerStar, setsFor } from "/formulas/sin/build.mjs";
 import { comparePaths } from "/formulas/sin/math.mjs";
+import { mountVariantPanel } from "/shared/js/variant-panel.mjs";
 import { weaponHit, againstMob, hitsToKill, levelScale } from "/formulas/damage.mjs";
 import { parseMarketExport } from "/formulas/sin/math.mjs";
 import { renderPlanner } from "./planner-view.mjs";
@@ -438,6 +439,9 @@ function renderSlotDetail(b) {
       ${scrollRangeTable(stats, it, base, e)}
       <div class="ov-grid" data-stepper="fill">${ovFields(it, slot, base).map(([k, l, lo, hi]) => `<label class="field"><span class="field__label">${l}${hi != null ? ` <small class="muted">(${lo}–${hi})</small>` : ""}</span><input class="ov" data-k="${k}" type="number" step="1" ${lo != null ? `min="${lo}"` : ""} value="${k === "critDmg" || k === "critRate" ? Math.round((base[k] ?? 0) * 100) : base[k] ?? 0}"></label>`).join("")}<label class="field"><span class="field__label">Upgrade slots</span><input id="ov-slots" type="number" min="0" max="12" value="${slots ?? ""}" placeholder="?"></label></div>
     </div></section>`;
+  // clean variants of this piece (below average, base, above average), each bought, scrolled and resold from real market data
+  const hubId = it.hubId || it.live?.hubId;
+  if (hubId) { host.insertAdjacentHTML("beforeend", `<section class="pp__col"><header class="pp__head"><span>Clean variants: buy, scroll, flip</span></header><div id="sin-variants"></div></section>`); mountVariantPanel($("#sin-variants"), { itemId: Number(hubId), slot, target: null, stats: stats.map((k) => (k === "critDmg" ? "critDamage" : k)) }); }
   $("#sc-stat")?.addEventListener("change", (ev) => { e.scrollStat = ev.target.value; e.scrolls = {}; save(); renderStatsOnly(); });
   host.querySelectorAll(".sc-n").forEach((i) => i.addEventListener("change", () => { e.scrolls = e.scrolls || {}; e.scrolls[i.dataset.t] = Math.max(0, Number(i.value) || 0); e.scrollStat = $("#sc-stat")?.value || stat; save(); renderStatsOnly(); }));
   host.querySelectorAll(".ov").forEach((i) => i.addEventListener("change", () => { e.override = e.override || { base: {} }; e.override.base = { ...(e.override.base || {}), [i.dataset.k]: (Number(i.value) || 0) / (i.dataset.k === "critDmg" || i.dataset.k === "critRate" ? 100 : 1) }; save(); renderStatsOnly(); }));
