@@ -48,9 +48,9 @@
 
 .builder-grid { border-collapse: separate; border-spacing: 4px; width: 100%; font-size: .8rem; }
 .builder-grid th { text-align: left; font-weight: 600; color: var(--muted); white-space: nowrap; } .builder-grid th small { display: block; font-weight: 400; }
-.bcell { vertical-align: top; min-width: 6.2rem; padding: 6px; border: var(--border-w) solid var(--border); border-radius: 6px; background: var(--panel-2); cursor: pointer; }
-.bcell b { display: block; font-size: .78rem; line-height: 1.15; } .bcell small { color: var(--muted); }
-.bcell .item-icon { width: 28px; height: 28px; display: block; margin-bottom: 2px; }
+.bcell { vertical-align: top; min-width: 4.6rem; max-width: 7.5rem; padding: 4px 5px; border: var(--border-w) solid var(--border); border-radius: 6px; background: var(--panel-2); cursor: pointer; }
+.bcell b { display: block; font-size: .72rem; line-height: 1.15; overflow-wrap: anywhere; } .bcell small { color: var(--muted); }
+.bcell .item-icon { width: 22px; height: 22px; display: block; margin-bottom: 2px; }
 .bcell:hover { border-color: var(--accent); } .bcell.is-changed { background: var(--accent-bg, rgba(240,149,46,.16)); border-color: var(--accent); }
 .bcell.is-sel { outline: 2px solid var(--accent); outline-offset: 1px; } .bcell.is-empty { opacity: .45; text-align: center; }
 .bdmg b { font-size: 1.05rem; display: block; } .brow--now th, .brow--now td.bdmg { color: var(--fg); }
@@ -199,3 +199,9 @@
 .plan-start { display: grid; gap: .6rem; justify-items: stretch; }
 .plan-go { width: 100%; font-size: 1.25rem; padding: 1rem; letter-spacing: .04em; }
 .plan-stale { display: flex; gap: .6rem; align-items: center; justify-content: space-between; padding: .5rem .8rem; margin-bottom: .5rem; border: 1px solid var(--accent, #f0952e); border-radius: 8px; background: color-mix(in srgb, var(--accent, #f0952e) 14%, transparent); position: sticky; top: .5rem; z-index: 3; }
+
+/* the builder grid fits the tile: narrow item cells, scrolls sideways only when the screen is too narrow, the budget column stays in view */
+.builder-wrap { overflow-x: auto; max-inline-size: 100%; }
+.builder-grid { width: max-content; min-width: 100%; }
+.builder-grid th[scope="row"] { position: sticky; inset-inline-start: 0; background: var(--panel); z-index: 1; }
+.bpair { padding: 0; vertical-align: top; } .bpair .bcell { display: block; } .bpair .bcell + .bcell { margin-top: 4px; }

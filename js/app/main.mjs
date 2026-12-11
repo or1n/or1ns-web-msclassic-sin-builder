@@ -15,7 +15,7 @@ import { weaponHit, againstMob, hitsToKill, levelScale } from "/formulas/damage.
 import { parseMarketExport } from "/formulas/sin/math.mjs";
 import { renderPlanner } from "./planner-view.mjs";
 import { renderWays } from "./ways.mjs";
-import { SKILLS, skillEffects } from "/formulas/sin/skills.mjs";
+import { SKILLS, skillEffects, spTotals } from "/formulas/sin/skills.mjs";
 import { avoidFromStats } from "/formulas/game-formulas.mjs";
 import { hubPost } from "../../../../../shared/js/hub.mjs";
 import { avatarSrc, suggestNames, SKINS, lookPieces, fetchLookNames, lookColor, lookName, lookIcon, hairBase, hairColor, faceBase, faceColor } from "./avatar.mjs";
@@ -46,7 +46,7 @@ const save = () => {
 };
 
 const S = Object.assign({ character: {}, equips: {}, stars: { id: "wolbi", sets: 5 }, starsCustom: {}, budget: 10000000, selected: "claw", planBudget: 10 }, load() || {});
-let BUFFS = [], SKILLICON = {};       // potions, food and blessings with effect, duration, conflicts, shops and drops (hub /api/buffs, from meowdb + cozy.markets)
+let BUFFS = [], SKILLICON = {}, SKILLLIST = [];       // potions, food and blessings with effect, duration, conflicts, shops and drops (hub /api/buffs, from meowdb + cozy.markets)
 let CATALOG = null;     // faces and hairs of the appearance catalogue (msclassicfashion.com, via the hub)
 let AVAIL = null;      // hair and face styles you can get today (msclassicfashion.com, via the hub)
 let LOOKS = null;      // every skin, hair and face id the msclassicfashion.com index can draw (data/knowledge/looks.json)
@@ -164,11 +164,20 @@ function applyBuffs() {
   c.mastery = fx.attackPower; c.clawMasteryFactor = fx.masteryFactor; c.critSkill = true; c.critRate = fx.critRate; c.critDmg = fx.critDmg;
   c.apPerLevel = 5; c.skillFx = fx;
 }
+// Every skill of the job (hub /api/skills, meowdb.com): the six that change damage or stats are worked out (SKILLS), the rest only count their points.
+const skillKey = (name) => Object.entries(SKILLS).find(([, k]) => k.name === name)?.[0] || "x:" + name;
+const jobSkills = (job) => {
+  const list = SKILLLIST.filter((k) => (job === 1 ? k.job === "Thief" : k.job === "Assassin"));
+  return list.length ? list.map((k) => ({ id: skillKey(k.name), name: k.name, max: Number(k.max_level) || SKILLS[skillKey(k.name)]?.max || 20 })) : Object.entries(SKILLS).filter(([, k]) => k.job === job).map(([id, k]) => ({ id, name: k.name, max: k.max }));
+};
+const spUsed = (job, lv = skillLevels()) => jobSkills(job).reduce((a, k) => a + (Number(lv[k.id]) || 0), 0);
 function skillRowsHtml(job) {
-  const lv = skillLevels();
-  return Object.entries(SKILLS).filter(([, k]) => k.job === job).map(([id, k]) => { const ic = SKILLICON[k.name]; const fx = skillEffects({ [id]: lv[id] });
-    const what = { nimbleBody: `ACC +${fx.acc}, avoid +${fx.avoid}`, keenEyes: `range +${fx.range} px`, luckySeven: `${fx.luckySevenPct}% a star`, clawMastery: `attack +${fx.attackPower}, mastery ${fx.masteryLevel}, retrieve ${Math.round(fx.retrieval * 100)}%`, criticalThrow: `crit ${Math.round(fx.critRate * 100)}%, +${Math.round(fx.critDmg * 100)}% damage`, haste: `speed +${fx.hasteSpeed}, jump +${fx.hasteJump}` }[id];
-    return `<label class="skill-row">${ic ? `<img src="${esc(ic)}" alt="">` : "<span></span>"}<span><b class="small">${esc(k.name)}</b><br><span class="small muted">${esc(what)}</span></span><input class="skill-lv" data-skill="${id}" type="number" min="0" max="${k.max}" value="${lv[id]}" title="Level 0 to ${k.max}"></label>`; }).join("");
+  const lv = skillLevels(), total = spTotals(charOf().level)[job], used = spUsed(job, lv), left = total - used;
+  const head = `<h4 class="small skill-head">${job === 1 ? "1st job (Thief)" : "2nd job (Assassin)"} <span class="${left < 0 ? "neg" : "muted"}">SP ${used} of ${total}${left > 0 ? `, ${left} left` : left < 0 ? `, ${-left} too many` : ""}</span></h4>`;
+  return head + jobSkills(job).map(({ id, name, max }) => { const ic = SKILLICON[name]; const fx = SKILLS[id] ? skillEffects({ [id]: lv[id] }) : null;
+    const what = fx ? { nimbleBody: `ACC +${fx.acc}, avoid +${fx.avoid}`, keenEyes: `range +${fx.range} px`, luckySeven: `${fx.luckySevenPct}% a star`, clawMastery: `attack +${fx.attackPower}, mastery ${fx.masteryLevel}, retrieve ${Math.round(fx.retrieval * 100)}%`, criticalThrow: `crit ${Math.round(fx.critRate * 100)}%, +${Math.round(fx.critDmg * 100)}% damage`, haste: `speed +${fx.hasteSpeed}, jump +${fx.hasteJump}` }[id] : "no damage effect";
+    const cap = Math.min(max, (Number(lv[id]) || 0) + Math.max(0, left));
+    return `<label class="skill-row">${ic ? `<img src="${esc(ic)}" alt="">` : "<span></span>"}<span class="skill-row__text"><b class="small">${esc(name)}</b><br><span class="small muted">${esc(what)}</span></span><input class="skill-lv" data-skill="${esc(id)}" data-job="${job}" type="number" min="0" max="${cap}" value="${Number(lv[id]) || 0}" title="Level 0 to ${max}; ${Math.max(0, left)} SP left for this job" aria-label="${esc(name)} level"></label>`; }).join("");
 }
 function buffColsHtml() {
   const sel = S.buffs || {};
@@ -243,10 +252,11 @@ function renderBuildNow() {
         <div id="slot-detail" class="bt bt--edit"></div>
         <div class="bt bt--char"><header class="pp__head"><span>Character</span></header><section class="tile-surface avatar-tile"><div class="avatar-row"><img id="avatar" class="character-view" src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==" alt="Your character wearing the equipment" width="162" height="162"></div><datalist id="dl-hair"></datalist><datalist id="dl-face"></datalist><details class="citizen-details" id="stats-details" open><summary>Stats</summary><div id="statw"></div></details><details class="citizen-details" open><summary>Citizenship and crafting</summary><div id="citizen-host"></div></details></section></div>
       </div></section>
+    <section class="tile-surface" id="bargains-tile" aria-labelledby="bargains-h"><header class="tile__head"><h2 class="tile__title" id="bargains-h">Bargain finder</h2><p class="tile__sub">The cheapest thief gear by one stat in the hub's saved listings, with what each would do to your damage</p></header><div id="bargains" class="tile__body"></div></section>
     <div class="build-mid">
       ${tile("Skills and buffs", `<div class="cols-4">
-        <div><h4 class="small">1st job (Thief)</h4>${skillRowsHtml(1)}</div>
-        <div><h4 class="small">2nd job (Assassin)</h4>${skillRowsHtml(2)}</div>
+        <div class="skill-col">${skillRowsHtml(1)}</div>
+        <div class="skill-col">${skillRowsHtml(2)}</div>
         <div id="buff-col-a" class="buff-col"></div><div id="buff-col-b" class="buff-col"></div>
       </div><div id="buff-clash" class="small text-warn"></div>
         <button id="auto-split" class="btn btn--sm" type="button" title="Keeps the DEX needed to wear the claw and clothes, puts every other point into LUK">Best LUK / DEX split</button>`, { sub: "Skill levels set attack power, mastery, crit rate, crit damage, accuracy, avoid, speed and jump (meowdb.com skill pages). Click a buff's icon to use it; one per kind. AP: 5 a level." })}
@@ -257,14 +267,14 @@ function renderBuildNow() {
         <div class="cluster">${[1000, 5000, 10000, 25000, 50000, 100000].map((k) => `<button type="button" class="btn btn--sm bud-q" data-k="${k}">${k >= 1000 ? k / 1000 + "M" : k + "K"}</button>`).join("")}</div></div><div id="planner" class="planner"></div>`, { sub: `items ${meso(b.cost.items)} · scrolls ${meso(b.cost.scrolls)} · stars ${meso(b.cost.stars)}. The plan below spends it.` })}
     
     <details id="ways-box" class="more tile-surface pad"${S.waysOpen ? " open" : ""}><summary>Every way to add damage, slot by slot (market prices)</summary><div id="ways"></div></details>
-    <details id="bargains-box" class="more tile-surface pad"><summary>Bargain finder: cheapest thief gear by one stat</summary><div id="bargains"></div></details>`;
+`;
   pin();
   const ch = $("#citizen-host"); if (ch) { ch.innerHTML = citizenBoxHtml(); bindCitizenBox(ch, () => { repriceScrolls(D); PLAN.sig = ""; renderBuild(); }); }
   renderStatWindow($("#statw"), { title: "", rows: statRows(b), onInput: statInput });
   host.querySelectorAll("[data-c]").forEach((i) => i.addEventListener("change", () => { S.character[i.dataset.c] = Number(i.value) || 0; save(); renderStatsOnly(); }));
   { const bc = buffColsHtml(); $("#buff-col-a").innerHTML = bc.a; $("#buff-col-b").innerHTML = bc.b; $("#buff-clash").textContent = bc.clash; }
   host.querySelectorAll(".icon-toggle[data-buff]").forEach((bt) => bt.addEventListener("click", () => { const k = bt.dataset.buff; S.buffs = { ...(S.buffs || {}), [k]: String((S.buffs || {})[k]) === bt.dataset.id ? null : bt.dataset.id }; applyBuffs(); save(); renderBuild(); }));
-  host.querySelectorAll(".skill-lv").forEach((i) => i.addEventListener("change", () => { const k = i.dataset.skill; S.character.skills = { ...skillLevels(), [k]: Math.max(0, Math.min(SKILLS[k].max, Number(i.value) || 0)) }; applyBuffs(); save(); renderBuild(); }));
+  host.querySelectorAll(".skill-lv").forEach((i) => i.addEventListener("change", () => { const k = i.dataset.skill, job = Number(i.dataset.job), lv = skillLevels(), max = jobSkills(job).find((x) => x.id === k)?.max ?? 0; const room = spTotals(charOf().level)[job] - spUsed(job, lv) + (Number(lv[k]) || 0); S.character.skills = { ...lv, [k]: Math.max(0, Math.min(max, room, Number(i.value) || 0)) }; applyBuffs(); save(); renderBuild(); }));   // never more than the job's SP
   host.querySelectorAll("[data-cb]").forEach((i) => i.addEventListener("change", () => { S.character[i.dataset.cb] = i.checked; save(); renderBuild(); }));
   const refreshAvatar = async () => {
     const look = S.look || {};
@@ -567,7 +577,7 @@ function renderStars() {
 // ---------- Market ----------
 async function renderMarket() {
   const host = $("#bargains");
-  host.innerHTML = tile("Cheapest thief gear by stat", `<div class="form-row">
+  host.innerHTML = bare("", `<div class="form-row">
       <label class="field"><span class="field__label">Category</span><select id="h-cat">${["Earring", "Cape", "Gloves", "Claw", "Hat", "Top", "Bottom", "Overall", "Shoes"].map((c) => `<option${c === (S.hunt?.category || "Earring") ? " selected" : ""}>${c}</option>`).join("")}</select></label>
       <label class="field"><span class="field__label">Stat</span><select id="h-stat">${["luk", "dex", "watk", "str", "critDamage", "critRate"].map((c) => `<option${c === (S.hunt?.stat || "luk") ? " selected" : ""}>${c}</option>`).join("")}</select></label>
       <label class="field"><span class="field__label">At least</span><input id="h-min" type="number" min="0" value="${S.hunt?.min ?? 1}"></label>
@@ -579,12 +589,14 @@ async function renderMarket() {
     { sub: "Re-filters the scan already saved in the hub: no new page loads. To refresh the scan, use “Get new prices” in the bar above, or the scan buttons in Scroll Lab." });
   const run = async () => {
     S.hunt = { slots: Number($("#h-slots").value) || 0, clean: $("#h-clean").checked, category: $("#h-cat").value, stat: $("#h-stat").value, min: Number($("#h-min").value), maxLevel: Number($("#h-lvl").value), within: Number($("#h-win").value) }; save();
-    const q = (within) => new URLSearchParams({ ...(S.hunt.slots ? { slots: S.hunt.slots } : {}), ...(S.hunt.clean ? { clean: 1 } : {}), category: S.hunt.category, stat: S.hunt.stat, min: S.hunt.min, ...(within ? { within } : {}), maxLevel: S.hunt.maxLevel, job: "Thief", limit: 100 });   // thief and all-class gear only
+    const q = (within) => new URLSearchParams({ ...(S.hunt.slots ? { slots: S.hunt.slots } : {}), ...(S.hunt.clean ? { clean: 1 } : {}), category: S.hunt.category, stat: S.hunt.stat, min: S.hunt.min, ...(within ? { within } : {}), maxLevel: S.hunt.maxLevel, job: "Thief", limit: 300 });   // thief and all-class gear only
     try {
       let r = await hub(`/api/hunt?${q(S.hunt.within * 60)}`, { ttl: 0 });   // the hub counts minutes; the box says hours
       let note = "";
       // Only what was listed inside the window: older saved listings are not shown as bargains.
-      if (!(r.rows || []).length) note = `<p class="small neg">Nothing matching was listed in the last ${S.hunt.within} h in the saved scan. Scan again (“Get new prices”) for fresh listings.</p>`;
+      // nothing inside the window: show the newest older listings (marked by age) instead of an empty table
+      if (!(r.rows || []).length && S.hunt.within) { const old = await hub(`/api/hunt?${q(0)}`, { ttl: 0 }); if ((old.rows || []).length) { r = old; note = `<p class="small text-warn">Nothing matching was listed in the last ${S.hunt.within} h. Showing the newest older listings instead (see “Listed”); “Get new prices” scans again.</p>`; } }
+      if (!(r.rows || []).length) note = `<p class="small neg">No saved listing matches at all. Scan the category first (“Get new prices”).</p>`;
       const NOT_THIEF = { claw: /^reef claw$/i };   // Reef Claw is not a thief claw: never a claw bargain
       const rows = (r.rows || r.items || []).map((x) => ({ ...x, price: x.price ?? x.unit_price })).filter((x) => !NOT_THIEF[S.hunt.category.toLowerCase()]?.test(String(x.name).trim()));
       const slotKey = S.hunt.category.toLowerCase();
@@ -660,7 +672,7 @@ async function main() {
     if (h?.chars?.length) { const have = new Set((S.chars || []).map((c) => c.name)); S.chars = [...(S.chars || []), ...h.chars.filter((c) => !have.has(c.name))]; }
   } catch { /* hub off */ }
   try { BUFFS = (await hub("/api/buffs", { ttl: 60000 })).buffs || []; } catch { /* hub older than the buff data */ }
-  try { SKILLICON = Object.fromEntries(((await hub("/api/skills", { ttl: 600000 })).skills || []).filter((k) => /Thief|Assassin/.test(k.job)).map((k) => [k.name, k.icon_url])); } catch { /* icons are optional */ }
+  try { SKILLLIST = ((await hub("/api/skills", { ttl: 600000 })).skills || []).filter((k) => /Thief|Assassin/.test(k.job)); SKILLICON = Object.fromEntries(SKILLLIST.map((k) => [k.name, k.icon_url])); } catch { /* icons are optional */ }
   try { CATALOG = await hub("/api/looks-catalog", { ttl: 300000 }); } catch { /* no catalogue yet */ }
   try { AVAIL = await hub("/api/looks-available", { ttl: 300000 }); } catch { /* no list yet: every look is shown */ }
   try { LOOKS = await (await fetch("/data/knowledge/looks.json", { cache: "no-store" })).json(); } catch { /* optional */ }

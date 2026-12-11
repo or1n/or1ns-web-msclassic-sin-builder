@@ -1,7 +1,7 @@
 // The builder: for a budget (and 0.5x, 2x, 3x, 5x of it) which pieces to change, in which order, and how to get each one.
 // Greedy by damage per meso from your current build; every step is a real item swap or scroll with its price and source.
 import { esc, fmt, meso, pct, tile } from "./ui.mjs";
-import { suggestUpgradesAsync, cloneState, RESALE } from "/formulas/sin/build.mjs";
+import { suggestUpgradesAsync, cloneState, RESALE, scrollEffect, slotsLeft } from "/formulas/sin/build.mjs";
 import { optimizeBuild, cheapestFor } from "/formulas/sin/optimize.mjs";
 import { listingInfo } from "../../../../../shared/js/listing-info.mjs";
 
@@ -98,6 +98,8 @@ function chartSvg(points, now) {
 }
 
 const SLOTS = [["hat", "Hat"], ["earring", "Earring"], ["overall", "Overall"], ["top", "Top"], ["bottom", "Bottom"], ["cape", "Cape"], ["gloves", "Gloves"], ["shoes", "Shoes"], ["claw", "Claw"], ["stars", "Stars"]];
+// the builder grid shows top, bottom and overall in ONE column: an overall takes both slots, so a row shows either the overall or top over bottom
+const GRID = [["hat", "Hat"], ["earring", "Earring"], ["body", "Top + Bottom / Overall"], ["cape", "Cape"], ["gloves", "Gloves"], ["shoes", "Shoes"], ["claw", "Claw"], ["stars", "Stars"]];
 
 /** Render the builder: columns = pieces, rows = budgets, click a cell for the steps to get that piece. */
 /**
@@ -112,7 +114,6 @@ export function pointValues(kb, S, computeBuild) {
   const rows = [
     { stat: "luk", label: "LUK", gain: withChar({ manual: true, baseLuk: base.baseLuk + 1, baseDex: base.baseDex }) },
     { stat: "dex", label: "DEX", gain: withChar({ manual: true, baseLuk: base.baseLuk, baseDex: base.baseDex + 1 }) },
-    { stat: "str", label: "STR", gain: withChar({ baseStr: base.baseStr + 1 }) },
     { stat: "watk", label: "W.ATK", gain: clawWatk },
     { stat: "critRate", label: "Crit rate (+1%)", gain: withChar({ critRate: num0(c.critRate ?? c.base_crit_rate) + 0.01 }) },
     { stat: "critDmg", label: "Crit DMG (+1%)", gain: withChar({ critDmg: num0(c.critDmg ?? c.base_crit_dmg) + 0.01 }) },   // the character's own base, not the total with gear (gear is added on top)
@@ -120,7 +121,9 @@ export function pointValues(kb, S, computeBuild) {
   for (const r of rows) {
     let best = null;
     // only scrolls for gear a Sin wears: a claw, never a two-handed blunt weapon
-    for (const sc of kb.scrolls.filter((x) => x.stat === r.stat && x.price != null && x.gain > 0 && SIN_SLOTS.has(x.slot))) {
+    // only a slot you can still scroll: you wear a piece there and it has a slot left (a finished claw cannot take a claw scroll)
+    const open = (slot) => { const e = S.equips?.[slot]; return !!e && (slotsLeft(kb, slot, e) ?? 0) > 0; };
+    for (const sc of kb.scrolls.filter((x) => x.stat === r.stat && x.price != null && x.gain > 0 && SIN_SLOTS.has(x.slot) && open(x.slot))) {
       const unit = r.stat === "critDmg" || r.stat === "critRate" ? 0.01 : 1;
       const cost = sc.price / (sc.success * (sc.gain / unit));
       if (!best || cost < best.cost) best = { cost, slot: kb.slot_labels[sc.slot] || sc.slot, tier: sc.tier, price: sc.price, success: sc.success };
@@ -142,7 +145,7 @@ export async function renderPlanner(host, ctx) {
   // Two ways to pick the budgets: every budget from 1M to 100M at once (no need to set one), or 0.5x to 5x of the budget you set.
   const sweep = (S.planMode || "sweep") === "sweep";
   const SWEEP = [1, 2, 3, 4, 5, 7.5, 10, 15, 20, 25, 30, 40, 50, 60, 75, 100].map((m) => m * 1e6);
-  const budgets = sweep ? SWEEP.map((b) => ({ m: b / (S.budget || 1), label: meso(b), budget: b })) : [0.5, 1, 2, 3, 5].map((m) => ({ m, label: m + "× budget", budget: S.budget * m }));
+  const budgets = sweep ? SWEEP.map((b) => ({ m: b / (S.budget || 1), label: meso(b), budget: b })) : [0.5, 1, 2, 3, 5].map((m) => ({ m, label: m + "×", budget: S.budget * m }));
   const N = sweep ? 0 : 8, total = budgets.length + N;
   let done = 0;
   const progress = () => { host.innerHTML = bare("", `<p class="empty">Calculating plans… ${done} of ${total}</p><progress max="${total}" value="${done}" style="width:100%"></progress>`); };
@@ -162,13 +165,14 @@ export async function renderPlanner(host, ctx) {
     const n = Object.values(e.scrolls || {}).reduce((a, v) => a + (Number(v) || 0), 0);
     return { key: it.id + ":" + JSON.stringify(e.scrolls || {}), name: it.name, icon: iconUrl(it.icon_url), extra: n ? `+${n} scroll${n === 1 ? "" : "s"}` : "" };
   };
-  const head = SLOTS.map(([, l]) => `<th scope="col">${l}</th>`).join("");
+  const head = GRID.map(([, l]) => `<th scope="col">${l}</th>`).join("");
   const rows = plans.map((p, ri) => {
     const prev = ri > 1 ? plans[ri - 1] : plans[0];
-    const cells = SLOTS.map(([slot]) => {
+    const one = (slot, tag) => {
       const c = cellOf(p, slot), was = cellOf(prev, slot), changed = ri > 0 && (c?.key !== was?.key);
-      return `<td class="bcell${changed ? " is-changed" : ""}${c ? "" : " is-empty"}" data-row="${ri}" data-slot="${slot}" tabindex="0" role="button" aria-label="${p.label} ${slot}: ${c ? c.name : "nothing"}">${c ? `${c.icon ? `<img class="item-icon" src="${esc(c.icon)}" alt="">` : ""}<b>${esc(c.name)}</b>${c.extra ? `<small>${esc(c.extra)}</small>` : ""}` : "—"}</td>`;
-    }).join("");
+      return `<${tag} class="bcell${changed ? " is-changed" : ""}${c ? "" : " is-empty"}" data-row="${ri}" data-slot="${slot}" tabindex="0" role="button" aria-label="${p.label} ${slot}: ${c ? c.name : "nothing"}">${c ? `${c.icon ? `<img class="item-icon" src="${esc(c.icon)}" alt="">` : ""}<b>${esc(c.name)}</b>${c.extra ? `<small>${esc(c.extra)}</small>` : ""}` : "—"}</${tag}>`;
+    };
+    const cells = GRID.map(([slot]) => (slot !== "body" ? one(slot, "td") : p.state.equips?.overall ? one("overall", "td") : `<td class="bpair">${one("top", "div")}${one("bottom", "div")}</td>`)).join("");
     const a = atk(p);
     const atkCells = ri === 0 ? `<td class="num"><b>${fmt(num0(base.watk), 0)}</b></td><td class="num">—</td><td class="num">—</td>`
       : `<td class="num"><b>${fmt(num0(p.end.watk), 0)}</b>${a.gain ? ` <small class="${a.gain > 0 ? "pos" : "neg"}">(${a.gain > 0 ? "+" : ""}${fmt(a.gain, 1)})</small>` : ""}</td><td class="num">${a.pct != null ? (a.pct >= 0 ? "+" : "") + pct(a.pct, 1) : "—"}</td><td class="num">${a.per != null ? meso(a.per) : "—"}</td>`;
@@ -177,19 +181,20 @@ export async function renderPlanner(host, ctx) {
   const modeBar = `<div class="seg" role="group" aria-label="Which budgets"><button type="button" class="seg__btn" data-plan-mode="sweep" aria-pressed="${sweep}">Every budget, 1M to 100M</button><button type="button" class="seg__btn" data-plan-mode="mult" aria-pressed="${!sweep}">0.5× to 5× my budget</button></div>`;
   host.innerHTML = bare("", `${modeBar}<p class="small muted">From your character, the best next step again and again (most extra damage per meso), only pieces you can wear. Highlighted cells changed from the row above. <b>Click a cell</b> for the steps to get that piece. ${sweep ? "Every budget from 1M to 100M is worked out at once: no need to set one." : "Budget is set just above."} W.ATK: your weapon attack at that budget and what it adds; meso per +1 W.ATK is what was spent divided by the attack gained.</p>
       <div class="plan-chart-wrap">${chartSvg(pts, base.avg)}</div>
-      <div class="table-wrap" style="--table-max:26rem"><table class="builder-grid"><thead><tr><th scope="col">Budget</th><th scope="col">Avg dmg</th><th scope="col" class="num">W.ATK</th><th scope="col" class="num">+% W.ATK</th><th scope="col" class="num">Meso per +1 W.ATK</th>${head}</tr></thead><tbody>${rows}</tbody></table></div>
+      <div class="table-wrap builder-wrap" style="--table-max:26rem"><table class="builder-grid"><thead><tr><th scope="col">Budget</th><th scope="col">Avg dmg</th><th scope="col" class="num">W.ATK</th><th scope="col" class="num">+% W.ATK</th><th scope="col" class="num" title="Mesos spent for each +1 W.ATK gained">🪙 / +1 W.ATK</th>${head}</tr></thead><tbody>${rows}</tbody></table></div>
       <div id="bdetail" class="bdetail"><p class="empty">Pick a cell to see how to get that piece.</p></div><div id="bdiff" class="bdiff"></div>`, { sub: `Now: ${fmt(base.avg, 1)} average damage, ${meso(base.cost.total)} worth of gear.` });
   // replace or scroll, slot by slot: the best swap and the best extra scroll for each slot within your budget, side by side
   let bySlot = [];
   try {
     const all = (await suggestUpgradesAsync(kb, S, { budgetLeft: Math.max(0, S.budget - base.cost.total) || S.budget, limit: 2000, canWear: ctx.canWear }, pace)).suggestions;
-    for (const [slot, label] of SLOTS) { const mine = all.filter((x) => (x.kind === "stars" ? "stars" : x.slot) === slot); const swap = mine.find((x) => x.kind === "item" || x.kind === "stars"), scr = mine.find((x) => x.kind === "scroll"), combo = mine.find((x) => x.kind === "combo"); if (swap || scr || combo) bySlot.push({ label, swap, scr, combo }); }
+    // every slot gets a row, also when nothing fits the budget there (so you see why it is missing)
+    for (const [slot, label] of SLOTS) { if (slot === "overall" && !S.equips?.overall) continue; if ((slot === "top" || slot === "bottom") && S.equips?.overall) continue; const mine = all.filter((x) => (x.kind === "stars" ? "stars" : x.slot) === slot); const swap = mine.find((x) => x.kind === "item" || x.kind === "stars"), scr = mine.find((x) => x.kind === "scroll"), combo = mine.find((x) => x.kind === "combo"); bySlot.push({ label, swap, scr, combo, none: !(swap || scr || combo) }); }
     ALLWAYS = all;
   } catch (e) { if (e.message === "replaced") return; }
   const pv = pointValues(kb, S, computeBuild);
-  host.insertAdjacentHTML("beforeend", tile("The numbers behind the plan", `<p class="small muted">What +1 of each stat adds to your average damage right now, and the cheapest way the market sells that point (expected cost of one point = scroll price / (success chance x gain); a failed scroll still burns its slot). The builder always takes the step with the most extra damage per meso, one step at a time, so a point that is cheap but adds little is skipped for a dearer point that adds more.</p><div class="table-wrap"><table class="builder-grid"><thead><tr><th>Stat</th><th>Damage per +1</th><th>Cheapest scroll route</th><th>Meso per point</th><th>Damage per 1M meso</th></tr></thead><tbody>${pv.map((r) => `<tr><th scope="row">${esc(r.label)}</th><td>${r.gain == null ? "—" : "+" + fmt(r.gain, 2)}</td><td>${r.best ? `${esc(r.best.slot)}: ${esc(r.best.tier)} ${Math.round(r.best.success * 100)}% (${meso(r.best.price)})` : "no scroll on sale"}</td><td>${r.best ? meso(r.best.cost) : "—"}</td><td>${r.perMeso != null ? fmt(r.perMeso, 2) : "—"}</td></tr>`).join("")}</tbody></table></div>`));
+  host.insertAdjacentHTML("beforeend", tile("The numbers behind the plan", `<p class="small muted">What +1 of each stat adds to your average damage right now, and the cheapest way the market sells that point (expected cost of one point = scroll price / (success chance x gain); a failed scroll still burns its slot). The builder always takes the step with the most extra damage per meso, one step at a time, so a point that is cheap but adds little is skipped for a dearer point that adds more.</p><div class="table-wrap"><table class="builder-grid"><thead><tr><th>Stat</th><th>Damage per +1</th><th>Cheapest scroll route</th><th>Meso per point</th><th>Damage per 1M meso</th></tr></thead><tbody>${pv.map((r) => `<tr><th scope="row">${esc(r.label)}</th><td>${r.gain == null ? "—" : "+" + fmt(r.gain, 2)}</td><td>${r.best ? `${esc(r.best.slot)}: ${esc(r.best.tier)} ${Math.round(r.best.success * 100)}% (${meso(r.best.price)})` : "no worn piece with a free slot takes it: replace a piece instead"}</td><td>${r.best ? meso(r.best.cost) : "—"}</td><td>${r.perMeso != null ? fmt(r.perMeso, 2) : "—"}</td></tr>`).join("")}</tbody></table></div>`));
   const cellS = (x) => (x ? `${esc(x.label.replace(/^(Swap|Add) [^:]+: /, "").slice(0, 46))}<br><small class="muted">${meso(x.cost)} · +${fmt(x.gain, 2)} dmg · ${fmt(x.perMillion, 1)} per 1M</small>${x.deltas ? `<br><small class="muted">${esc(deltaText(x.deltas))}</small>` : ""}` : "—");
-  if (bySlot.length) host.insertAdjacentHTML("beforeend", tile("Replace or scroll, slot by slot", `<p class="small muted">For each slot, the best piece to swap in and the best scroll to add, within your budget. The higher "damage per 1M meso" wins; the builder takes the winners one after another, so a cheap small step is never skipped for a big one that is worse per meso.</p><div class="table-wrap"><table class="builder-grid"><thead><tr><th>Slot</th><th>Best swap</th><th>Best extra scroll</th><th>Buy and scroll to finish</th><th>Better per meso</th></tr></thead><tbody>${bySlot.map((r) => { const opts = [["swap", r.swap], ["scroll", r.scr], ["buy + scroll", r.combo]].filter(([, x]) => x); const best = opts.sort((a, b) => b[1].perMillion - a[1].perMillion)[0]; return `<tr><th scope="row">${esc(r.label)}</th><td>${cellS(r.swap)}</td><td>${cellS(r.scr)}</td><td>${cellS(r.combo)}</td><td><b>${best ? best[0] : ""}</b></td></tr>`; }).join("")}</tbody></table></div>`));
+  if (bySlot.length) host.insertAdjacentHTML("beforeend", tile("Replace or scroll, slot by slot", `<p class="small muted">For each slot, the best piece to swap in and the best scroll to add, within your budget. The higher "damage per 1M meso" wins; the builder takes the winners one after another, so a cheap small step is never skipped for a big one that is worse per meso.</p><div class="table-wrap"><table class="builder-grid"><thead><tr><th>Slot</th><th>Best swap</th><th>Best extra scroll</th><th>Buy and scroll to finish</th><th>Better per meso</th></tr></thead><tbody>${bySlot.map((r) => { const opts = [["swap", r.swap], ["scroll", r.scr], ["buy + scroll", r.combo]].filter(([, x]) => x); const best = opts.sort((a, b) => b[1].perMillion - a[1].perMillion)[0]; return r.none ? `<tr><th scope="row">${esc(r.label)}</th><td colspan="4" class="muted small">Nothing within ${meso(Math.max(0, S.budget - base.cost.total) || S.budget)} adds damage here (no free slot, or no better piece on the market at that price).</td></tr>` : `<tr><th scope="row">${esc(r.label)}</th><td>${cellS(r.swap)}</td><td>${cellS(r.scr)}</td><td>${cellS(r.combo)}</td><td><b>${best ? best[0] : ""}</b></td></tr>`; }).join("")}</tbody></table></div>`));
   // the whole build searched at once: the most damage for your budget, and the cheapest way to each damage level
   try {
     await new Promise((r) => setTimeout(r, 0));
@@ -234,17 +239,18 @@ const $d = (el, html) => { if (el) el.innerHTML = html; };
 // Old and new pieces each show their own icon (a swapped piece never shows the other piece's picture).
 const DIFF_STATS = [["watk", "W.ATK"], ["luk", "LUK"], ["dex", "DEX"], ["acc", "ACC"], ["critRate", "Crit rate"], ["critDmg", "Crit DMG"], ["slots", "Slots"]];
 export function gearDiffHtml(kb, S0, p, { itemById, iconUrl }) {
-  const eff = (e) => { const it = e?.item ? itemById(kb, e.item) : null; const base = { ...(it?.base || {}), ...(e?.override?.base || {}) }; return { it, stats: { ...base, slots: e?.override?.slots ?? it?.slots ?? null } }; };
+  // the stats AFTER the planned scrolls (not the clean piece): base, your edits, plus what the scrolls add; slots = what is left
+  const eff = (e, slot) => { const it = e?.item ? itemById(kb, e.item) : null; const base = { ...(it?.base || {}), ...(e?.override?.base || {}) }; if (it && e) { const fx = scrollEffect(kb, slot, e); if (fx.stat && fx.gain) base[fx.stat] = Math.round(((Number(base[fx.stat]) || 0) + fx.gain) * 1000) / 1000; } return { it, stats: { ...base, slots: it && e ? slotsLeft(kb, slot, e) ?? e?.override?.slots ?? it?.slots ?? null : null } }; };
   const rows = [];
   const slots = new Set([...Object.keys(S0.equips || {}), ...Object.keys(p.state?.equips || {})]);
   for (const slot of slots) {
-    const a = eff(S0.equips?.[slot]), b = eff(p.state?.equips?.[slot]);
-    if ((S0.equips?.[slot]?.item) === (p.state?.equips?.[slot]?.item) && JSON.stringify(S0.equips?.[slot]?.override || null) === JSON.stringify(p.state?.equips?.[slot]?.override || null)) continue;
+    const a = eff(S0.equips?.[slot], slot), b = eff(p.state?.equips?.[slot], slot);
+    if ((S0.equips?.[slot]?.item) === (p.state?.equips?.[slot]?.item) && JSON.stringify(S0.equips?.[slot]?.override || null) === JSON.stringify(p.state?.equips?.[slot]?.override || null) && JSON.stringify(S0.equips?.[slot]?.scrolls || {}) === JSON.stringify(p.state?.equips?.[slot]?.scrolls || {})) continue;
     const ico = (x) => (x.it?.icon_url ? `<img class="item-icon" src="${esc(iconUrl ? iconUrl(x.it.icon_url) : x.it.icon_url)}" alt="">` : "");
     const keys = DIFF_STATS.filter(([k]) => (a.stats[k] ?? 0) !== (b.stats[k] ?? 0) || a.stats[k] != null || b.stats[k] != null);
     rows.push(`<tr><th>${esc(kb.slot_labels?.[slot] || slot)}</th><td>${ico(a)} ${esc(a.it?.name || "nothing")}</td><td>${ico(b)} ${esc(b.it?.name || "nothing")}</td><td>${keys.map(([k, l]) => { const x = a.stats[k] ?? 0, y = b.stats[k] ?? 0; const d = y - x; return `${l} ${x}→${y}${d ? ` <b class="${d > 0 ? "pos" : "neg"}">${d > 0 ? "+" : ""}${fmt(d, 2)}</b>` : ""}`; }).join("<br>")}</td></tr>`);
   }
   const plan = p.steps.reduce((t, s) => ({ cost: t.cost + (s.cost || 0), gain: t.gain + (s.gain || 0) }), { cost: 0, gain: 0 });
   const perM = plan.cost > 0 ? plan.gain / (plan.cost / 1e6) : null;
-  return `<h4 class="small">What changes: gear set</h4>${rows.length ? `<div class="table-wrap"><table class="sort-table"><thead><tr><th>Slot</th><th>You have</th><th>After the change</th><th>Key stats</th></tr></thead><tbody>${rows.join("")}</tbody></table></div>` : `<p class="small muted">No piece changes in this plan.</p>`}<p class="small">Whole plan: ${meso(plan.cost)} for +${fmt(plan.gain, 1)} damage${perM != null ? ` · ${fmt(perM, 2)} damage per 1M meso` : ""}.</p>`;
+  return `<h4 class="small">What changes: gear set</h4>${rows.length ? `<div class="table-wrap"><table class="sort-table"><thead><tr><th>Slot</th><th>You have</th><th>After the change</th><th>Key stats after scrolling</th></tr></thead><tbody>${rows.join("")}</tbody></table></div>` : `<p class="small muted">No piece changes in this plan.</p>`}<p class="small">Whole plan: ${meso(plan.cost)} for +${fmt(plan.gain, 1)} damage${perM != null ? ` · ${fmt(perM, 2)} damage per 1M meso` : ""}.</p>`;
 }

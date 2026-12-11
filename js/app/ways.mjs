@@ -13,6 +13,7 @@ const destroyOf = (tier) => CAT_TIERS.find((t) => t.tier === tier)?.destroyOnFai
 
 /** host: element; kb, S: the builder's knowledge and state; canWear(item, slot); budgetLeft: mesos still free. */
 export async function renderWays(host, { kb, S, canWear, budgetLeft, perSlot = 5 }) {
+  host.onclick = (e) => { const b = e.target.closest("[data-asks]"); if (b) showAsks(b); };
   host.innerHTML = `<p class="small muted">Pricing every way to add damage from the hub's market data…</p>`;
   const b = computeBuild(kb, S), model = damageModel(kb, S), totals = gearTotals(b);
   const all = [];
@@ -30,13 +31,24 @@ export async function renderWays(host, { kb, S, canWear, budgetLeft, perSlot = 5
   const plan = fillBudget(ways, Math.max(0, budgetLeft));
   const cols = [
     { key: "slot", label: "Slot" }, { key: "kind", label: "Way" },
-    { key: "what", label: "What", cell: (w) => `${esc(w.what)}${w.note ? `<br><span class="small muted">${esc(w.note)}</span>` : ""}` },
+    { key: "what", label: "What", cell: (w) => `${esc(w.what)}${w.note ? `<br><span class="small muted">${esc(w.note)}</span>` : ""}${w.hubId && w.want ? `<br><button type="button" class="btn btn--sm btn--ghost" data-asks="${w.hubId}" data-stat="${esc(w.want.stat)}" data-value="${w.want.value}" data-slots="${w.want.slots ?? ""}">Listed now</button><div class="asks-now"></div>` : ""}` },
     { key: "damage", label: "+ avg damage", num: true, cell: (w) => fmt(w.damage, 0) },
     { key: "cost", label: "Net cost", num: true, title: "Buy price and expected scroll spend, less what you get back for the piece it replaces", cell: (w) => meso(w.cost) },
     { key: "perM", label: "Damage per 1M", num: true, cell: (w) => (w.perM === Infinity ? "free" : fmt(w.perM, 1)) },
   ];
   host.innerHTML = `<p class="small">With ${meso(budgetLeft)} left: ${plan.pick.length ? `${plan.pick.map((w) => esc(w.what)).join("; ")}, for about +${fmt(plan.damage, 0)} average damage (${meso(plan.spent)}).` : "nothing on the market adds damage within it."}</p>
     ${table({ columns: cols, rows: ways, sort: { key: "perM", dir: -1 }, empty: "No way found: scan the slots' items on cozy.markets first." })}
-    <p class="small muted">Damage: this build's own formula. Prices: clean asks and sales of the last 30 days (hub), scroll prices from the market; chaos counts the item it can destroy. Bargains: listed at least 15% under what that exact roll sold for (3+ sales).</p>`;
+    <p class="small muted">“Listed now” shows who sells exactly that roll right now. Damage: this build's own formula. Prices: clean asks and sales of the last 30 days (hub), scroll prices from the market; chaos counts the item it can destroy. Bargains: listed at least 15% under what that exact roll sold for (3+ sales).</p>`;
 }
 const num = (v) => (Number.isFinite(v) ? v : 0);
+const ago = (t) => { const h = (Date.now() - Date.parse(t)) / 36e5; return !Number.isFinite(h) ? "" : h < 1 ? Math.round(h * 60) + " min ago" : h < 48 ? Math.round(h) + " h ago" : Math.round(h / 24) + " days ago"; };
+// "Listed now": the asks of the item's latest scan with exactly that roll (and those slots, when the listing shows them), cheapest first
+async function showAsks(btn) {
+  const out = btn.nextElementSibling, { asks: id, stat, value, slots } = btn.dataset;
+  out.innerHTML = '<span class="small muted">Reading the listings…</span>';
+  try {
+    const r = await hub(`/api/listings?item_id=${id}`, { ttl: 0 }), key = stat === "critDmg" ? "critDamage" : stat;
+    const match = (r.listings || []).filter((l) => { const st = l.stats?.st || l.stats || {}, v = Number(st[key] ?? st[stat] ?? 0), sl = l.slots ?? l.stats?.sl; return Math.abs(v - Number(value)) < 0.01 && (slots === "" || sl == null || Number(sl) === Number(slots)); }).sort((a, b) => a.price - b.price).slice(0, 8);
+    out.innerHTML = match.length ? `<ul class="small asks-list">${match.map((l) => `<li>${meso(l.price)} · ${l.shop ? esc(l.shop) : "shop ?"} · Ch ${l.channel ?? "?"}${l.room != null ? " room " + l.room : ""} · ${esc(ago(l.listed_at))}</li>`).join("")}</ul><span class="small muted">From the scan of ${esc(ago(r.scan?.captured_at))}.</span>` : `<span class="small muted">No listing with exactly this roll in the latest scan (${esc(ago(r.scan?.captured_at))}). Scan the item again to check.</span>`;
+  } catch (e) { out.innerHTML = `<span class="small neg">Could not read the listings: ${esc(e.message)}</span>`; }
+}
