@@ -204,7 +204,7 @@
 .builder-wrap { overflow-x: auto; max-inline-size: 100%; }
 .builder-grid { width: max-content; min-width: 100%; }
 .builder-grid th[scope="row"] { position: sticky; inset-inline-start: 0; background: var(--panel); z-index: 1; }
-.bpair { padding: 0; vertical-align: top; } .bpair .bcell { display: block; } .bpair .bcell + .bcell { margin-top: 4px; }
+.bpair { padding: 0; vertical-align: top; } .bpair .bcell { display: block; max-width: none; inline-size: 100%; box-sizing: border-box; } .bpair .bcell + .bcell { margin-top: 4px; }
 /* skills and buffs belong to the character: a full-width row under the equips and stats */
 .build-top__skills { display: grid; gap: var(--space-2); margin-top: var(--space-3); padding-top: var(--space-3); border-top: 1px solid var(--border, #8884); min-width: 0; }
 .build-top__skills .pp__head { display: flex; flex-wrap: wrap; gap: var(--space-2); justify-content: space-between; align-items: baseline; }

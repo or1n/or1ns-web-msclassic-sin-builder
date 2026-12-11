@@ -399,11 +399,11 @@ function renderBuildNow() {
   const sig = JSON.stringify([S.equips, S.stars, S.character, S.buffs, S.budget, S.credit, S.planBudget, S.starsCustom]);
   const pl = $("#planner");
   if (pl) {
-    if (PLAN.sig === sig && PLAN.nodes) pl.replaceChildren(...PLAN.nodes);
+    if (PLAN.sig === sig && PLAN.nodes) { pl.replaceChildren(...PLAN.nodes); pl.onclick = PLAN.onclick || null; }
     else {
       // an out-of-date plan stays on screen under a short notice, so the page keeps its height (swapping it for the small Build box made the whole page shrink and grow on every click)
       if (PLAN.nodes) {
-        pl.replaceChildren(...PLAN.nodes);
+        pl.replaceChildren(...PLAN.nodes); pl.onclick = PLAN.onclick || null;
         const old = document.createElement("div"); old.className = "plan-stale"; old.innerHTML = `<span>You changed something since this plan was built: it is out of date.</span> <button type="button" class="btn btn--primary plan-go" id="plan-go">Build again</button>`;
         pl.prepend(old);
       } else
@@ -412,8 +412,8 @@ function renderBuildNow() {
       const run = () => {
         if (!$("#planner")) return;
         loading.start("Working out the plans"); loading.step("Comparing upgrades", 0.3);
-        planTimer = setTimeout(() => renderPlanner($("#planner"), { kb: D.kb, S, suggestUpgrades, computeBuild, canWear, itemById, iconUrl, save, after: () => { PLAN.nodes = [...($("#planner")?.childNodes || [])]; } })
-          .then(() => { PLAN.sig = sig; PLAN.nodes = [...($("#planner")?.childNodes || [])]; }).catch((e) => console.error(e)).finally(() => loading.done()), 60);
+        planTimer = setTimeout(() => renderPlanner($("#planner"), { kb: D.kb, S, suggestUpgrades, computeBuild, canWear, itemById, iconUrl, save, after: () => { PLAN.nodes = [...($("#planner")?.childNodes || [])]; PLAN.onclick = $("#planner")?.onclick; } })
+          .then(() => { PLAN.sig = sig; PLAN.nodes = [...($("#planner")?.childNodes || [])]; PLAN.onclick = $("#planner")?.onclick; }).catch((e) => console.error(e)).finally(() => loading.done()), 60);
       };
       $("#plan-go")?.addEventListener("click", () => { $("#plan-go").disabled = true; $("#plan-go").textContent = "Building…"; run(); });
     }
@@ -643,7 +643,7 @@ async function renderMarket() {
         { key: "shop", label: "Seller / shop", cell: (x) => `${x.shop ? "🏪 " + esc(x.shop) : '<span class="muted">unknown</span>'}${x.shop_title ? `<br><small class="muted">“${esc(x.shop_title)}”</small>` : ""}` },
         { key: "channel", label: "Where", cell: (x) => (x.channel != null ? "Ch " + x.channel : "—") + (x.room != null ? " · Room " + x.room : "") + (x.map_name && !/^free market\s*<\d+>$/i.test(String(x.map_name).trim()) ? "<br><small class=\"muted\">" + esc(x.map_name) + "</small>" : "") },
         { key: "listed_at", label: "Listed", cell: (x) => (x.listed_at ? `<small>${esc(ago(x.listed_at))}</small>` : "—") },
-        { key: "act", label: "", cell: (x, i) => `<button type="button" class="btn btn--sm btn--ghost" data-gone="${esc(x.sig)}" data-item="${x.item_id}" data-price="${x.price}" title="Gone, sold or fake: remove it for good" aria-label="Unavailable">✕</button>`, value: () => 0 },
+        { key: "act", label: "Gone?", title: "Mark a listing that is sold, gone or fake: it is left out for good", cell: (x, i) => `<button type="button" class="btn btn--sm btn--ghost" data-gone="${esc(x.sig)}" data-item="${x.item_id}" data-price="${x.price}" title="Gone, sold or fake: remove it for good" aria-label="Unavailable">✕</button>`, value: () => 0 },
       ], rows, sort: sorts.hunt }) : `<p class="empty">No saved listing has that stat at all. Scan this category first (Scroll Lab: “Scan the shown …”).</p>`; };
       draw(); bindSort($("#hunt-out"), sorts.hunt, draw);
       if (note) $("#hunt-out").insertAdjacentHTML("afterbegin", note);
