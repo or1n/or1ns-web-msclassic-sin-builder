@@ -126,6 +126,13 @@ function pieceOf(it, ov = null) {
 }
 
 // Can this piece be worn? Level, and the stat it needs (and every other worn piece still needs) must be met by base + the other gear.
+// What it takes to wear a piece: level, STR, DEX, INT, LUK and fame, 0 when the hub says none; "?" when the hub has not read it
+function reqLine(it) {
+  const r = it.req || {}, known = Object.values(r).some((v) => v != null);
+  const cell = (k, l) => `${l} ${r[k] ?? (known ? 0 : "?")}`;
+  return `<p class="small ${known ? "muted" : "neg"}" title="${known ? "Requirements from the hub (meowdb card / cozy.markets)" : "The hub has not read this item's requirements yet: scan its card from the Wiki Data page"}">Needs: ${[cell("level", "Lv"), cell("str", "STR"), cell("dex", "DEX"), cell("int", "INT"), cell("luk", "LUK"), cell("fame", "Fame")].join(" · ")}</p>`;
+}
+let SPLIT_MSG = "", SPLIT_T = 0;   // the split button's answer, kept while the page redraws
 function makeCanWear() {
   const c = charOf();
   const cache = new WeakMap();    // totals of one state (the planner asks about hundreds of pieces for the same state)
@@ -268,7 +275,7 @@ function renderBuildNow() {
         <header class="pp__head"><span>Buffs</span><span class="small muted">Click a buff's icon to use it; one per kind</span></header>
         <div class="cols-4 cols-4--buffs"><div id="buff-col-a" class="buff-col"></div><div id="buff-col-b" class="buff-col"></div></div>
         <div id="buff-clash" class="small text-warn"></div>
-        <button id="auto-split" class="btn btn--sm" type="button" title="Keeps the DEX needed to wear the claw and clothes, puts every other point into LUK">Best LUK / DEX split</button><span id="split-msg" class="small muted" role="status" aria-live="polite"></span>
+        <button id="auto-split" class="btn btn--sm" type="button" title="Keeps the DEX needed to wear the claw and clothes, puts every other point into LUK">Best LUK / DEX split</button><span id="split-msg" class="small" role="status" aria-live="polite">${esc(SPLIT_MSG)}</span>
       </div></section>
     <section class="tile-surface" id="bargains-tile" aria-labelledby="bargains-h"><header class="tile__head"><h2 class="tile__title" id="bargains-h">Bargain finder</h2><p class="tile__sub">The cheapest thief gear by one stat in the hub's saved listings, with what each would do to your damage</p></header><div id="bargains" class="tile__body"></div></section>
     ${tile("Budget and builder", `<div class="budget-row"><div class="kpis"><div class="kpi"><b>${meso(b.cost.total)}</b><small>spent</small></div><div class="kpi"><b>${meso(left)}</b><small>left</small></div>${S.credit ? `<div class="kpi"><b>+${meso(S.credit)}</b><small>from selling old gear</small></div>` : ""}</div>
@@ -306,8 +313,8 @@ function renderBuildNow() {
     const total = c.startPoints + c.apPerLevel * (c.level - 1), baseDex = Math.max(4, auto.autoBaseDex);
     const luk = Math.max(4, total - baseDex - c.baseStr - c.baseInt), was = { dex: c.baseDex, luk: c.baseLuk };
     const msg = was.dex === baseDex && was.luk === luk ? `Already the best: ${baseDex} base DEX (what the claw and clothes need), ${luk} base LUK.` : `Moved: base DEX ${was.dex} → ${baseDex}, base LUK ${was.luk} → ${luk} (DEX kept at what the claw and clothes need).`;
-    S.character.baseDex = baseDex; S.character.baseLuk = luk; save(); renderBuild();
-    const m = $("#split-msg"); if (m) m.textContent = msg;
+    SPLIT_MSG = msg; S.character.baseDex = baseDex; S.character.baseLuk = luk; save(); renderBuild();
+    SPLIT_MSG = msg; const m = $("#split-msg"); if (m) m.textContent = msg; clearTimeout(SPLIT_T); SPLIT_T = setTimeout(() => { SPLIT_MSG = ""; const x = $("#split-msg"); if (x) x.textContent = ""; }, 15000);
   });
   $("#budget-range")?.addEventListener("input", (e) => { const k = Math.round(Math.pow(10, Number(e.target.value) / 100 * 5)); $("#budget").value = k; }); $("#budget-range")?.addEventListener("change", (e) => { S.budget = Math.round(Math.pow(10, Number(e.target.value) / 100 * 5)) * 1000; save(); renderBuild(); });
   { const box = $("#ways-box"), draw = () => renderWays($("#ways"), { kb: D.kb, S, canWear, budgetLeft: left }); box?.addEventListener("toggle", () => { S.waysOpen = box.open; save(); if (box.open) draw(); }); if (box?.open) draw(); }
@@ -485,6 +492,7 @@ function renderSlotDetail(b) {
     <div class="item-stats">
       <div class="slot-hero">${it.icon_url ? `<img class="item-icon item-icon--lg" src="${esc(iconUrl(it.icon_url))}" alt="">` : ""}<div><b>${esc(it.name)}</b><div class="muted small">${it.level != null ? "Lv " + esc(it.level) : ""}${it.level != null && price != null ? " · " : ""}${price != null ? meso(price) : ""}</div></div></div>
       ${it.listing ? listingInfo(it.listing) + (it.listing.sig && it.listing.hubId ? `<button type="button" class="btn btn--sm btn--ghost" id="gone-listing" title="Sold or gone: leave this listing out of the plan for good">Unavailable</button>` : "") : ""}
+      ${reqLine(it)}
       ${scrollRangeTable(stats, it, base, e)}
       <div class="ov-grid" data-stepper="fill">${ovFields(it, slot, base).map(([k, l, lo, hi]) => `<label class="field"><span class="field__label">${l}${hi != null ? ` <small class="muted">(${lo}–${hi})</small>` : ""}</span><input class="ov" data-k="${k}" type="number" step="1" ${lo != null ? `min="${lo}"` : ""} value="${k === "critDmg" || k === "critRate" ? Math.round((base[k] ?? 0) * 100) : base[k] ?? 0}"></label>`).join("")}<label class="field"><span class="field__label">Upgrade slots</span><input id="ov-slots" type="number" min="0" max="12" value="${slots ?? ""}" placeholder="?"></label></div>
     </div></section>`;
