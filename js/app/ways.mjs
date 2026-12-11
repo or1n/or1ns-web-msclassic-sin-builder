@@ -12,7 +12,7 @@ const hubIdOf = (i) => i.hubId || i.live?.hubId || null;
 const destroyOf = (tier) => CAT_TIERS.find((t) => t.tier === tier)?.destroyOnFail ?? 0;   // chaos: 50% on failure (henesys.gg item pages)
 
 /** host: element; kb, S: the builder's knowledge and state; canWear(item, slot); budgetLeft: mesos still free. */
-export async function renderWays(host, { kb, S, canWear, budgetLeft, perSlot = 5 }) {
+export async function renderWays(host, { kb, S, canWear, budgetLeft, perSlot = Infinity }) {   // every item this character can wear in a slot is priced (was: only the 5 highest-level ones)
   host.onclick = (e) => { const b = e.target.closest("[data-asks]"); if (b) showAsks(b); };
   host.innerHTML = `<p class="small muted">Pricing every way to add damage from the hub's market data…</p>`;
   const b = computeBuild(kb, S), model = damageModel(kb, S), totals = gearTotals(b);

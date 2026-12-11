@@ -48,7 +48,7 @@ export async function loadAll(log = () => {}) {
   // The site's own sub-category decides the slot (the hub may have saved Dark Pilfer under "Equip" and Dark Cleave under "Claw").
   const subOf = new Map();
   let ALL = [];
-  try { ALL = (await hub("/api/items?limit=4000", { ttl: 60000 })).items; for (const h of ALL) if (h.site_sub) subOf.set(h.id, h.site_sub); } catch { /* optional */ }
+  try { ALL = (await hub("/api/items?limit=20000", { ttl: 60000 })).items; for (const h of ALL) if (h.site_sub) subOf.set(h.id, h.site_sub); } catch { /* optional */ }
   const SLOT_OF_SUB = Object.fromEntries(Object.entries(SLOT_CATEGORY).map(([slot, cat]) => [cat.toLowerCase(), slot]));
   const bySlot = {};
   try {
