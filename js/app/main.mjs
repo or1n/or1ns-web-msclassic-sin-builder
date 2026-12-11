@@ -14,6 +14,7 @@ import { mountVariantPanel } from "/shared/js/variant-panel.mjs";
 import { weaponHit, againstMob, hitsToKill, levelScale } from "/formulas/damage.mjs";
 import { parseMarketExport } from "/formulas/sin/math.mjs";
 import { renderPlanner } from "./planner-view.mjs";
+import { renderWays } from "./ways.mjs";
 import { hubPost } from "../../../../../shared/js/hub.mjs";
 import { avatarSrc, suggestNames, SKINS, lookPieces, fetchLookNames, lookColor, lookName, lookIcon, hairBase, hairColor, faceBase, faceColor } from "./avatar.mjs";
 import { esc, fmt, meso, pct, signed, ago, ageClass, tile, chip, statusChip, table, bindSort, statChips } from "./ui.mjs";
@@ -235,6 +236,7 @@ function renderBuildNow() {
         <input id="budget-range" class="range" type="range" min="0" max="100" step="1" value="${Math.round(Math.log10(Math.max(1, budgetK)) / 5 * 100)}" aria-label="Budget slider (1K to 100M)"><div class="small muted">Slide between 1K and 100M meso</div>
         <div class="cluster">${[1000, 5000, 10000, 25000, 50000, 100000].map((k) => `<button type="button" class="btn btn--sm bud-q" data-k="${k}">${k >= 1000 ? k / 1000 + "M" : k + "K"}</button>`).join("")}</div></div>`, { sub: `items ${meso(b.cost.items)} · scrolls ${meso(b.cost.scrolls)} · stars ${meso(b.cost.stars)}. The builder below spends this budget.` })}
     <div id="planner" class="planner"></div>
+    <details id="ways-box" class="more tile-surface pad"${S.waysOpen ? " open" : ""}><summary>Every way to add damage, slot by slot (market prices)</summary><div id="ways"></div></details>
     <details id="bargains-box" class="more tile-surface pad"><summary>Bargain finder: cheapest thief gear by one stat</summary><div id="bargains"></div></details>`;
   pin();
   const ch = $("#citizen-host"); if (ch) { ch.innerHTML = citizenBoxHtml(); bindCitizenBox(ch, () => { repriceScrolls(D); PLAN.sig = ""; renderBuild(); }); }
@@ -262,6 +264,7 @@ function renderBuildNow() {
     S.character.baseDex = baseDex; S.character.baseLuk = Math.max(4, total - baseDex - c.baseStr - c.baseInt); save(); renderBuild();
   });
   $("#budget-range")?.addEventListener("input", (e) => { const k = Math.round(Math.pow(10, Number(e.target.value) / 100 * 5)); $("#budget").value = k; }); $("#budget-range")?.addEventListener("change", (e) => { S.budget = Math.round(Math.pow(10, Number(e.target.value) / 100 * 5)) * 1000; save(); renderBuild(); });
+  { const box = $("#ways-box"), draw = () => renderWays($("#ways"), { kb: D.kb, S, canWear, budgetLeft: left }); box?.addEventListener("toggle", () => { S.waysOpen = box.open; save(); if (box.open) draw(); }); if (box?.open) draw(); }
   $("#budget").addEventListener("change", (e) => { S.budget = Math.max(1, Number(e.target.value) || 1) * 1000; save(); renderBuild(); });
   host.querySelectorAll(".bud-q").forEach((bt) => bt.addEventListener("click", () => { S.budget = Number(bt.dataset.k) * 1000; save(); renderBuild(); }));
 
