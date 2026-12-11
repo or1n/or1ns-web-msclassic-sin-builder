@@ -15,6 +15,8 @@ import { weaponHit, againstMob, hitsToKill, levelScale } from "/formulas/damage.
 import { parseMarketExport } from "/formulas/sin/math.mjs";
 import { renderPlanner } from "./planner-view.mjs";
 import { renderWays } from "./ways.mjs";
+import { SKILLS, skillEffects } from "/formulas/sin/skills.mjs";
+import { avoidFromStats } from "/formulas/game-formulas.mjs";
 import { hubPost } from "../../../../../shared/js/hub.mjs";
 import { avatarSrc, suggestNames, SKINS, lookPieces, fetchLookNames, lookColor, lookName, lookIcon, hairBase, hairColor, faceBase, faceColor } from "./avatar.mjs";
 import { esc, fmt, meso, pct, signed, ago, ageClass, tile, chip, statusChip, table, bindSort, statChips } from "./ui.mjs";
@@ -44,7 +46,7 @@ const save = () => {
 };
 
 const S = Object.assign({ character: {}, equips: {}, stars: { id: "wolbi", sets: 5 }, starsCustom: {}, budget: 10000000, selected: "claw", planBudget: 10 }, load() || {});
-let BUFFS = [];       // potions, food and blessings with effect, duration, conflicts, shops and drops (hub /api/buffs, from meowdb + cozy.markets)
+let BUFFS = [], SKILLICON = {};       // potions, food and blessings with effect, duration, conflicts, shops and drops (hub /api/buffs, from meowdb + cozy.markets)
 let CATALOG = null;     // faces and hairs of the appearance catalogue (msclassicfashion.com, via the hub)
 let AVAIL = null;      // hair and face styles you can get today (msclassicfashion.com, via the hub)
 let LOOKS = null;      // every skin, hair and face id the msclassicfashion.com index can draw (data/knowledge/looks.json)
@@ -78,6 +80,8 @@ function avatarUrl() {
   return "https://maplestory.io/api/character/" + encodeURIComponent(parts.map((p) => JSON.stringify(p)).join(",")) + "/stand1/0?showears=false&resize=2";
 }
 
+const buffVal = (k) => { const bf = BUFFS.find((x) => String(x.id) === String((S.buffs || {})[k])); return bf ? Number(buffEffect(bf, k)?.value) || 0 : 0; };
+const bare = (_title, body, o = {}) => `${o.sub ? `<p class="small muted">${o.sub}</p>` : ""}${body}`;   // inside the "Budget and builder" tile: no tile of its own
 function statRows(b) {
   const c = charOf();
   const totalAp = c.startPoints + c.apPerLevel * (c.level - 1);          // every character starts with 25 points and gets 5 per level
@@ -101,7 +105,9 @@ function statRows(b) {
     { kind: "blue", label: "DEX", value: fmt(b.dex), note: "total" },
     { kind: "blue", label: "INT", value: fmt(c.baseInt + g.int), note: "total" },
     { kind: "blue", label: "LUK", value: fmt(b.luk, 1), note: "total" },
-    { kind: "blue", label: "ACC", value: fmt(totalAccuracy({ dex: b.dex, level: c.level, luk: b.luk, direct: g.acc || 0, nimbleBody: 15 })), note: "with Nimble Body" },
+    { kind: "blue", label: "ACC", value: fmt(totalAccuracy({ dex: b.dex, level: c.level, luk: b.luk, direct: (g.acc || 0) + buffVal("acc"), nimbleBody: c.skillFx?.acc ?? 0 })), note: `Nimble Body +${c.skillFx?.acc ?? 0}${buffVal("acc") ? `, buff +${buffVal("acc")}` : ""}` },
+    { kind: "blue", label: "AVOID", value: fmt(avoidFromStats(b.luk, b.dex) + (c.skillFx?.avoid ?? 0) + buffVal("avoid")), note: "stats, Nimble Body and buff" },
+    { kind: "blue", label: "SPEED / JUMP", value: `+${(c.skillFx?.hasteSpeed ?? 0) + buffVal("speed")} / +${(c.skillFx?.hasteJump ?? 0) + buffVal("jump")}`, note: "Haste and buffs" },
     { kind: "pink", label: "AVG / THROW", value: fmt(b.avg, 1), note: `${fmt(b.min, 0)} – ${fmt(b.max, 0)}, crit-weighted` },
     ...damageTiles(b, c),
     { kind: "blue", label: "W.ATK", value: fmt(b.watk, 1), note: b.starWatk ? `${b.starWatk} from stars` : "" },
@@ -144,19 +150,33 @@ function starPiece(s) {
 }
 
 // ---------- buffs: one dropdown per effect; buffs that share a slot cannot be used together ----------
-const BUFF_GROUPS = [["ap", "Attack power"], ["critRate", "Critical rate"], ["critDmg", "Critical damage"], ["acc", "Accuracy"], ["avoid", "Avoidability"], ["speed", "Speed"], ["jump", "Jump"]];   // magic attack is in the data, not here: a Sin does not use it
+const BUFF_GROUPS = [["ap", "Attack"], ["critRate", "Crit rate"], ["critDmg", "Crit damage"], ["acc", "Accuracy"], ["avoid", "Avoid"], ["speed", "Speed"], ["jump", "Jump"], ["wdef", "Defense (pies)"]];   // magic attack is in the data, not here: a Sin does not use it
 const buffEffect = (bf, stat) => bf.effects.find((e) => e.stat === stat);
+const SKILL_DEFAULT = { nimbleBody: 0, keenEyes: 0, luckySeven: 0, clawMastery: 20, criticalThrow: 30, haste: 0 };
+const skillLevels = () => ({ ...SKILL_DEFAULT, ...(S.character?.skills || {}) });
 function applyBuffs() {
   const c = (S.character = S.character || {}), sel = S.buffs || {};
   const val = (stat) => { const bf = BUFFS.find((x) => String(x.id) === String(sel[stat])); return bf ? buffEffect(bf, stat)?.value ?? 0 : null; };
-  c.apBuff = val("ap");                               // null = the older warrior potion / cider switches
+  c.apBuff = val("ap") ?? 0;
   c.buffCritRate = (val("critRate") ?? 0) / 100; c.buffCritDmg = (val("critDmg") ?? 0) / 100;
+  // skills: Claw Mastery gives the attack power and the mastery, Critical Throw the crit; the rest is shown with the stats
+  const fx = skillEffects(skillLevels());
+  c.mastery = fx.attackPower; c.clawMasteryFactor = fx.masteryFactor; c.critSkill = true; c.critRate = fx.critRate; c.critDmg = fx.critDmg;
+  c.apPerLevel = 5; c.skillFx = fx;
 }
-function buffGroupsHtml() {
+function skillRowsHtml(job) {
+  const lv = skillLevels();
+  return Object.entries(SKILLS).filter(([, k]) => k.job === job).map(([id, k]) => { const ic = SKILLICON[k.name]; const fx = skillEffects({ [id]: lv[id] });
+    const what = { nimbleBody: `ACC +${fx.acc}, avoid +${fx.avoid}`, keenEyes: `range +${fx.range} px`, luckySeven: `${fx.luckySevenPct}% a star`, clawMastery: `attack +${fx.attackPower}, mastery ${fx.masteryLevel}, retrieve ${Math.round(fx.retrieval * 100)}%`, criticalThrow: `crit ${Math.round(fx.critRate * 100)}%, +${Math.round(fx.critDmg * 100)}% damage`, haste: `speed +${fx.hasteSpeed}, jump +${fx.hasteJump}` }[id];
+    return `<label class="skill-row">${ic ? `<img src="${esc(ic)}" alt="">` : "<span></span>"}<span><b class="small">${esc(k.name)}</b><br><span class="small muted">${esc(what)}</span></span><input class="skill-lv" data-skill="${id}" type="number" min="0" max="${k.max}" value="${lv[id]}" title="Level 0 to ${k.max}"></label>`; }).join("");
+}
+function buffColsHtml() {
   const sel = S.buffs || {};
   const chosen = BUFF_GROUPS.map(([k]) => BUFFS.find((x) => String(x.id) === String(sel[k]))).filter(Boolean);
   const clash = []; for (const a of chosen) for (const b of chosen) if (a.id < b.id && (a.conflicts_with || []).some((n) => n.toLowerCase() === b.name.toLowerCase())) clash.push(`${a.name} and ${b.name}`);
-  return BUFF_GROUPS.map(([k, label]) => { const opts = BUFFS.filter((x) => buffEffect(x, k)); if (!opts.length) return ""; return `<label class="field"><span class="field__label">${label}</span><select data-buff="${k}"><option value="">None</option>${opts.map((x) => `<option value="${x.id}"${String(sel[k]) === String(x.id) ? " selected" : ""}>${esc(x.name)} +${buffEffect(x, k).value}${["critRate", "critDmg"].includes(k) ? "%" : ""} · ${x.duration_min} min${x.price != null ? " · " + meso(x.price) : ""}</option>`).join("")}</select></label>`; }).join("") + (clash.length ? `<p class="small neg">These cannot be used together (they share a buff slot): ${esc(clash.join("; "))}. The last one used replaces the first.</p>` : "");
+  const groups = BUFF_GROUPS.map(([k, label]) => { const opts = BUFFS.filter((x) => buffEffect(x, k)); if (!opts.length) return ""; return `<div class="field"><span class="field__label">${label}</span><div class="icon-toggles">${opts.map((x) => `<button type="button" class="icon-toggle" data-buff="${k}" data-id="${x.id}" aria-pressed="${String(sel[k]) === String(x.id)}" title="${esc(x.name)}: ${k === "wdef" ? "DEF" : label} +${buffEffect(x, k).value}${k === "critRate" || k === "critDmg" ? "%" : ""}${x.duration_min ? `, ${x.duration_min} min` : ""}">${x.icon_url ? `<img src="${esc(x.icon_url)}" alt="${esc(x.name)}">` : esc(x.name.slice(0, 2))}</button>`).join("")}</div></div>`; }).filter(Boolean);
+  const half = Math.ceil(groups.length / 2);
+  return { a: groups.slice(0, half).join(""), b: groups.slice(half).join(""), clash: clash.length ? `Cannot be used together: ${clash.join("; ")}.` : "" };
 }
 /** Gear you already own is not paid for again; selling it when you replace it adds its price to the budget. */
 function sellOwned(slot) { const e = S.equips[slot]; if (!e?.owned) return; const it = itemById(D.kb, e.item); if (it?.price) S.credit = (S.credit || 0) + it.price; }
@@ -224,25 +244,27 @@ function renderBuildNow() {
         <div class="bt bt--char"><header class="pp__head"><span>Character</span></header><section class="tile-surface avatar-tile"><div class="avatar-row"><img id="avatar" class="character-view" src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==" alt="Your character wearing the equipment" width="162" height="162"></div><datalist id="dl-hair"></datalist><datalist id="dl-face"></datalist><details class="citizen-details" id="stats-details" open><summary>Stats</summary><div id="statw"></div></details><details class="citizen-details" open><summary>Citizenship and crafting</summary><div id="citizen-host"></div></details></section></div>
       </div></section>
     <div class="build-mid">
-      ${tile("Buffs and skills", `<div class="form-grid">
-        <label class="field"><span class="field__label">Claw Mastery attack</span><input data-c="mastery" type="number" min="0" max="100" value="${c0().mastery}"></label>
-        <label class="field"><span class="field__label">AP per level</span><input data-c="apPerLevel" type="number" min="0" max="20" value="${c0().apPerLevel}"></label></div>
-        <div id="buff-groups" class="buff-groups"></div>
-        <label class="view-menu__check"><input type="checkbox" data-cb="critSkill"${c0().critSkill ? " checked" : ""}> Critical skill (crit rate ${pct(D.kb.character.base_crit_rate, 0)}, crit damage ${pct(D.kb.character.base_crit_dmg, 0)})</label>
-        <button id="auto-split" class="btn btn--sm" type="button" title="Keeps the DEX needed to wear the claw and clothes, puts every other point into LUK">Best LUK / DEX split</button>`, { sub: "Warrior potion and Cider values come from your spec sheet (attack power 30 = mastery 20 + potion 10)." })}
+      ${tile("Skills and buffs", `<div class="cols-4">
+        <div><h4 class="small">1st job (Thief)</h4>${skillRowsHtml(1)}</div>
+        <div><h4 class="small">2nd job (Assassin)</h4>${skillRowsHtml(2)}</div>
+        <div id="buff-col-a" class="buff-col"></div><div id="buff-col-b" class="buff-col"></div>
+      </div><div id="buff-clash" class="small text-warn"></div>
+        <button id="auto-split" class="btn btn--sm" type="button" title="Keeps the DEX needed to wear the claw and clothes, puts every other point into LUK">Best LUK / DEX split</button>`, { sub: "Skill levels set attack power, mastery, crit rate, crit damage, accuracy, avoid, speed and jump (meowdb.com skill pages). Click a buff's icon to use it; one per kind. AP: 5 a level." })}
     </div>
-    ${tile("Budget", `<div class="budget-row"><div class="kpis"><div class="kpi"><b>${meso(b.cost.total)}</b><small>spent</small></div><div class="kpi"><b>${meso(left)}</b><small>left</small></div>${S.credit ? `<div class="kpi"><b>+${meso(S.credit)}</b><small>from selling old gear</small></div>` : ""}</div>
+    ${tile("Budget and builder", `<div class="budget-row"><div class="kpis"><div class="kpi"><b>${meso(b.cost.total)}</b><small>spent</small></div><div class="kpi"><b>${meso(left)}</b><small>left</small></div>${S.credit ? `<div class="kpi"><b>+${meso(S.credit)}</b><small>from selling old gear</small></div>` : ""}</div>
         <label class="field"><span class="field__label">Budget in thousands (1K and up)</span><input id="budget" type="number" min="1" step="1" value="${budgetK}"></label>
         <input id="budget-range" class="range" type="range" min="0" max="100" step="1" value="${Math.round(Math.log10(Math.max(1, budgetK)) / 5 * 100)}" aria-label="Budget slider (1K to 100M)"><div class="small muted">Slide between 1K and 100M meso</div>
-        <div class="cluster">${[1000, 5000, 10000, 25000, 50000, 100000].map((k) => `<button type="button" class="btn btn--sm bud-q" data-k="${k}">${k >= 1000 ? k / 1000 + "M" : k + "K"}</button>`).join("")}</div></div>`, { sub: `items ${meso(b.cost.items)} · scrolls ${meso(b.cost.scrolls)} · stars ${meso(b.cost.stars)}. The builder below spends this budget.` })}
-    <div id="planner" class="planner"></div>
+        <div class="cluster">${[1000, 5000, 10000, 25000, 50000, 100000].map((k) => `<button type="button" class="btn btn--sm bud-q" data-k="${k}">${k >= 1000 ? k / 1000 + "M" : k + "K"}</button>`).join("")}</div></div><div id="planner" class="planner"></div>`, { sub: `items ${meso(b.cost.items)} · scrolls ${meso(b.cost.scrolls)} · stars ${meso(b.cost.stars)}. The plan below spends it.` })}
+    
     <details id="ways-box" class="more tile-surface pad"${S.waysOpen ? " open" : ""}><summary>Every way to add damage, slot by slot (market prices)</summary><div id="ways"></div></details>
     <details id="bargains-box" class="more tile-surface pad"><summary>Bargain finder: cheapest thief gear by one stat</summary><div id="bargains"></div></details>`;
   pin();
   const ch = $("#citizen-host"); if (ch) { ch.innerHTML = citizenBoxHtml(); bindCitizenBox(ch, () => { repriceScrolls(D); PLAN.sig = ""; renderBuild(); }); }
   renderStatWindow($("#statw"), { title: "", rows: statRows(b), onInput: statInput });
   host.querySelectorAll("[data-c]").forEach((i) => i.addEventListener("change", () => { S.character[i.dataset.c] = Number(i.value) || 0; save(); renderStatsOnly(); }));
-  const bg = $("#buff-groups"); if (bg) { bg.innerHTML = buffGroupsHtml(); bg.addEventListener("change", (e) => { const k = e.target.dataset.buff; if (!k) return; S.buffs = { ...(S.buffs || {}), [k]: e.target.value || null }; applyBuffs(); save(); renderBuild(); }); }
+  { const bc = buffColsHtml(); $("#buff-col-a").innerHTML = bc.a; $("#buff-col-b").innerHTML = bc.b; $("#buff-clash").textContent = bc.clash; }
+  host.querySelectorAll(".icon-toggle[data-buff]").forEach((bt) => bt.addEventListener("click", () => { const k = bt.dataset.buff; S.buffs = { ...(S.buffs || {}), [k]: String((S.buffs || {})[k]) === bt.dataset.id ? null : bt.dataset.id }; applyBuffs(); save(); renderBuild(); }));
+  host.querySelectorAll(".skill-lv").forEach((i) => i.addEventListener("change", () => { const k = i.dataset.skill; S.character.skills = { ...skillLevels(), [k]: Math.max(0, Math.min(SKILLS[k].max, Number(i.value) || 0)) }; applyBuffs(); save(); renderBuild(); }));
   host.querySelectorAll("[data-cb]").forEach((i) => i.addEventListener("change", () => { S.character[i.dataset.cb] = i.checked; save(); renderBuild(); }));
   const refreshAvatar = async () => {
     const look = S.look || {};
@@ -354,7 +376,7 @@ function renderBuildNow() {
         const old = document.createElement("div"); old.className = "plan-stale"; old.innerHTML = `<span>You changed something since this plan was built: it is out of date.</span> <button type="button" class="btn btn--primary plan-go" id="plan-go">Build again</button>`;
         pl.prepend(old);
       } else
-      pl.innerHTML = tile("Builder: what to wear at each budget", `<div class="plan-start"><p><strong>The plan is not worked out while you change things.</strong> Set your character, gear, stars and budget first; changing a stat or a piece does nothing slow. When you are ready, press Build: it compares every upgrade, every piece on the market and every scroll mix for this exact character, which takes a few seconds.</p><p class="small muted">${PLAN.nodes ? "You changed something since the last plan: the plan below is out of date until you build again." : "Nothing is built yet."}</p><button type="button" class="btn btn--primary plan-go" id="plan-go">Build</button></div>`);
+      pl.innerHTML = bare("", `<div class="plan-start"><p><strong>The plan is not worked out while you change things.</strong> Set your character, gear, stars and budget first; changing a stat or a piece does nothing slow. When you are ready, press Build: it compares every upgrade, every piece on the market and every scroll mix for this exact character, which takes a few seconds.</p><p class="small muted">${PLAN.nodes ? "You changed something since the last plan: the plan below is out of date until you build again." : "Nothing is built yet."}</p><button type="button" class="btn btn--primary plan-go" id="plan-go">Build</button></div>`);
       clearTimeout(planTimer); PLAN.io?.disconnect();
       const run = () => {
         if (!$("#planner")) return;
@@ -638,6 +660,7 @@ async function main() {
     if (h?.chars?.length) { const have = new Set((S.chars || []).map((c) => c.name)); S.chars = [...(S.chars || []), ...h.chars.filter((c) => !have.has(c.name))]; }
   } catch { /* hub off */ }
   try { BUFFS = (await hub("/api/buffs", { ttl: 60000 })).buffs || []; } catch { /* hub older than the buff data */ }
+  try { SKILLICON = Object.fromEntries(((await hub("/api/skills", { ttl: 600000 })).skills || []).filter((k) => /Thief|Assassin/.test(k.job)).map((k) => [k.name, k.icon_url])); } catch { /* icons are optional */ }
   try { CATALOG = await hub("/api/looks-catalog", { ttl: 300000 }); } catch { /* no catalogue yet */ }
   try { AVAIL = await hub("/api/looks-available", { ttl: 300000 }); } catch { /* no list yet: every look is shown */ }
   try { LOOKS = await (await fetch("/data/knowledge/looks.json", { cache: "no-store" })).json(); } catch { /* optional */ }
