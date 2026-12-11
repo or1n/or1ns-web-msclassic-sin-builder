@@ -15,7 +15,8 @@ import { weaponHit, againstMob, hitsToKill, levelScale } from "/formulas/damage.
 import { parseMarketExport } from "/formulas/sin/math.mjs";
 import { renderPlanner } from "./planner-view.mjs";
 import { renderWays } from "./ways.mjs";
-import { SKILLS, skillEffects, spTotals } from "/formulas/sin/skills.mjs";
+import { SKILLS, skillEffects } from "/formulas/sin/skills.mjs";
+import { loadSkillBuild, skillBuildHtml, bindSkillBuild, fitLevels } from "/shared/js/skill-build.mjs";
 import { avoidFromStats } from "/formulas/game-formulas.mjs";
 import { hubPost } from "../../../../../shared/js/hub.mjs";
 import { avatarSrc, suggestNames, SKINS, lookPieces, fetchLookNames, lookColor, lookName, lookIcon, hairBase, hairColor, faceBase, faceColor } from "./avatar.mjs";
@@ -46,7 +47,7 @@ const save = () => {
 };
 
 const S = Object.assign({ character: {}, equips: {}, stars: { id: "wolbi", sets: 5 }, starsCustom: {}, budget: 10000000, selected: "claw", planBudget: 10 }, load() || {});
-let BUFFS = [], SKILLICON = {}, SKILLLIST = [];       // potions, food and blessings with effect, duration, conflicts, shops and drops (hub /api/buffs, from meowdb + cozy.markets)
+let BUFFS = [], SKB = null;   // SKB: the character's skill build from the hub (/api/skill-build), shared with the Buff Watch       // potions, food and blessings with effect, duration, conflicts, shops and drops (hub /api/buffs, from meowdb + cozy.markets)
 let CATALOG = null;     // faces and hairs of the appearance catalogue (msclassicfashion.com, via the hub)
 let AVAIL = null;      // hair and face styles you can get today (msclassicfashion.com, via the hub)
 let LOOKS = null;      // every skin, hair and face id the msclassicfashion.com index can draw (data/knowledge/looks.json)
@@ -153,7 +154,14 @@ function starPiece(s) {
 const BUFF_GROUPS = [["ap", "Attack"], ["critRate", "Crit rate"], ["critDmg", "Crit damage"], ["acc", "Accuracy"], ["avoid", "Avoid"], ["speed", "Speed"], ["jump", "Jump"], ["wdef", "Defense (pies)"]];   // magic attack is in the data, not here: a Sin does not use it
 const buffEffect = (bf, stat) => bf.effects.find((e) => e.stat === stat);
 const SKILL_DEFAULT = { nimbleBody: 0, keenEyes: 0, luckySeven: 0, clawMastery: 20, criticalThrow: 30, haste: 0 };
-const skillLevels = () => ({ ...SKILL_DEFAULT, ...(S.character?.skills || {}) });
+const idOfName = (name) => Object.entries(SKILLS).find(([, k]) => k.name === name)?.[0];
+// levels by name; an old save (levels by id) is read once into names
+function skillNames() {
+  const c = (S.character = S.character || {});
+  if (!c.skillNames) { const old = { ...SKILL_DEFAULT, ...(c.skills || {}) }; c.skillNames = Object.fromEntries(Object.entries(old).filter(([id, v]) => SKILLS[id] && v).map(([id, v]) => [SKILLS[id].name, v])); }
+  return c.skillNames;
+}
+const skillLevels = () => { const n = skillNames(), out = { ...SKILL_DEFAULT }; for (const id of Object.keys(SKILLS)) out[id] = Number(n[SKILLS[id].name]) || 0; return out; };
 function applyBuffs() {
   const c = (S.character = S.character || {}), sel = S.buffs || {};
   const val = (stat) => { const bf = BUFFS.find((x) => String(x.id) === String(sel[stat])); return bf ? buffEffect(bf, stat)?.value ?? 0 : null; };
@@ -164,20 +172,21 @@ function applyBuffs() {
   c.mastery = fx.attackPower; c.clawMasteryFactor = fx.masteryFactor; c.critSkill = true; c.critRate = fx.critRate; c.critDmg = fx.critDmg;
   c.apPerLevel = 5; c.skillFx = fx;
 }
-// Every skill of the job (hub /api/skills, meowdb.com): the six that change damage or stats are worked out (SKILLS), the rest only count their points.
-const skillKey = (name) => Object.entries(SKILLS).find(([, k]) => k.name === name)?.[0] || "x:" + name;
-const jobSkills = (job) => {
-  const list = SKILLLIST.filter((k) => (job === 1 ? k.job === "Thief" : k.job === "Assassin"));
-  return list.length ? list.map((k) => ({ id: skillKey(k.name), name: k.name, max: Number(k.max_level) || SKILLS[skillKey(k.name)]?.max || 20 })) : Object.entries(SKILLS).filter(([, k]) => k.job === job).map(([id, k]) => ({ id, name: k.name, max: k.max }));
-};
-const spUsed = (job, lv = skillLevels()) => jobSkills(job).reduce((a, k) => a + (Number(lv[k.id]) || 0), 0);
-function skillRowsHtml(job) {
-  const lv = skillLevels(), total = spTotals(charOf().level)[job], used = spUsed(job, lv), left = total - used;
-  const head = `<h4 class="small skill-head">${job === 1 ? "1st job (Thief)" : "2nd job (Assassin)"} <span class="${left < 0 ? "neg" : "muted"}">SP ${used} of ${total}${left > 0 ? `, ${left} left` : left < 0 ? `, ${-left} too many` : ""}</span></h4>`;
-  return head + jobSkills(job).map(({ id, name, max }) => { const ic = SKILLICON[name]; const fx = SKILLS[id] ? skillEffects({ [id]: lv[id] }) : null;
-    const what = fx ? { nimbleBody: `ACC +${fx.acc}, avoid +${fx.avoid}`, keenEyes: `range +${fx.range} px`, luckySeven: `${fx.luckySevenPct}% a star`, clawMastery: `attack +${fx.attackPower}, mastery ${fx.masteryLevel}, retrieve ${Math.round(fx.retrieval * 100)}%`, criticalThrow: `crit ${Math.round(fx.critRate * 100)}%, +${Math.round(fx.critDmg * 100)}% damage`, haste: `speed +${fx.hasteSpeed}, jump +${fx.hasteJump}` }[id] : "no damage effect";
-    const cap = Math.min(max, (Number(lv[id]) || 0) + Math.max(0, left));
-    return `<label class="skill-row">${ic ? `<img src="${esc(ic)}" alt="">` : "<span></span>"}<span class="skill-row__text"><b class="small">${esc(name)}</b><br><span class="small muted">${esc(what)}</span></span><input class="skill-lv" data-skill="${esc(id)}" data-job="${job}" type="number" min="0" max="${cap}" value="${Number(lv[id]) || 0}" title="Level 0 to ${max}; ${Math.max(0, left)} SP left for this job" aria-label="${esc(name)} level"></label>`; }).join("");
+// What a skill does to this build (the six the damage maths knows); the shared table shows it under the skill's name.
+function skillEffectText(s, v) {
+  const id = idOfName(s.name); if (!id) return "";
+  const fx = skillEffects({ [id]: v });
+  return { nimbleBody: `ACC +${fx.acc}, avoid +${fx.avoid}`, keenEyes: `range +${fx.range} px`, luckySeven: `${fx.luckySevenPct}% a star`, clawMastery: `attack +${fx.attackPower}, mastery ${fx.masteryLevel}, retrieve ${Math.round(fx.retrieval * 100)}%`, criticalThrow: `crit ${Math.round(fx.critRate * 100)}%, +${Math.round(fx.critDmg * 100)}% damage`, haste: `speed +${fx.hasteSpeed}, jump +${fx.hasteJump}` }[id] || "";
+}
+// the build for the character's job and level; a new level means new SP, so it is fetched again (cached by the shared module)
+async function ensureSkillBuild() {
+  const job = charOf().job || "Assassin", lvl = charOf().level;
+  if (SKB && SKB.job === job && SKB.level === Number(lvl)) return false;
+  try { SKB = await loadSkillBuild(job, lvl); return true; } catch { return false; }
+}
+function skillsBoxHtml() {
+  if (!SKB) return `<p class="small muted">Skills load from the hub…</p>`;
+  return skillBuildHtml(SKB, skillNames(), { effect: skillEffectText });
 }
 function buffColsHtml() {
   const sel = S.buffs || {};
@@ -251,16 +260,16 @@ function renderBuildNow() {
         <div id="eq" class="bt bt--eq"></div>
         <div id="slot-detail" class="bt bt--edit"></div>
         <div class="bt bt--char"><header class="pp__head"><span>Character</span></header><section class="tile-surface avatar-tile"><div class="avatar-row"><img id="avatar" class="character-view" src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==" alt="Your character wearing the equipment" width="162" height="162"></div><datalist id="dl-hair"></datalist><datalist id="dl-face"></datalist><details class="citizen-details" id="stats-details" open><summary>Stats</summary><div id="statw"></div></details><details class="citizen-details" open><summary>Citizenship and crafting</summary><div id="citizen-host"></div></details></section></div>
+      </div>
+      <div class="build-top__skills" aria-label="Skills and buffs">
+        <header class="pp__head"><span>Skills</span><span class="small muted">SP per job at your level · meowdb.com skill pages, through the hub</span></header>
+        <div id="skill-build">${skillsBoxHtml()}</div>
+        <header class="pp__head"><span>Buffs</span><span class="small muted">Click a buff's icon to use it; one per kind</span></header>
+        <div class="cols-4 cols-4--buffs"><div id="buff-col-a" class="buff-col"></div><div id="buff-col-b" class="buff-col"></div></div>
+        <div id="buff-clash" class="small text-warn"></div>
+        <button id="auto-split" class="btn btn--sm" type="button" title="Keeps the DEX needed to wear the claw and clothes, puts every other point into LUK">Best LUK / DEX split</button>
       </div></section>
     <section class="tile-surface" id="bargains-tile" aria-labelledby="bargains-h"><header class="tile__head"><h2 class="tile__title" id="bargains-h">Bargain finder</h2><p class="tile__sub">The cheapest thief gear by one stat in the hub's saved listings, with what each would do to your damage</p></header><div id="bargains" class="tile__body"></div></section>
-    <div class="build-mid">
-      ${tile("Skills and buffs", `<div class="cols-4">
-        <div class="skill-col">${skillRowsHtml(1)}</div>
-        <div class="skill-col">${skillRowsHtml(2)}</div>
-        <div id="buff-col-a" class="buff-col"></div><div id="buff-col-b" class="buff-col"></div>
-      </div><div id="buff-clash" class="small text-warn"></div>
-        <button id="auto-split" class="btn btn--sm" type="button" title="Keeps the DEX needed to wear the claw and clothes, puts every other point into LUK">Best LUK / DEX split</button>`, { sub: "Skill levels set attack power, mastery, crit rate, crit damage, accuracy, avoid, speed and jump (meowdb.com skill pages). Click a buff's icon to use it; one per kind. AP: 5 a level." })}
-    </div>
     ${tile("Budget and builder", `<div class="budget-row"><div class="kpis"><div class="kpi"><b>${meso(b.cost.total)}</b><small>spent</small></div><div class="kpi"><b>${meso(left)}</b><small>left</small></div>${S.credit ? `<div class="kpi"><b>+${meso(S.credit)}</b><small>from selling old gear</small></div>` : ""}</div>
         <label class="field"><span class="field__label">Budget in thousands (1K and up)</span><input id="budget" type="number" min="1" step="1" value="${budgetK}"></label>
         <input id="budget-range" class="range" type="range" min="0" max="100" step="1" value="${Math.round(Math.log10(Math.max(1, budgetK)) / 5 * 100)}" aria-label="Budget slider (1K to 100M)"><div class="small muted">Slide between 1K and 100M meso</div>
@@ -274,7 +283,8 @@ function renderBuildNow() {
   host.querySelectorAll("[data-c]").forEach((i) => i.addEventListener("change", () => { S.character[i.dataset.c] = Number(i.value) || 0; save(); renderStatsOnly(); }));
   { const bc = buffColsHtml(); $("#buff-col-a").innerHTML = bc.a; $("#buff-col-b").innerHTML = bc.b; $("#buff-clash").textContent = bc.clash; }
   host.querySelectorAll(".icon-toggle[data-buff]").forEach((bt) => bt.addEventListener("click", () => { const k = bt.dataset.buff; S.buffs = { ...(S.buffs || {}), [k]: String((S.buffs || {})[k]) === bt.dataset.id ? null : bt.dataset.id }; applyBuffs(); save(); renderBuild(); }));
-  host.querySelectorAll(".skill-lv").forEach((i) => i.addEventListener("change", () => { const k = i.dataset.skill, job = Number(i.dataset.job), lv = skillLevels(), max = jobSkills(job).find((x) => x.id === k)?.max ?? 0; const room = spTotals(charOf().level)[job] - spUsed(job, lv) + (Number(lv[k]) || 0); S.character.skills = { ...lv, [k]: Math.max(0, Math.min(max, room, Number(i.value) || 0)) }; applyBuffs(); save(); renderBuild(); }));   // never more than the job's SP
+  if (SKB) bindSkillBuild($("#skill-build"), SKB, skillNames, (lv) => { S.character.skillNames = lv; applyBuffs(); save(); renderBuild(); });   // never more than the job's SP
+  ensureSkillBuild().then((got) => { if (got) { S.character.skillNames = fitLevels(SKB, skillNames()); renderBuild(); } });
   host.querySelectorAll("[data-cb]").forEach((i) => i.addEventListener("change", () => { S.character[i.dataset.cb] = i.checked; save(); renderBuild(); }));
   const refreshAvatar = async () => {
     const look = S.look || {};
@@ -672,7 +682,7 @@ async function main() {
     if (h?.chars?.length) { const have = new Set((S.chars || []).map((c) => c.name)); S.chars = [...(S.chars || []), ...h.chars.filter((c) => !have.has(c.name))]; }
   } catch { /* hub off */ }
   try { BUFFS = (await hub("/api/buffs", { ttl: 60000 })).buffs || []; } catch { /* hub older than the buff data */ }
-  try { SKILLLIST = ((await hub("/api/skills", { ttl: 600000 })).skills || []).filter((k) => /Thief|Assassin/.test(k.job)); SKILLICON = Object.fromEntries(SKILLLIST.map((k) => [k.name, k.icon_url])); } catch { /* icons are optional */ }
+  await ensureSkillBuild();
   try { CATALOG = await hub("/api/looks-catalog", { ttl: 300000 }); } catch { /* no catalogue yet */ }
   try { AVAIL = await hub("/api/looks-available", { ttl: 300000 }); } catch { /* no list yet: every look is shown */ }
   try { LOOKS = await (await fetch("/data/knowledge/looks.json", { cache: "no-store" })).json(); } catch { /* optional */ }
