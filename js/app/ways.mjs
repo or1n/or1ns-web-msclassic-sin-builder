@@ -23,12 +23,23 @@ export async function renderWays(host, { kb, S, canWear, budgetLeft, perSlot = 5
     const cands = kb.items.filter((i) => i.slot === slot && hubIdOf(i) && !i.variantOf && canWear(i, slot)).sort((x, y) => (y.level ?? 0) - (x.level ?? 0));
     const seen = new Set(), pick = [];
     for (const i of [worn, ...cands]) { const h = i && hubIdOf(i); if (h && !seen.has(h) && pick.length < perSlot) { seen.add(h); pick.push(i); } }
-    const candidates = await Promise.all(pick.map(async (i) => ({ name: i.name, hubId: hubIdOf(i), base: i.base || {}, books: await books(hubIdOf(i)) })));
+    const candidates = await Promise.all(pick.map(async (i) => ({ name: i.name, hubId: hubIdOf(i), base: i.base || {}, req: i.req || {}, books: await books(hubIdOf(i)) })));
     const wornInfo = worn ? { name: worn.name, stats: { watk: part?.watk, luk: part?.luk, dex: part?.dex, str: part?.str, critRate: part?.critRate, critDmg: part?.critDmg }, slotsLeft: slotsLeft(kb, slot, e), resale: e?.owned ? resaleOf(worn.price) : num(worn.price) } : null;
     all.push(...slotWays({ model, totals, slot, worn: wornInfo, scrollsByStat, candidates }));
   }
-  const ways = all.filter((w) => w.damage > 0.5);
-  const plan = fillBudget(ways, Math.max(0, budgetLeft));
+  // a piece bought with its real roll must still leave enough STR / DEX / LUK / INT for every other worn piece (claw, clothes)
+  const ways = all.filter((w) => w.damage > 0.5 && (!w.piece || canWear({ name: w.what, base: w.piece, req: w.req || {} }, w.slot)));
+  // the picks together: put every new piece on (with its real roll), then every worn piece must still meet its STR / DEX / LUK / INT
+  const fits = (picks) => {
+    const eq = { ...(S.equips || {}) };
+    for (const w of picks) if (w.piece && w.hubId) { if (w.slot === "overall") { delete eq.top; delete eq.bottom; } if (w.slot === "top" || w.slot === "bottom") delete eq.overall; eq[w.slot] = { item: "hub-" + w.hubId, scrolls: {}, override: { base: w.piece, slots: 0 } }; }
+    const st = { ...S, equips: eq };
+    return Object.entries(eq).every(([sl, e]) => { const it = itemById(kb, e.item); return !it || canWear({ ...it, level: null, job: null, gender: null, base: { ...(it.base || {}), ...(e.override?.base || {}) } }, sl, st); });
+  };
+  const plan = fillBudget(ways, Math.max(0, budgetLeft), fits);
+  // buy order: each step on its own must keep everything wearable (the DEX pieces before the piece that loses DEX)
+  { const rest = [...plan.pick], order = []; while (rest.length) { const i = rest.findIndex((w) => fits([...order, w])); order.push(...rest.splice(i < 0 ? 0 : i, 1)); } plan.order = order;
+    plan.dependsOn = order.map((w, k) => (w.piece && k > 0 && !fits([w]) ? k : null)); }
   const cols = [
     { key: "slot", label: "Slot" }, { key: "kind", label: "Way" },
     { key: "what", label: "What", cell: (w) => `${esc(w.what)}${w.note ? `<br><span class="small muted">${esc(w.note)}</span>` : ""}${w.hubId && w.want ? `<br><button type="button" class="btn btn--sm btn--ghost" data-asks="${w.hubId}" data-stat="${esc(w.want.stat)}" data-value="${w.want.value}" data-slots="${w.want.slots ?? ""}">Listed now</button><div class="asks-now"></div>` : ""}` },
@@ -36,7 +47,7 @@ export async function renderWays(host, { kb, S, canWear, budgetLeft, perSlot = 5
     { key: "cost", label: "Net cost", num: true, title: "Buy price and expected scroll spend, less what you get back for the piece it replaces", cell: (w) => meso(w.cost) },
     { key: "perM", label: "Damage per 1M", num: true, cell: (w) => (w.perM === Infinity ? "free" : fmt(w.perM, 1)) },
   ];
-  host.innerHTML = `<p class="small">With ${meso(budgetLeft)} left: ${plan.pick.length ? `${plan.pick.map((w) => esc(w.what)).join("; ")}, for about +${fmt(plan.damage, 0)} average damage (${meso(plan.spent)}).` : "nothing on the market adds damage within it."}</p>
+  host.innerHTML = `<p class="small">With ${meso(budgetLeft)} left: ${plan.pick.length ? `${plan.order.map((w, k) => `${k + 1}. ${esc(w.what)}${plan.dependsOn[k] ? ` <span class="muted">(only after the steps before it: alone it drops a stat under what your gear needs)</span>` : ""}`).join("; ")}, for about +${fmt(plan.damage, 0)} average damage (${meso(plan.spent)}).` : "nothing on the market adds damage within it."}</p>
     ${table({ columns: cols, rows: ways, sort: { key: "perM", dir: -1 }, empty: "No way found: scan the slots' items on cozy.markets first." })}
     <p class="small muted">“Listed now” shows who sells exactly that roll right now. Damage: this build's own formula. Prices: clean asks and sales of the last 30 days (hub), scroll prices from the market; chaos counts the item it can destroy. Bargains: listed at least 15% under what that exact roll sold for (3+ sales).</p>`;
 }
