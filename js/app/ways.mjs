@@ -1,6 +1,6 @@
 // "Every way to add damage": slot by slot, from the hub's market data (clean variants, sold prices) and the build's own damage formula.
 // The maths is the hub's (formulas/sin/ranking.mjs); this only gathers the inputs and draws the table.
-import { hub } from "/shared/js/hub.mjs";
+import { hub, hubPost } from "/shared/js/hub.mjs";
 import { esc, fmt, meso, table } from "/shared/js/bento.mjs";
 import { TIERS as CAT_TIERS } from "/shared/js/scrolls-catalog.mjs";
 import { slotWays, fillBudget, gearTotals, damageModel } from "/formulas/sin/ranking.mjs";
@@ -13,7 +13,11 @@ const destroyOf = (tier) => CAT_TIERS.find((t) => t.tier === tier)?.destroyOnFai
 
 /** host: element; kb, S: the builder's knowledge and state; canWear(item, slot); budgetLeft: mesos still free. */
 export async function renderWays(host, { kb, S, canWear, budgetLeft, perSlot = Infinity }) {   // every item this character can wear in a slot is priced (was: only the 5 highest-level ones)
-  host.onclick = (e) => { const b = e.target.closest("[data-asks]"); if (b) showAsks(b); };
+  host.onclick = async (e) => {
+    const g = e.target.closest("[data-gone]");
+    if (g) { g.disabled = true; await hubPost("/api/listing-flags", { item_id: Number(g.dataset.item), sig: g.dataset.gone, price: Number(g.dataset.price), reason: "unavailable" }); g.closest("li").remove(); BOOKS.delete(Number(g.dataset.item)); return; }   /* gone: never offered again */
+    const b = e.target.closest("[data-asks]"); if (b) showAsks(b);
+  };
   host.innerHTML = `<p class="small muted">Pricing every way to add damage from the hub's market data…</p>`;
   const b = computeBuild(kb, S), model = damageModel(kb, S), totals = gearTotals(b);
   const all = [];
@@ -60,6 +64,6 @@ async function showAsks(btn) {
   try {
     const r = await hub(`/api/listings?item_id=${id}`, { ttl: 0 }), key = stat === "critDmg" ? "critDamage" : stat;
     const match = (r.listings || []).filter((l) => { const st = l.stats?.st || l.stats || {}, v = Number(st[key] ?? st[stat] ?? 0), sl = l.slots ?? l.stats?.sl; return Math.abs(v - Number(value)) < 0.01 && (slots === "" || sl == null || Number(sl) === Number(slots)); }).sort((a, b) => a.price - b.price).slice(0, 8);
-    out.innerHTML = match.length ? `<ul class="small asks-list">${match.map((l) => `<li>${meso(l.price)} · ${l.shop ? esc(l.shop) : "shop ?"} · Ch ${l.channel ?? "?"}${l.room != null ? " room " + l.room : ""} · ${esc(ago(l.listed_at))}</li>`).join("")}</ul><span class="small muted">From the scan of ${esc(ago(r.scan?.captured_at))}.</span>` : `<span class="small muted">No listing with exactly this roll in the latest scan (${esc(ago(r.scan?.captured_at))}). Scan the item again to check.</span>`;
+    out.innerHTML = match.length ? `<ul class="small asks-list">${match.map((l) => `<li>${meso(l.price)} · ${l.shop ? esc(l.shop) : "shop ?"} · Ch ${l.channel ?? "?"}${l.room != null ? " room " + l.room : ""} · ${esc(ago(l.listed_at))} <button type="button" class="btn btn--sm btn--ghost" data-gone="${esc(l.sig)}" data-item="${id}" data-price="${l.price}" title="Not there any more: never offer this listing again">Gone</button></li>`).join("")}</ul><span class="small muted">From the scan of ${esc(ago(r.scan?.captured_at))}.</span>` : `<span class="small muted">No listing with exactly this roll in the latest scan (${esc(ago(r.scan?.captured_at))}). Scan the item again to check.</span>`;
   } catch (e) { out.innerHTML = `<span class="small neg">Could not read the listings: ${esc(e.message)}</span>`; }
 }
