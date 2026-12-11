@@ -268,7 +268,7 @@ function renderBuildNow() {
         <header class="pp__head"><span>Buffs</span><span class="small muted">Click a buff's icon to use it; one per kind</span></header>
         <div class="cols-4 cols-4--buffs"><div id="buff-col-a" class="buff-col"></div><div id="buff-col-b" class="buff-col"></div></div>
         <div id="buff-clash" class="small text-warn"></div>
-        <button id="auto-split" class="btn btn--sm" type="button" title="Keeps the DEX needed to wear the claw and clothes, puts every other point into LUK">Best LUK / DEX split</button>
+        <button id="auto-split" class="btn btn--sm" type="button" title="Keeps the DEX needed to wear the claw and clothes, puts every other point into LUK">Best LUK / DEX split</button><span id="split-msg" class="small muted" role="status" aria-live="polite"></span>
       </div></section>
     <section class="tile-surface" id="bargains-tile" aria-labelledby="bargains-h"><header class="tile__head"><h2 class="tile__title" id="bargains-h">Bargain finder</h2><p class="tile__sub">The cheapest thief gear by one stat in the hub's saved listings, with what each would do to your damage</p></header><div id="bargains" class="tile__body"></div></section>
     ${tile("Budget and builder", `<div class="budget-row"><div class="kpis"><div class="kpi"><b>${meso(b.cost.total)}</b><small>spent</small></div><div class="kpi"><b>${meso(left)}</b><small>left</small></div>${S.credit ? `<div class="kpi"><b>+${meso(S.credit)}</b><small>from selling old gear</small></div>` : ""}</div>
@@ -304,7 +304,10 @@ function renderBuildNow() {
   $("#auto-split").addEventListener("click", () => {
     const c = charOf(); const auto = computeBuild(D.kb, { ...S, character: { ...c, manual: false } });
     const total = c.startPoints + c.apPerLevel * (c.level - 1), baseDex = Math.max(4, auto.autoBaseDex);
-    S.character.baseDex = baseDex; S.character.baseLuk = Math.max(4, total - baseDex - c.baseStr - c.baseInt); save(); renderBuild();
+    const luk = Math.max(4, total - baseDex - c.baseStr - c.baseInt), was = { dex: c.baseDex, luk: c.baseLuk };
+    const msg = was.dex === baseDex && was.luk === luk ? `Already the best: ${baseDex} base DEX (what the claw and clothes need), ${luk} base LUK.` : `Moved: base DEX ${was.dex} → ${baseDex}, base LUK ${was.luk} → ${luk} (DEX kept at what the claw and clothes need).`;
+    S.character.baseDex = baseDex; S.character.baseLuk = luk; save(); renderBuild();
+    const m = $("#split-msg"); if (m) m.textContent = msg;
   });
   $("#budget-range")?.addEventListener("input", (e) => { const k = Math.round(Math.pow(10, Number(e.target.value) / 100 * 5)); $("#budget").value = k; }); $("#budget-range")?.addEventListener("change", (e) => { S.budget = Math.round(Math.pow(10, Number(e.target.value) / 100 * 5)) * 1000; save(); renderBuild(); });
   { const box = $("#ways-box"), draw = () => renderWays($("#ways"), { kb: D.kb, S, canWear, budgetLeft: left }); box?.addEventListener("toggle", () => { S.waysOpen = box.open; save(); if (box.open) draw(); }); if (box?.open) draw(); }
@@ -625,14 +628,14 @@ async function renderMarket() {
       const draw = () => { $("#hunt-out").innerHTML = rows.length ? table({ columns: [
         { key: "name", label: "Item", cell: (x) => `<span class="tt-row-icon">${x.icon_url ? `<img class="item-icon" src="${esc(hubUrl(x.icon_url))}" alt="">` : ""}<b>${esc(x.name)}</b></span>`, value: (x) => x.name },
         { key: "level", label: "Lv", num: true }, { key: "value", label: S.hunt.stat.toUpperCase(), num: true, cell: (x) => fmt(x.value ?? x.stat_value) },
-        { key: "stats", label: "Stats", title: "Every stat of this listing: slots left, attack, magic attack, accuracy, crit rate and damage", cell: (x) => { const L = { str: "STR", dex: "DEX", int: "INT", luk: "LUK", watk: "W.ATK", matk: "M.ATK", acc: "ACC", avoid: "AVOID", critRate: "Crit rate", critDamage: "Crit DMG", wdef: "W.DEF", mdef: "M.DEF", speed: "Speed", jump: "Jump" }, st = x.stats || {}; const s = Object.keys(L).filter((k) => Number.isFinite(st[k]) && st[k] !== 0).map((k) => `${L[k]} ${st[k]}`); if (x.slots != null) s.unshift(`Slots ${x.slots}`); return s.length ? `<small>${esc(s.join(" · "))}</small>` : "—"; }, value: () => 0 },
-        { key: "delta", label: "Your damage", num: true, title: "Average damage change if you swapped it in, counting every stat you would gain or lose", cell: (x) => (x.delta == null ? "—" : `<b class="${x.delta >= 0 ? "pos" : "neg"}">${x.delta >= 0 ? "+" : ""}${fmt(x.delta, 1)}</b>`) },
+        { key: "stats", label: "Stats", title: "Every stat of this listing: slots left, attack, magic attack, accuracy, crit rate and damage", cell: (x) => { const L = { str: "STR", dex: "DEX", int: "INT", luk: "LUK", watk: "W.ATK", matk: "M.ATK", acc: "ACC", avoid: "AVOID", critRate: "Crit rate", critDamage: "Crit DMG", wdef: "W.DEF", mdef: "M.DEF", speed: "Speed", jump: "Jump" }, st = x.stats || {}; const s = Object.keys(L).filter((k) => Number.isFinite(st[k]) && st[k] !== 0).map((k) => `${L[k]} ${st[k]}`); if (x.slots != null) s.unshift(`Slots ${x.slots}`); if (!s.length) return "—"; const h = Math.ceil(s.length / 2); return `<small>${esc(s.slice(0, h).join(" · "))}</small>${s.length > 1 ? `<br><small>${esc(s.slice(h).join(" · "))}</small>` : ""}`; }, value: () => 0 },
+        { key: "delta", label: "DMG +", num: true, title: "Average damage change if you swapped it in, counting every stat you would gain or lose", cell: (x) => (x.delta == null ? "—" : `<b class="${x.delta >= 0 ? "pos" : "neg"}">${x.delta >= 0 ? "+" : ""}${fmt(x.delta, 1)}</b>`) },
         { key: "price", label: "Price", num: true, cell: (x) => meso(x.price) },
         { key: "fc", label: "In 30 days", num: true, title: FORECAST_TITLE, cell: (x) => forecastCell(HFC.get(Number(x.item_id))), value: (x) => forecastSortValue(HFC.get(Number(x.item_id))) },
         { key: "shop", label: "Seller / shop", cell: (x) => `${x.shop ? "🏪 " + esc(x.shop) : '<span class="muted">unknown</span>'}${x.shop_title ? `<br><small class="muted">“${esc(x.shop_title)}”</small>` : ""}` },
         { key: "channel", label: "Where", cell: (x) => (x.channel != null ? "Ch " + x.channel : "—") + (x.room != null ? " · Room " + x.room : "") + (x.map_name && !/^free market\s*<\d+>$/i.test(String(x.map_name).trim()) ? "<br><small class=\"muted\">" + esc(x.map_name) + "</small>" : "") },
-        { key: "listed_at", label: "Listed", cell: (x) => (x.listed_at ? esc(ago(x.listed_at)) : "—") },
-        { key: "act", label: "", cell: (x, i) => `<button type="button" class="btn btn--sm btn--ghost" data-gone="${esc(x.sig)}" data-item="${x.item_id}" data-price="${x.price}" title="Gone, sold or fake: remove it for good">Unavailable</button>`, value: () => 0 },
+        { key: "listed_at", label: "Listed", cell: (x) => (x.listed_at ? `<small>${esc(ago(x.listed_at))}</small>` : "—") },
+        { key: "act", label: "", cell: (x, i) => `<button type="button" class="btn btn--sm btn--ghost" data-gone="${esc(x.sig)}" data-item="${x.item_id}" data-price="${x.price}" title="Gone, sold or fake: remove it for good" aria-label="Unavailable">✕</button>`, value: () => 0 },
       ], rows, sort: sorts.hunt }) : `<p class="empty">No saved listing has that stat at all. Scan this category first (Scroll Lab: “Scan the shown …”).</p>`; };
       draw(); bindSort($("#hunt-out"), sorts.hunt, draw);
       if (note) $("#hunt-out").insertAdjacentHTML("afterbegin", note);
