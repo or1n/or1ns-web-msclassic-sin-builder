@@ -611,7 +611,7 @@ async function renderMarket() {
     { sub: "Re-filters the scan already saved in the hub: no new page loads. To refresh the scan, use “Get new prices” in the bar above, or the scan buttons in Scroll Lab." });
   const run = async () => {
     S.hunt = { slots: Number($("#h-slots").value) || 0, clean: $("#h-clean").checked, category: $("#h-cat").value, stat: $("#h-stat").value, min: Number($("#h-min").value), maxLevel: Number($("#h-lvl").value), within: Number($("#h-win").value) }; save();
-    const q = (within) => new URLSearchParams({ ...(S.hunt.slots ? { slots: S.hunt.slots } : {}), ...(S.hunt.clean ? { clean: 1 } : {}), category: S.hunt.category, stat: S.hunt.stat, min: S.hunt.min, ...(within ? { within } : {}), maxLevel: S.hunt.maxLevel, job: "Thief", limit: 300 });   // thief and all-class gear only
+    const q = (within) => new URLSearchParams({ ...(S.hunt.slots ? { slots: S.hunt.slots } : {}), ...(S.hunt.clean ? { clean: 1 } : {}), category: S.hunt.category, stat: S.hunt.stat, min: S.hunt.min, ...(within ? { within } : {}), maxLevel: S.hunt.maxLevel, job: "Thief", limit: 5000 });   // thief and all-class gear only
     try {
       let r = await hub(`/api/hunt?${q(S.hunt.within * 60)}`, { ttl: 0 });   // the hub counts minutes; the box says hours
       let note = "";
@@ -707,7 +707,11 @@ async function main() {
   if (!D.kb) { $("#view-build").innerHTML = tile("Cannot start", `<p class="empty">The knowledge file is missing: ${esc(D.notes.join("; "))}</p>`); return; }
   D.starsBase = JSON.parse(JSON.stringify(D.kb.stars));
   status(D.hub.online ? "Hub connected." : "Hub is off: showing workbook data only.");
-  mountSourceBar($("#source-bar"), { label: "Prices", source: { name: "cozy.markets", url: "https://cozy.markets/items?cat=Equip" }, job: { kind: "list-prices", params: { url: "https://cozy.markets/items?sort=level&cat=Equip&job=Thief" } },
+  mountSourceBar($("#source-bar"), { label: "Prices", source: { name: "cozy.markets", url: "https://cozy.markets/items?cat=Equip" }, // every listing of every equip a Thief can wear (Thief and all-class pieces) up to the character's level: the builder, the ways
+    // and the bargain finder then see all of them, not only the list page's one price per item
+    job: async () => { const lv = charOf().level || 200, eq = (await hub("/api/equip", { ttl: 0 })).items || [];
+      const ids = eq.filter((h) => (h.level ?? 0) <= lv && (!h.job || /thief|any|beginner|all/i.test(h.job))).map((h) => h.id);
+      return { kind: "items-scan", params: { ids, url: "https://cozy.markets/items?cat=Equip" } }; },
     load: async () => { const o = await hub("/api/overview", { ttl: 5000 }); return { capturedAt: o.price_points?.newest || o.scans?.newest, count: o.items }; }, getLabel: "Get new prices" });
   $("#tabs")?.addEventListener("click", (e) => { const b = e.target.closest(".tab"); if (b) switchView(b.dataset.view); });
   $("#import-file").addEventListener("change", async (e) => {
