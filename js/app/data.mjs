@@ -23,7 +23,7 @@ export const SLOT_CATEGORY = { claw: "Claw", gloves: "Gloves", cape: "Cape", ear
 // The site's stat names → the builder's.
 const SITE_STAT = { watk: "watk", luk: "luk", dex: "dex", str: "str", int: "int", wdef: "wdef", mdef: "mdef", acc: "acc", avoid: "avoid", speed: "speed", jump: "jump" };
 
-const reqOf = (h) => { const g = (k) => h.stats?.[k]?.value ?? null; return { level: h.level ?? g("req_level"), str: g("req_str") ?? g("reqStr"), dex: g("req_dex") ?? g("reqDex"), int: g("req_int") ?? g("reqInt"), luk: g("req_luk") ?? g("reqLuk") }; };
+const reqOf = (h) => { const g = (k) => h.stats?.[k]?.value ?? null; return { level: h.level ?? g("req_level"), str: g("req_str") ?? g("reqStr"), dex: g("req_dex") ?? g("reqDex"), int: g("req_int") ?? g("reqInt"), luk: g("req_luk") ?? g("reqLuk"), fame: g("req_fame") ?? g("reqFame") ?? g("req_pop") }; };
 /** An item from the hub (site data) as a builder item. */
 function fromHub(slot, h) {
   const base = {};
