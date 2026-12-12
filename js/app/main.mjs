@@ -233,7 +233,7 @@ function damageTiles(b, c) {
 let rbFrame = 0, presetNote = "";
 // "Items to scan": its own block, kept across redraws and placed right under the Character builder (movable like every block)
 const POOL_PANEL = Object.assign(document.createElement("details"), { id: "scan-pool-panel", className: "tile-surface", open: true,
-  innerHTML: `<summary class="tile__head"><h2 class="tile__title">Items to scan</h2><p class="tile__sub" id="scan-pool-sum">pick the items "Get new prices" reads</p></summary><div class="tile__body" id="scan-pool"></div>` });
+  innerHTML: `<summary class="tile__head"><div><h2 class="tile__title">Items to scan</h2><p class="tile__sub" id="scan-pool-sum">pick the items "Get new prices" reads</p></div></summary><div class="tile__body" id="scan-pool"></div>` });
 const poolEl = (sel) => POOL_PANEL.querySelector(sel);
 function renderBuild() { if (rbFrame) return; rbFrame = 1; queueMicrotask(() => { rbFrame = 0; renderBuildNow(); }); }
 // A stat typed in the character's stat window: only the stat window, the item stats and the plan's "out of date" note are redrawn, never the whole view.
@@ -723,7 +723,10 @@ async function main() {
   const OTHER_WEAPON = /^(Dagger|One-Handed .*|Two-Handed .*|Polearm|Spear|Wand|Staff|Bow|Crossbow|Knuckle|Gun|Cash Weapon)$/;   /* a Sin fights with a claw: no other weapon */
   const canWear = (h) => !/^(Equip|Monster Drop|Quest Item|Gem)$/.test(h.site_sub || "") && !OTHER_WEAPON.test(h.site_sub || h.category || "") && forThief(h) && available(h);
   let pool = null, EQ = null;   /* the equip list, read once for the picker and the bar */
-  const equipList = async () => EQ || (EQ = (await hub("/api/equip", { ttl: 0 })).items || []);
+  // the equip list plus every throwing star: stars are Use items on the site, so the equip list alone misses most of them
+  const equipList = async () => EQ || (EQ = await (async () => { const eq = (await hub("/api/equip", { ttl: 0 })).items || [], have = new Set(eq.map((h) => h.id));
+    let stars = []; try { stars = ((await hub("/api/items?limit=20000", { ttl: 60000 })).items || []).filter((h) => h.site_sub === "Throwing Star" && !have.has(h.id)); } catch { /* hub older */ }
+    return [...eq.map((h) => (h.site_sub === "Throwing Star" ? { ...h, category: "Throwing Star" } : h)), ...stars.map((h) => ({ ...h, category: "Throwing Star" }))]; })());
   const poolSum = (ids) => { const el = poolEl("#scan-pool-sum"); if (el) el.textContent = ids.length ? `${ids.length} picked: "Get new prices" reads these and their scrolls` : `nothing picked: click items below, "Get new prices" reads only those`; };
   const panel = POOL_PANEL;
   try { if (localStorage.getItem("sin-builder.scanPoolOpen") === "0") panel?.removeAttribute("open"); } catch { /* blocked */ }
