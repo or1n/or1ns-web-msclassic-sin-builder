@@ -97,7 +97,7 @@ function statRows(b) {
   // where each gear bonus comes from, so the numbers can be checked piece by piece
   const src = (k) => b.parts.filter((p) => p[k]).map((p) => `${p.item.name} ${p[k] > 0 ? "+" : ""}${Math.round(p[k] * 100) / 100}`).join(", ") || "no gear gives this";
   return [
-    { kind: "pink", label: "GENDER", html: `<button type="button" class="gender-btn" id="gender-toggle" aria-pressed="${getGender() === "female"}" title="Click to switch between male and female">${getGender() === "female" ? "♀ Female" : "♂ Male"}</button>` },
+    { kind: "pink", label: "GENDER", view: html`<button type="button" class="gender-btn" id="gender-toggle" aria-pressed=${String(getGender() === "female")} title="Click to switch between male and female">${getGender() === "female" ? "♀ Female" : "♂ Male"}</button>` },
     { kind: "pink", label: "LEVEL", input: { id: "level", value: c.level, min: 1, max: 200 } },
     { kind: "pink", label: "JOB", value: D.kb.character.job },
     { kind: "pink", label: "AP LEFT", value: String(left), note: left < 0 ? "over by " + -left : `of ${totalAp} points` },
