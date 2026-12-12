@@ -22,7 +22,7 @@ import { loadSkillBuild, skillBuildHtml, bindSkillBuild, fitLevels } from "/shar
 import { avoidFromStats } from "/formulas/game-formulas.mjs";
 import { hubPost } from "../../../../../shared/js/hub.mjs";
 import { avatarSrc, suggestNames, SKINS, lookPieces, fetchLookNames, lookColor, lookName, lookIcon, hairBase, hairColor, faceBase, faceColor } from "./avatar.mjs";
-import { esc, fmt, meso, pct, signed, ago, ageClass, tile, chip, statusChip, table, bindSort, statChips } from "./ui.mjs";
+import { esc, fmt, meso, pct, signed, ago, ageClass, tile, chip, statusChip, bindSort, statChips } from "./ui.mjs";
 import { html, nothing, draw, fresh } from "/shared/js/view.mjs";
 import { tableView } from "/shared/js/table-view.mjs";
 import { tileView } from "/shared/js/parts.mjs";
