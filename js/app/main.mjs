@@ -17,12 +17,15 @@ import { parseMarketExport } from "/formulas/sin/math.mjs";
 import { renderPlanner } from "./planner-view.mjs";
 import { renderWays } from "./ways.mjs";
 import { SKILLS, skillEffects } from "/formulas/sin/skills.mjs";
-import { loadForecast, forecastCell, forecastSortValue, FORECAST_TITLE } from "/shared/js/forecast.mjs";
+import { loadForecast, forecastCell, forecastView, forecastSortValue, FORECAST_TITLE } from "/shared/js/forecast.mjs";
 import { loadSkillBuild, skillBuildHtml, bindSkillBuild, fitLevels } from "/shared/js/skill-build.mjs";
 import { avoidFromStats } from "/formulas/game-formulas.mjs";
 import { hubPost } from "../../../../../shared/js/hub.mjs";
 import { avatarSrc, suggestNames, SKINS, lookPieces, fetchLookNames, lookColor, lookName, lookIcon, hairBase, hairColor, faceBase, faceColor } from "./avatar.mjs";
 import { esc, fmt, meso, pct, signed, ago, ageClass, tile, chip, statusChip, table, bindSort, statChips } from "./ui.mjs";
+import { html, nothing, draw, fresh } from "/shared/js/view.mjs";
+import { tableView } from "/shared/js/table-view.mjs";
+import { tileView } from "/shared/js/parts.mjs";
 import { loadAll, equipChoices, repriceScrolls } from "./data.mjs";
 import { loadCraft } from "./craft.mjs";
 import { citizenBoxHtml, bindCitizenBox } from "../../../../../formulas/npc.mjs";
@@ -516,117 +519,45 @@ function renderSlotDetail(b) {
   enhanceInputs(host);
 }
 
-// ---------- Budget plan (workbook) ----------
-function renderPlan() {
-  const host = $("#view-plan");
-  const sheets = D.wb?.sheets;
-  if (!sheets?.Plan) { host.innerHTML = tile("Budget plan", `<p class="empty">The workbook data is missing (data/workbook/assassin-workbook.json).</p>`); return; }
-  const head = sheets.Plan.find((r) => r.row === 4)?.cells || {};
-  const rows = sheets.Plan.filter((r) => r.row >= 5 && r.cells.A != null).map((r) => ({ ...r.cells }));
-  const gear = Object.fromEntries(sheets.Gear.filter((r) => r.row >= 5 && r.cells.A != null).map((r) => [r.cells.A, r.cells]));
-  const gh = sheets.Gear.find((r) => r.row === 4)?.cells || {};
-  const cur = rows.find((r) => r.A === S.planBudget) || rows[0];
-  const g = gear[cur.A] || {};
-  host.innerHTML = tile("Budget plan", `<div class="form-row"><label class="field"><span class="field__label">Budget (M meso): <output id="pb-out">${cur.A}</output></span><input id="pb" type="range" min="${rows[0].A}" max="${rows.at(-1).A}" value="${cur.A}"></label></div>
-      <div class="kpis"><div class="kpi"><b>${fmt(cur.K, 1)}</b><small>avg damage</small></div><div class="kpi"><b>${fmt(cur.D)}</b><small>W.ATK</small></div><div class="kpi"><b>${fmt(cur.E)}</b><small>LUK</small></div><div class="kpi"><b>${meso(cur.B)}</b><small>spent</small></div><div class="kpi"><b>${fmt(cur.L * 100)}%</b><small>vs the 1M build</small></div></div>
-      <h3>Gear at ${cur.A}M</h3><ul>${Object.entries(gh).filter(([k]) => k !== "A").map(([k, label]) => `<li><b>${esc(label)}:</b> ${esc(g[k] ?? "—")}</li>`).join("")}</ul>`,
-    { sub: `Beam-search optimizer output from ${esc(D.wb.source)}, imported ${esc(D.wb.imported_at || "")}. Prices are market asks of 26 Nov 2026 (assumption: they have moved since).` })
-    + tile("All budgets", `<div id="plan-table"></div>`, { sub: "Click a header to sort." });
-  const draw = () => {
-    $("#plan-table").innerHTML = table({ columns: [
-      { key: "A", label: "Budget M", num: true }, { key: "B", label: "Spent", num: true, cell: (r) => meso(r.B) }, { key: "D", label: "W.ATK", num: true }, { key: "E", label: "LUK", num: true, cell: (r) => fmt(r.E, 1) },
-      { key: "K", label: "Avg dmg", num: true, cell: (r) => fmt(r.K, 1) }, { key: "N", label: "Gain vs prev", num: true, cell: (r) => "+" + fmt(r.N, 1) }, { key: "P", label: "Pts per +1M", num: true, cell: (r) => fmt(r.P, 2) }, { key: "R", label: "With Cider", num: true, cell: (r) => fmt(r.R, 1) },
-    ], rows, sort: sorts.plan });
-  };
-  draw(); bindSort($("#plan-table"), sorts.plan, draw);
-  $("#pb").addEventListener("input", (e) => { S.planBudget = Number(e.target.value); save(); renderPlan(); });
-}
-
-// ---------- Items & prices ----------
-function renderItems() {
-  const host = $("#view-items");
-  host.innerHTML = tile("Items & prices", `<p class="small muted">Workbook items carry the price from the spreadsheet (26 Nov 2026). Where the hub has a newer cozy.markets scan, its usual price is shown next to it.</p><div id="items-table"></div>`, { sub: `${D.kb.items.length} items` })
-    + (D.hub.clawTiers?.length ? tile("Steel Slain by W.ATK (live)", table({ columns: [
-      { key: "value", label: "W.ATK", num: true }, { key: "slots", label: "Slots left", num: true }, { key: "count", label: "Listings", num: true }, { key: "median", label: "Median", num: true, cell: (r) => meso(r.median) }, { key: "min", label: "Lowest", num: true, cell: (r) => meso(r.min) },
-    ], rows: D.hub.clawTiers.map((r) => ({ value: r.value ?? r.stat_value, slots: r.slots ?? r.slots_left, count: r.count ?? r.n, median: r.median, min: r.min ?? r.lowest })), sort: { key: "value", dir: 1 } }), { sub: `Hub scan ${esc(D.hub.clawScan?.captured_at ? ago(D.hub.clawScan.captured_at) : "")}. Source: cozy.markets listings.` }) : "");
-  const rows = D.kb.items.map((i) => ({ ...i, wprice: i.price, live: i.live?.usual ?? null, stats: statChips(i.base).map((c) => `${c.label} ${c.value}`).join(" · ") }));
-  const draw = () => {
-    $("#items-table").innerHTML = table({ columns: [
-      { key: "name", label: "Item", cell: (r) => `<span class="tt-row-icon">${r.icon_url ? `<img class="item-icon" src="${esc(hubUrl(r.icon_url))}" alt="" loading="lazy">` : ""}${esc(r.name)}</span>` },
-      { key: "slot", label: "Slot", cell: (r) => esc(D.kb.slot_labels[r.slot] || r.slot) }, { key: "stats", label: "Base stats" }, { key: "slots", label: "Slots", num: true },
-      { key: "wprice", label: "Workbook price", num: true, cell: (r) => meso(r.wprice) }, { key: "live", label: "Live (hub)", num: true, cell: (r) => (r.live != null ? meso(r.live) : "—") },
-      { key: "status", label: "Status", cell: (r) => statusChip(r.status) }, { key: "asof", label: "Age", cell: (r) => (r.asof ? `<span class="age ${ageClass(r.asof)}">${esc(ago(r.asof))}</span>` : "—") },
-      { key: "source", label: "Source", cell: (r) => `<span class="small muted">${esc(r.source)}</span>` },
-    ], rows, sort: sorts.items });
-  };
-  draw(); bindSort($("#items-table"), sorts.items, draw);
-}
-
-// ---------- Scroll routes ----------
-function renderRoutes() {
-  const host = $("#view-routes");
-  const claw = D.kb.items.filter((i) => i.slot === "claw" && i.slots != null);
-  const sel = claw.find((i) => i.id === (S.routeItem || claw[0]?.id)) || claw[0];
-  const lesser = scrollFor(D.kb, "claw", "watk", "lesser"), inter = scrollFor(D.kb, "claw", "watk", "intermediate"), great = scrollFor(D.kb, "claw", "watk", "greater");
-  const r = S.route || { resale: 0, slots: sel?.slots ?? 7 };
-  const paths = sel ? comparePaths({ clean: sel.live?.usual ?? sel.price ?? 0, scroll10: great, scroll60: inter, scroll100: lesser, resale: r.resale, slotsLeft: r.slots }) : {};
-  host.innerHTML = tile("Scroll routes", `<div class="form-row">
-      <label class="field"><span class="field__label">Claw</span><select id="rt-item">${claw.map((i) => `<option value="${esc(i.id)}"${i.id === sel?.id ? " selected" : ""}>${esc(i.name)}</option>`).join("")}</select></label>
-      <label class="field"><span class="field__label">Slots to finish</span><input id="rt-slots" type="number" min="1" max="10" value="${r.slots}"></label>
-      <label class="field"><span class="field__label">Resale of a failed item</span><input id="rt-resale" type="number" min="0" value="${r.resale}"></label></div>
-      ${Object.keys(paths).length ? table({ columns: [{ key: "label", label: "Route" }, { key: "cost", label: "Expected cost", num: true, cell: (x) => meso(x.cost) }, { key: "gain", label: "Expected W.ATK", num: true, cell: (x) => x.gain }], rows: Object.entries(paths).map(([k, v]) => ({ ...v, gain: k.startsWith("ten") ? "+4 (10%)" : k.startsWith("sixty") ? `+${(2 * r.slots * 1).toFixed(0)} if all pass` : `+${r.slots}` })), sort: { key: "cost", dir: 1 } }) : `<p class="empty">Pick a claw with a known price and scroll prices.</p>`}`,
-    { sub: "Failed scrolls destroy the item; resale is what a failed item sells for (0 = nothing). The 10% route uses the Greater scroll price, the 60% route Intermediate, the 100% route Lesser (workbook prices). Expected cost = (item + scrolls per run − resale × failure chance) ÷ chance of a successful run." })
-    + tile("Workbook routes", `<p class="small muted">The workbook's own self-vs-buy and retry tables (Claw routes, Self vs buy, Retry flow, Restart math) are kept as data in the workbook JSON; open the Sources & data tab for the file.</p>`);
-  $("#rt-item").addEventListener("change", (e) => { S.routeItem = e.target.value; S.route = { ...r, slots: itemById(D.kb, e.target.value)?.slots ?? r.slots }; save(); renderRoutes(); });
-  $("#rt-slots").addEventListener("change", (e) => { S.route = { ...r, slots: Math.max(1, Number(e.target.value) || 1) }; save(); renderRoutes(); });
-  $("#rt-resale").addEventListener("change", (e) => { S.route = { ...r, resale: Math.max(0, Number(e.target.value) || 0) }; save(); renderRoutes(); });
-}
-
-// ---------- Stars ----------
-function renderStars() {
-  const host = $("#view-stars");
-  const target = S.starTarget || 2000;
-  host.innerHTML = tile("Star sets", `<div class="form-row"><label class="field"><span class="field__label">Stars wanted (your estimate)</span><input id="st-target" type="number" min="0" value="${target}"></label></div><div id="star-table"></div>`,
-    { sub: "Price per star lets sets of different sizes be compared. W.ATK is per star. The wanted number of stars is your own guess, not a game value." });
-  const rows = D.kb.stars.map((s) => { const sf = setsFor(target, s.per_set); return { ...s, pps: pricePerStar(s), sets: sf?.sets ?? null, total: sf?.total ?? null, cost: sf ? sf.sets * s.price_per_set : null }; });
-  const draw = () => {
-    const st = sorts.stars ||= { key: "pps", dir: 1 };
-    $("#star-table").innerHTML = table({ columns: [
-      { key: "name", label: "Star" }, { key: "watk", label: "W.ATK", num: true }, { key: "per_set", label: "Per set", num: true, cell: (r) => (r.per_set ?? "?") }, { key: "price_per_set", label: "Price / set", num: true, cell: (r) => meso(r.price_per_set) },
-      { key: "pps", label: "Per star", num: true, cell: (r) => (r.pps != null ? fmt(r.pps, 2) : "—") }, { key: "sets", label: "Sets needed", num: true }, { key: "cost", label: "Cost", num: true, cell: (r) => meso(r.cost) },
-      { key: "status", label: "Status", cell: (r) => statusChip(r.status) }, { key: "source", label: "Source", cell: (r) => `<span class="small muted">${esc(r.source)}</span>` },
-    ], rows, sort: st });
-    bindSortOnce();
-  };
-  let bound = false;
-  const bindSortOnce = () => { if (!bound) { bindSort($("#star-table"), sorts.stars, draw); bound = true; } };
-  draw();
-  $("#st-target").addEventListener("change", (e) => { S.starTarget = Math.max(0, Number(e.target.value) || 0); save(); renderStars(); });
-}
-
 // ---------- Market ----------
 async function renderMarket() {
   const host = $("#bargains");
-  host.innerHTML = bare("", `<div class="form-row">
-      <label class="field"><span class="field__label">Category</span><select id="h-cat">${["Earring", "Cape", "Gloves", "Claw", "Hat", "Top", "Bottom", "Overall", "Shoes"].map((c) => `<option${c === (S.hunt?.category || "Earring") ? " selected" : ""}>${c}</option>`).join("")}</select></label>
-      <label class="field"><span class="field__label">Stat</span><select id="h-stat">${["luk", "dex", "watk", "str", "critDamage", "critRate"].map((c) => `<option${c === (S.hunt?.stat || "luk") ? " selected" : ""}>${c}</option>`).join("")}</select></label>
-      <label class="field"><span class="field__label">At least</span><input id="h-min" type="number" min="0" value="${S.hunt?.min ?? 1}"></label>
-      <label class="field"><span class="field__label" title="Listings with at least this many upgrade slots left">Slots left (at least)</span><input id="h-slots" type="number" min="0" max="10" value="${S.hunt?.slots ?? 0}"></label>
-      <label class="view-menu__check" title="Only listings with every slot of the item still free"><input type="checkbox" id="h-clean"${S.hunt?.clean ? " checked" : ""}> Clean only</label>
-      <label class="field"><span class="field__label">Max level</span><input id="h-lvl" type="number" min="0" value="${S.hunt?.maxLevel ?? 50}"></label>
-      <label class="field"><span class="field__label">Listed within (h)</span><input id="h-win" type="number" min="0" value="${S.hunt?.within ?? 1}"></label>
-      <button id="h-go" class="btn btn--primary" type="button">Filter</button></div><div id="hunt-out"><p class="empty">Loading…</p></div>`,
-    { sub: "Re-filters the scan already saved in the hub: no new page loads. To refresh the scan, use “Get new prices” in the bar above, or the scan buttons in Scroll Lab." });
+  const opt = (list, cur) => list.map((c) => html`<option ?selected=${c === cur}>${c}</option>`);
+  fresh(html`<p class="small muted">Re-filters the scan already saved in the hub: no new page loads. To refresh the scan, use “Get new prices” in the bar above, or the scan buttons in Scroll Lab.</p><div class="form-row">
+      <label class="field"><span class="field__label">Category</span><select id="h-cat">${opt(["Earring", "Cape", "Gloves", "Claw", "Hat", "Top", "Bottom", "Overall", "Shoes"], S.hunt?.category || "Earring")}</select></label>
+      <label class="field"><span class="field__label">Stat</span><select id="h-stat">${opt(["luk", "dex", "watk", "str", "critDamage", "critRate"], S.hunt?.stat || "luk")}</select></label>
+      <label class="field"><span class="field__label">At least</span><input id="h-min" type="number" min="0" .value=${String(S.hunt?.min ?? 1)}></label>
+      <label class="field"><span class="field__label" title="Listings with at least this many upgrade slots left">Slots left (at least)</span><input id="h-slots" type="number" min="0" max="10" .value=${String(S.hunt?.slots ?? 0)}></label>
+      <label class="view-menu__check" title="Only listings with every slot of the item still free"><input type="checkbox" id="h-clean" .checked=${!!S.hunt?.clean}> Clean only</label>
+      <label class="field"><span class="field__label">Max level</span><input id="h-lvl" type="number" min="0" .value=${String(S.hunt?.maxLevel ?? 50)}></label>
+      <label class="field"><span class="field__label">Listed within (h)</span><input id="h-win" type="number" min="0" .value=${String(S.hunt?.within ?? 1)}></label>
+      <button id="h-go" class="btn btn--primary" type="button">Filter</button></div><div id="hunt-out"><p class="empty">Loading…</p></div>
+    ${imported ? tileView("Imported market export", html`<p class="small">${imported.name}: ${fmt(imported.count)} listings. Imported into this session; the hub keeps its own copy when the extension saves it.</p>`) : nothing}`, host);
+  const L = { str: "STR", dex: "DEX", int: "INT", luk: "LUK", watk: "W.ATK", matk: "M.ATK", acc: "ACC", avoid: "AVOID", critRate: "Crit rate", critDamage: "Crit DMG", wdef: "W.DEF", mdef: "M.DEF", speed: "Speed", jump: "Jump" };
+  const statsCell = (x) => { const st = x.stats || {}; const s = Object.keys(L).filter((k) => Number.isFinite(st[k]) && st[k] !== 0).map((k) => `${L[k]} ${st[k]}`); if (x.slots != null) s.unshift(`Slots ${x.slots}`); if (!s.length) return "—"; const h = Math.ceil(s.length / 2); return html`<small>${s.slice(0, h).join(" · ")}</small>${s.length > 1 ? html`<br><small>${s.slice(h).join(" · ")}</small>` : nothing}`; };
+  const cols = () => [
+    { key: "name", label: "Item", cell: (x) => html`<span class="tt-row-icon">${x.icon_url ? html`<img class="item-icon" src=${hubUrl(x.icon_url)} alt="">` : nothing}<b>${x.name}</b></span>`, value: (x) => x.name },
+    { key: "level", label: "Lv", num: true }, { key: "value", label: S.hunt.stat.toUpperCase(), num: true, cell: (x) => fmt(x.value ?? x.stat_value) },
+    { key: "stats", label: "Stats", title: "Every stat of this listing: slots left, attack, magic attack, accuracy, crit rate and damage", cell: statsCell, value: () => 0 },
+    { key: "delta", label: "DMG +", num: true, title: "Average damage change if you swapped it in, counting every stat you would gain or lose", cell: (x) => (x.delta == null ? "—" : html`<b class=${x.delta >= 0 ? "pos" : "neg"}>${x.delta >= 0 ? "+" : ""}${fmt(x.delta, 1)}</b>`) },
+    { key: "price", label: "Price", num: true, cell: (x) => meso(x.price) },
+    { key: "fc", label: "In 30 days", num: true, title: FORECAST_TITLE, cell: (x) => forecastView(HFC.get(Number(x.item_id))), value: (x) => forecastSortValue(HFC.get(Number(x.item_id))) },
+    { key: "shop", label: "Seller / shop", cell: (x) => html`${x.shop ? "🏪 " + x.shop : html`<span class="muted">unknown</span>`}${x.shop_title ? html`<br><small class="muted">“${x.shop_title}”</small>` : nothing}` },
+    { key: "channel", label: "Where", cell: (x) => html`${(x.channel != null ? "Ch " + x.channel : "—") + (x.room != null ? " · Room " + x.room : "")}${x.map_name && !/^free market\s*<\d+>$/i.test(String(x.map_name).trim()) ? html`<br><small class="muted">${x.map_name}</small>` : nothing}` },
+    { key: "listed_at", label: "Listed", cell: (x) => (x.listed_at ? html`<small>${ago(x.listed_at)}</small>` : "—") },
+    { key: "act", label: "Gone?", title: "Mark a listing that is sold, gone or fake: it is left out for good", cell: (x) => html`<button type="button" class="btn btn--sm btn--ghost" data-gone=${x.sig} data-item=${x.item_id} data-price=${x.price} title="Gone, sold or fake: remove it for good" aria-label="Unavailable">✕</button>`, value: () => 0 },
+  ];
   const run = async () => {
     S.hunt = { slots: Number($("#h-slots").value) || 0, clean: $("#h-clean").checked, category: $("#h-cat").value, stat: $("#h-stat").value, min: Number($("#h-min").value), maxLevel: Number($("#h-lvl").value), within: Number($("#h-win").value) }; save();
     const q = (within) => new URLSearchParams({ ...(S.hunt.slots ? { slots: S.hunt.slots } : {}), ...(S.hunt.clean ? { clean: 1 } : {}), category: S.hunt.category, stat: S.hunt.stat, min: S.hunt.min, ...(within ? { within } : {}), maxLevel: S.hunt.maxLevel, job: "Thief", limit: 5000 });   // thief and all-class gear only
+    const out = $("#hunt-out");
     try {
       let r = await hub(`/api/hunt?${q(S.hunt.within * 60)}`, { ttl: 0 });   // the hub counts minutes; the box says hours
-      let note = "";
+      let note = nothing;
       // Only what was listed inside the window: older saved listings are not shown as bargains.
       // nothing inside the window: show the newest older listings (marked by age) instead of an empty table
-      if (!(r.rows || []).length && S.hunt.within) { const old = await hub(`/api/hunt?${q(0)}`, { ttl: 0 }); if ((old.rows || []).length) { r = old; note = `<p class="small text-warn">Nothing matching was listed in the last ${S.hunt.within} h. Showing the newest older listings instead (see “Listed”); “Get new prices” scans again.</p>`; } }
-      if (!(r.rows || []).length) note = `<p class="small neg">No saved listing matches at all. Scan the category first (“Get new prices”).</p>`;
+      if (!(r.rows || []).length && S.hunt.within) { const old = await hub(`/api/hunt?${q(0)}`, { ttl: 0 }); if ((old.rows || []).length) { r = old; note = html`<p class="small text-warn">Nothing matching was listed in the last ${S.hunt.within} h. Showing the newest older listings instead (see “Listed”); “Get new prices” scans again.</p>`; } }
+      if (!(r.rows || []).length) note = html`<p class="small neg">No saved listing matches at all. Scan the category first (“Get new prices”).</p>`;
       const NOT_THIEF = { claw: /^reef claw$/i };   // Reef Claw is not a thief claw: never a claw bargain
       const rows = (r.rows || r.items || []).map((x) => ({ ...x, price: x.price ?? x.unit_price })).filter((x) => !NOT_THIEF[S.hunt.category.toLowerCase()]?.test(String(x.name).trim()));
       const slotKey = S.hunt.category.toLowerCase();
@@ -640,43 +571,18 @@ async function renderMarket() {
         return computeBuild(D.kb, next).avg - cur;      // every stat counts: a +LUK piece can lose crit damage or accuracy and end up worse
       };
       rows.forEach((x) => { x.delta = dmgDelta(x); });
-      { const ids = [...new Set(rows.map((x) => Number(x.item_id)).filter((id) => id && !HFC.has(id)))]; if (ids.length) loadForecast({ ids }).then((m) => { for (const [k, v] of m) if (typeof k === "number") HFC.set(k, v); if ($("#hunt-out")) draw(); }); }
-      const draw = () => { $("#hunt-out").innerHTML = rows.length ? table({ columns: [
-        { key: "name", label: "Item", cell: (x) => `<span class="tt-row-icon">${x.icon_url ? `<img class="item-icon" src="${esc(hubUrl(x.icon_url))}" alt="">` : ""}<b>${esc(x.name)}</b></span>`, value: (x) => x.name },
-        { key: "level", label: "Lv", num: true }, { key: "value", label: S.hunt.stat.toUpperCase(), num: true, cell: (x) => fmt(x.value ?? x.stat_value) },
-        { key: "stats", label: "Stats", title: "Every stat of this listing: slots left, attack, magic attack, accuracy, crit rate and damage", cell: (x) => { const L = { str: "STR", dex: "DEX", int: "INT", luk: "LUK", watk: "W.ATK", matk: "M.ATK", acc: "ACC", avoid: "AVOID", critRate: "Crit rate", critDamage: "Crit DMG", wdef: "W.DEF", mdef: "M.DEF", speed: "Speed", jump: "Jump" }, st = x.stats || {}; const s = Object.keys(L).filter((k) => Number.isFinite(st[k]) && st[k] !== 0).map((k) => `${L[k]} ${st[k]}`); if (x.slots != null) s.unshift(`Slots ${x.slots}`); if (!s.length) return "—"; const h = Math.ceil(s.length / 2); return `<small>${esc(s.slice(0, h).join(" · "))}</small>${s.length > 1 ? `<br><small>${esc(s.slice(h).join(" · "))}</small>` : ""}`; }, value: () => 0 },
-        { key: "delta", label: "DMG +", num: true, title: "Average damage change if you swapped it in, counting every stat you would gain or lose", cell: (x) => (x.delta == null ? "—" : `<b class="${x.delta >= 0 ? "pos" : "neg"}">${x.delta >= 0 ? "+" : ""}${fmt(x.delta, 1)}</b>`) },
-        { key: "price", label: "Price", num: true, cell: (x) => meso(x.price) },
-        { key: "fc", label: "In 30 days", num: true, title: FORECAST_TITLE, cell: (x) => forecastCell(HFC.get(Number(x.item_id))), value: (x) => forecastSortValue(HFC.get(Number(x.item_id))) },
-        { key: "shop", label: "Seller / shop", cell: (x) => `${x.shop ? "🏪 " + esc(x.shop) : '<span class="muted">unknown</span>'}${x.shop_title ? `<br><small class="muted">“${esc(x.shop_title)}”</small>` : ""}` },
-        { key: "channel", label: "Where", cell: (x) => (x.channel != null ? "Ch " + x.channel : "—") + (x.room != null ? " · Room " + x.room : "") + (x.map_name && !/^free market\s*<\d+>$/i.test(String(x.map_name).trim()) ? "<br><small class=\"muted\">" + esc(x.map_name) + "</small>" : "") },
-        { key: "listed_at", label: "Listed", cell: (x) => (x.listed_at ? `<small>${esc(ago(x.listed_at))}</small>` : "—") },
-        { key: "act", label: "Gone?", title: "Mark a listing that is sold, gone or fake: it is left out for good", cell: (x, i) => `<button type="button" class="btn btn--sm btn--ghost" data-gone="${esc(x.sig)}" data-item="${x.item_id}" data-price="${x.price}" title="Gone, sold or fake: remove it for good" aria-label="Unavailable">✕</button>`, value: () => 0 },
-      ], rows, sort: sorts.hunt }) : `<p class="empty">No saved listing has that stat at all. Scan this category first (Scroll Lab: “Scan the shown …”).</p>`; };
-      draw(); bindSort($("#hunt-out"), sorts.hunt, draw);
-      if (note) $("#hunt-out").insertAdjacentHTML("afterbegin", note);
-    } catch (e) { $("#hunt-out").innerHTML = `<p class="empty">Could not read the hunt from the hub: ${esc(e.message)}</p>`; }
+      const columns = cols();
+      const drawT = () => draw(html`${note}${rows.length ? tableView({ columns, rows, sort: sorts.hunt, rowKey: (x) => x.sig || `${x.item_id}-${x.price}` }) : html`<p class="empty">No saved listing has that stat at all. Scan this category first (Scroll Lab: “Scan the shown …”).</p>`}`, out);
+      { const ids = [...new Set(rows.map((x) => Number(x.item_id)).filter((id) => id && !HFC.has(id)))]; if (ids.length) loadForecast({ ids }).then((m) => { for (const [k, v] of m) if (typeof k === "number") HFC.set(k, v); if (out.isConnected) drawT(); }); }
+      out._redraw = drawT;   // the sort buttons redraw the latest result
+      if (!out.dataset.sortBound) bindSort(out, sorts.hunt, () => out._redraw?.());
+      drawT();
+    } catch (e) { draw(html`<p class="empty">Could not read the hunt from the hub: ${e.message}</p>`, out); }
   };
   $("#hunt-out").addEventListener("click", async (e) => { const b = e.target.closest("[data-gone]"); if (!b) return; await hubPost("/api/listing-flags", { item_id: Number(b.dataset.item), sig: b.dataset.gone, price: Number(b.dataset.price), reason: "unavailable" }); run(); });
   $("#h-go").addEventListener("click", run);
   ["#h-cat", "#h-stat", "#h-min", "#h-lvl", "#h-win"].forEach((id) => $(id).addEventListener("change", run));
   run();
-  if (imported) host.insertAdjacentHTML("beforeend", tile("Imported market export", `<p class="small">${esc(imported.name)}: ${fmt(imported.count)} listings. Imported into this session; the hub keeps its own copy when the extension saves it.</p>`));
-}
-
-// ---------- Sources ----------
-function renderSources() {
-  const host = $("#view-sources");
-  setTimeout(() => $("#eqdb")?.addEventListener("click", async () => { const m = $("#eqdb-msg"); try { const j = await getNewData({ kind: "equip-db", params: { url: "https://cozy.markets/items?cat=Equip&job=Thief&sort=level", max_level: 60 } }, { onProgress: (t) => { m.textContent = t; } }); m.textContent = `Done: ${j.result?.count} items saved.`; } catch (e) { m.textContent = e.message; } }));
-  const o = D.hub.overview;
-  const srcs = new Map();
-  for (const r of [...D.kb.items, ...D.kb.scrolls, ...D.kb.stars]) { const k = r.source; const e = srcs.get(k) || { source: k, rows: 0, status: new Set() }; e.rows++; e.status.add(r.status); srcs.set(k, e); }
-  host.innerHTML = tile("Where the numbers come from", table({ columns: [{ key: "source", label: "Source" }, { key: "rows", label: "Rows", num: true }, { key: "status", label: "Status", cell: (r) => [...r.status].map(statusChip).join(" ") }], rows: [...srcs.values()], sort: { key: "rows", dir: -1 } }), { sub: `Knowledge file generated ${esc(D.kb.generated_at || "")}. Rows marked “workbook” come from the spreadsheet; “site data” from the hub; unverified values stay empty.` })
-    + tile("Formula", `<p class="small">${esc(typeof D.kb.formula === "string" ? D.kb.formula : JSON.stringify(D.kb.formula))}</p>`)
-    + tile("Hub", o ? `<div class="kpis">${Object.entries({ Items: o.items, "Price points": o.price_points?.n, Scans: o.scans?.n, "Icons cached": o.with_icon }).map(([k, v]) => `<div class="kpi"><b>${fmt(Number(v))}</b><small>${esc(k)}</small></div>`).join("")}</div>` : `<p class="empty">${D.hub.online ? "The hub returned no overview." : "The hub is off. Start it from the tray menu."}</p>`)
-    + tile("Equipment database", '<p class="small">Reads every thief and any-job equip up to level 60 (Claw, Gloves, Cape, Earring, Hat, Top, Bottom, Overall, Shoes) from cozy.markets: prices, base stats with ranges, icons. Takes a few minutes; the extension must be on.</p><button id="eqdb" class="btn btn--primary" type="button">Get equipment database</button> <span id="eqdb-msg" class="small muted"></span>')
-    + (D.notes.length ? tile("Notes", `<ul>${D.notes.map((n) => `<li>${esc(n)}</li>`).join("")}</ul>`) : "")
-    + (D.wb?.sheets?.Notes ? tile("Workbook notes", `<ul>${D.wb.sheets.Notes.filter((r) => r.cells.B && r.cells.C).map((r) => `<li><b>${esc(r.cells.B)}:</b> ${esc(r.cells.C)}</li>`).join("")}</ul>`) : "");
 }
 
 // ---------- plumbing ----------
