@@ -726,7 +726,9 @@ async function main() {
     poolSum(pool.ids()); bar?.refresh?.();   /* the bar counted before the picker was there */
   }).catch(() => { $("#scan-pool").innerHTML = '<p class="small muted">The hub is not running: the item list could not be read.</p>'; });
   mountPool(); MOUNT_POOL = mountPool;   /* drawn again when the gender changes */
-  const scanIds = async () => { const all = await equipList(), ok = new Set(all.filter(forSin).map((h) => h.id)); const picked = (pool?.ids() || []).filter((id) => ok.has(id)); if (picked.length) return picked; return (await equipList()).filter(forThief).map((h) => h.id); };
+  // ids of 5,000,000 and up are made by the hub for items cozy.markets has no page for (they answer 404): never ask for them
+  const onCozy = (h) => h.id < 5000000;
+  const scanIds = async () => { const all = await equipList(), ok = new Set(all.filter((h) => forSin(h) && onCozy(h)).map((h) => h.id)); const picked = (pool?.ids() || []).filter((id) => ok.has(id)); if (picked.length) return picked; return all.filter((h) => forThief(h) && onCozy(h)).map((h) => h.id); };
   // and with them, every scroll that adds Sin damage to those slots (W.ATK, LUK, DEX, crit rate, crit damage, accuracy; speed and jump on shoes), all tiers
   const SCROLL_STATS = ["watk", "luk", "dex", "critRate", "critDmg", "speed", "jump", "acc"];
   const scrollIdsFor = async (itemIds) => {
