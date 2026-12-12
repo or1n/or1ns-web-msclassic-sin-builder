@@ -5,6 +5,7 @@ import { initMapleCursor, bindCursorSize } from "../../../shared/js/cursor.mjs";
 import { hubItems, hubOnline } from "../../../shared/js/hub.mjs";
 import { starDamage } from "../../../hub/formulas/sin/damage.mjs";
 import { renderEquipWindow } from "../../../shared/js/equip-window.mjs";
+import { html, fresh } from "../../../shared/js/view.mjs";
 import { expectedCostToFinish, comparePaths, buyPartialCost, starSets, maxDamage, chance, cozyItemUrl, parseMarketExport, lowestPrice } from "../../../hub/formulas/sin/math.mjs";
 
 const $ = (id) => document.getElementById(id);
@@ -52,12 +53,12 @@ function renderScrolls() {
   for (const key of Object.keys(paths)) rows.push([paths[key].label, paths[key].cost]);
   rows.push(["Buy a clean item (no scrolling)", clean]);
   const tbl = $("scroll-table");
-  tbl.innerHTML = `<thead><tr><th>Path (expected meso per finished equip)</th><th>Cost</th><th>Items affordable with budget</th></tr></thead><tbody>${
+  fresh(html`<thead><tr><th>Path (expected meso per finished equip)</th><th>Cost</th><th>Items affordable with budget</th></tr></thead><tbody>${
     rows.map(([label, cost]) => {
       const n = cost > 0 && budget > 0 ? Math.floor(budget / cost) : 0;
-      return `<tr><td>${escapeHtml(label)}</td><td>${fmt(cost)}</td><td>${n}</td></tr>`;
-    }).join("")
-  }</tbody>`;
+      return html`<tr><td>${label}</td><td>${fmt(cost)}</td><td>${n}</td></tr>`;
+    })
+  }</tbody>`, tbl);
   // Chaos is in the price list but its success stat is not in this model; say so.
   if (num("s-chaos") > 0) $("status").textContent = "Chaos scroll price saved, but chaos stat results are not modelled (no verified data).";
   renderBuy();
@@ -114,7 +115,7 @@ function renderEquip() {
   $("equip-db-note").textContent = data
     ? `Database entries: ${data.equips.length}. None are verified yet; add entries with a source in data/planner-data.json.`
     : "";
-  $("equip-db").innerHTML = data && data.equips.length ? "" : `<p class="small muted">No equip records yet. Nothing is invented: entries need a source.</p>`;
+  fresh(data && data.equips.length ? "" : html`<p class="small muted">No equip records yet. Nothing is invented: entries need a source.</p>`, $("equip-db"));
 }
 
 // ---------- Damage ----------
@@ -126,13 +127,13 @@ function renderDamage() {
 // ---------- Budgets & goals ----------
 function renderBudgets() {
   $("g-mesos").value = state.mesos;
-  $("budgets").innerHTML = state.budgets.map((b, i) => rowHtml("budget", i, b)).join("") || `<p class="small muted">No budgets yet.</p>`;
-  $("goals").innerHTML = state.goals.map((g, i) => rowHtml("goal", i, g)).join("") || `<p class="small muted">No goals yet.</p>`;
+  fresh(state.budgets.length ? state.budgets.map((b, i) => rowView("budget", i, b)) : html`<p class="small muted">No budgets yet.</p>`, $("budgets"));
+  fresh(state.goals.length ? state.goals.map((g, i) => rowView("goal", i, g)) : html`<p class="small muted">No goals yet.</p>`, $("goals"));
 }
-function rowHtml(kind, i, r) {
-  return `<div class="row-edit" data-kind="${kind}" data-i="${i}">
-    <input data-f="name" placeholder="Name" value="${escapeAttr(r.name || "")}">
-    <input data-f="amount" type="number" min="0" value="${r.amount ?? 0}" aria-label="Amount">
+function rowView(kind, i, r) {
+  return html`<div class="row-edit" data-kind=${kind} data-i=${i}>
+    <input data-f="name" placeholder="Name" .value=${r.name || ""}>
+    <input data-f="amount" type="number" min="0" .value=${String(r.amount ?? 0)} aria-label="Amount">
     <button class="btn btn--sm" data-del type="button">Remove</button></div>`;
 }
 $("budgets").addEventListener("input", (e) => editRow("budgets", e));
@@ -174,23 +175,20 @@ $("market-file").addEventListener("change", async (e) => {
   }
 });
 function renderMarket() {
-  $("market-list").innerHTML = cozy.items.length
-    ? `<table class="sort-table"><thead><tr><th>Item</th><th>Lowest listed</th><th>Listings</th><th>Captured</th><th></th></tr></thead><tbody>${
-        cozy.items.map((it) => `<tr><td>${escapeHtml(it.name || String(it.id))}</td><td>${fmt(lowestPrice(it.listings))}</td><td>${it.listings.length}</td><td>${escapeHtml(it.capturedAt)}</td><td><a class="btn" target="_blank" rel="noopener" href="${escapeAttr(cozyItemUrl(it.id, "#listings"))}">Open on cozy.markets</a></td></tr>`).join("")
+  fresh(cozy.items.length
+    ? html`<table class="sort-table"><thead><tr><th>Item</th><th>Lowest listed</th><th>Listings</th><th>Captured</th><th></th></tr></thead><tbody>${
+        cozy.items.map((it) => html`<tr><td>${it.name || String(it.id)}</td><td>${fmt(lowestPrice(it.listings))}</td><td>${it.listings.length}</td><td>${it.capturedAt}</td><td><a class="btn" target="_blank" rel="noopener" href=${cozyItemUrl(it.id, "#listings")}>Open on cozy.markets</a></td></tr>`)
       }</tbody></table>`
-    : `<p class="small muted">No market file imported.</p>`;
+    : html`<p class="small muted">No market file imported.</p>`, $("market-list"));
 }
 
 // ---------- Reference ----------
 function renderReference(data) {
   const s = data.scroll_types_by_slot;
-  $("ref-scrolls").innerHTML = `<table class="sort-table"><thead><tr><th>Slot</th><th>Scroll types</th></tr></thead><tbody>${
-    Object.keys(s).filter((k) => !k.startsWith("_")).map((k) => `<tr><td>${escapeHtml(k)}</td><td>${s[k].map(escapeHtml).join(", ")}</td></tr>`).join("")
-  }</tbody></table><p class="small muted">Source: ${escapeHtml(s._source)}</p>`;
+  fresh(html`<table class="sort-table"><thead><tr><th>Slot</th><th>Scroll types</th></tr></thead><tbody>${
+    Object.keys(s).filter((k) => !k.startsWith("_")).map((k) => html`<tr><td>${k}</td><td>${s[k].join(", ")}</td></tr>`)
+  }</tbody></table><p class="small muted">Source: ${s._source}</p>`, $("ref-scrolls"));
 }
-
-function escapeHtml(s) { return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
-function escapeAttr(s) { return escapeHtml(s); }
 
 // Recalculate on every input.
 document.querySelectorAll("input[type=number], #level").forEach((el) => el.addEventListener("input", () => {
