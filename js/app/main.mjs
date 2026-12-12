@@ -8,7 +8,7 @@ import { mountItemPool } from "../../../../../shared/js/item-pool.mjs";
 import { renderPiecePicker } from "../../../../../shared/js/piece-picker.mjs";
 import { renderStatWindow } from "../../../../../shared/js/stat-window.mjs";
 import { hub, hubUrl, getNewData } from "../../../../../shared/js/hub.mjs";
-import { STAT_LABEL } from "../../../../../shared/js/scrolls-catalog.mjs";
+import { STAT_LABEL, FAMILY, TIERS as CAT_TIERS, norm } from "../../../../../shared/js/scrolls-catalog.mjs";
 import { computeBuild, scrollEffect, suggestUpgrades, slotsLeft, itemById, scrollFor, TIERS, pricePerStar, setsFor } from "/formulas/sin/build.mjs";
 import { comparePaths } from "/formulas/sin/math.mjs";
 import { mountVariantPanel } from "/shared/js/variant-panel.mjs";
@@ -727,8 +727,16 @@ async function main() {
   }).catch(() => { $("#scan-pool").innerHTML = '<p class="small muted">The hub is not running: the item list could not be read.</p>'; });
   mountPool(); MOUNT_POOL = mountPool;   /* drawn again when the gender changes */
   const scanIds = async () => { const all = await equipList(), ok = new Set(all.filter(forSin).map((h) => h.id)); const picked = (pool?.ids() || []).filter((id) => ok.has(id)); if (picked.length) return picked; return (await equipList()).filter(forThief).map((h) => h.id); };
+  // and with them, every scroll that adds Sin damage to those slots (W.ATK, LUK, DEX, crit rate, crit damage; speed and jump on shoes), all tiers
+  const SCROLL_STATS = ["watk", "luk", "dex", "critRate", "critDmg", "speed", "jump"];
+  const scrollIdsFor = async (itemIds) => {
+    const set = new Set(itemIds), slots = new Set((await equipList()).filter((h) => set.has(h.id)).map((h) => String(h.site_sub || h.category || "").toLowerCase()));
+    const sc = (await hub("/api/items?category=Scrolls&limit=500", { ttl: 60000 })).items || [], byName = new Map(sc.map((h) => [norm(h.name), h.id])), out = [];
+    for (const slot of slots) for (const [stat, fam] of Object.entries(FAMILY[slot] || {})) if (SCROLL_STATS.includes(stat)) for (const t of CAT_TIERS) { const id = byName.get(norm(`${fam} Scroll: ${t.label}`)); if (id) out.push(id); }
+    return out;
+  };
   const bar = mountSourceBar($("#source-bar"), { label: "Prices", source: { name: "cozy.markets", url: "https://cozy.markets/items?cat=Equip" },
-    job: async () => ({ kind: "items-scan", params: { ids: await scanIds(), url: "https://cozy.markets/items?cat=Equip" } }),
+    job: async () => { const ids = await scanIds(); return { kind: "items-scan", params: { ids: [...new Set([...ids, ...await scrollIdsFor(ids)])], url: "https://cozy.markets/items?cat=Equip" } }; },
     // the count and time: the items "Get new prices" will read (the picked ones, else the default set), their newest scan
     load: async () => { const ids = new Set(await scanIds()), eq = (await equipList()).filter((h) => ids.has(h.id));
       return { capturedAt: eq.map((h) => h.last_scanned).filter(Boolean).sort().pop() || null, count: eq.length }; }, getLabel: "Get new prices",
