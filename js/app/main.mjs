@@ -276,7 +276,7 @@ function renderBuildNow() {
         <header class="pp__head"><span>Buffs</span><span class="small muted">Click a buff's icon to use it; one per kind</span></header>
         <div class="cols-4 cols-4--buffs"><div id="buff-col-a" class="buff-col"></div><div id="buff-col-b" class="buff-col"></div></div>
         <div id="buff-clash" class="small text-warn"></div>
-        <button id="auto-split" class="btn btn--sm" type="button" title="Keeps the DEX needed to wear the claw and clothes, puts every other point into LUK">Best LUK / DEX split</button><span id="split-msg" class="small" role="status" aria-live="polite">${esc(SPLIT_MSG)}</span>
+        <button id="auto-split" class="btn btn--sm" type="button" title="Advice only, nothing is changed: the DEX needed to wear the claw and clothes, every other point in LUK, and how many AP Resets moving there takes">Best LUK / DEX split (advice)</button><span id="split-msg" class="small" role="status" aria-live="polite">${esc(SPLIT_MSG)}</span>
       </div></section>
     <section class="tile-surface" id="bargains-tile" aria-labelledby="bargains-h"><header class="tile__head"><h2 class="tile__title" id="bargains-h">Bargain finder</h2><p class="tile__sub">The cheapest thief gear by one stat in the hub's saved listings, with what each would do to your damage</p></header><div id="bargains" class="tile__body"></div></section>
     ${tile("Budget and builder", `<div class="budget-row"><div class="kpis"><div class="kpi"><b>${meso(b.cost.total)}</b><small>spent</small></div><div class="kpi"><b>${meso(left)}</b><small>left</small></div>${S.credit ? `<div class="kpi"><b>+${meso(S.credit)}</b><small>from selling old gear</small></div>` : ""}</div>
@@ -313,8 +313,10 @@ function renderBuildNow() {
     const c = charOf(); const auto = computeBuild(D.kb, { ...S, character: { ...c, manual: false } });
     const total = c.startPoints + c.apPerLevel * (c.level - 1), baseDex = Math.max(4, auto.autoBaseDex);
     const luk = Math.max(4, total - baseDex - c.baseStr - c.baseInt), was = { dex: c.baseDex, luk: c.baseLuk };
-    const msg = was.dex === baseDex && was.luk === luk ? `Already the best: ${baseDex} base DEX (what the claw and clothes need), ${luk} base LUK.` : `Moved: base DEX ${was.dex} → ${baseDex}, base LUK ${was.luk} → ${luk} (DEX kept at what the claw and clothes need).`;
-    SPLIT_MSG = msg; S.character.baseDex = baseDex; S.character.baseLuk = luk; save(); renderBuild();
+    /* advice only: your stats stay as they are (moving points needs AP Resets, one per point) */
+    const moved = Math.abs(was.dex - baseDex);
+    const msg = was.dex === baseDex && was.luk === luk ? `Already the best: ${baseDex} base DEX (what the claw and clothes need), ${luk} base LUK.` : `Advice: base DEX ${was.dex} → ${baseDex}, base LUK ${was.luk} → ${luk} (DEX kept at what the claw and clothes need). That is ${moved} point${moved === 1 ? "" : "s"} to move, one AP Reset each; your stats were not changed.`;
+    SPLIT_MSG = msg; renderBuild();
     SPLIT_MSG = msg; const m = $("#split-msg"); if (m) m.textContent = msg; clearTimeout(SPLIT_T); SPLIT_T = setTimeout(() => { SPLIT_MSG = ""; const x = $("#split-msg"); if (x) x.textContent = ""; }, 15000);
   });
   $("#budget-range")?.addEventListener("input", (e) => { const k = Math.round(Math.pow(10, Number(e.target.value) / 100 * 5)); $("#budget").value = k; }); $("#budget-range")?.addEventListener("change", (e) => { S.budget = Math.round(Math.pow(10, Number(e.target.value) / 100 * 5)) * 1000; save(); renderBuild(); });
@@ -715,10 +717,10 @@ async function main() {
   const equipList = async () => EQ || (EQ = (await hub("/api/equip", { ttl: 0 })).items || []);
   const poolSum = (ids) => { const el = $("#scan-pool-sum"); if (el) el.textContent = ids.length ? `${ids.length} picked: "Get new prices" reads only these` : `nothing picked: "Get new prices" reads every Thief and all-class equip up to your level`; };
   equipList().then((all) => {
-    const eq = all.filter((h) => !/^(Equip|Monster Drop|Quest Item|Gem)$/.test(h.site_sub || ""));
+    const eq = all.filter((h) => !/^(Equip|Monster Drop|Quest Item|Gem)$/.test(h.site_sub || "") && (!h.job || /thief|any|beginner|all/i.test(h.job)));   /* only what a Sin can ever wear: Thief and all-class pieces */
     pool = mountItemPool($("#scan-pool"), { storeKey: "sin-builder.scanPool", onChange: (ids) => { poolSum(ids); bar?.refresh?.(); },
       items: eq.map((h) => ({ id: h.id, name: h.name, icon: h.icon_url, category: h.site_sub || h.category, job: h.job, level: h.level, scannedAt: h.last_scanned })),
-      presets: [{ label: "Thief + all-class to my level", title: "Pick every equip a Thief can wear up to your character's level", test: forThief },
+      presets: [{ label: "Up to my level", title: "Pick every piece up to your character's level", test: forThief },
         { label: "My worn items", title: "Pick the items you wear in the builder", test: (h) => Object.values(S.equips || {}).some((e) => e?.item === "hub-" + h.id || itemById(D.kb, e?.item)?.name === h.name) }] });
     poolSum(pool.ids()); bar?.refresh?.();   /* the bar counted before the picker was there */
   }).catch(() => { $("#scan-pool").innerHTML = '<p class="small muted">The hub is not running: the item list could not be read.</p>'; });
