@@ -710,23 +710,30 @@ async function main() {
   if (!D.kb) { $("#view-build").innerHTML = tile("Cannot start", `<p class="empty">The knowledge file is missing: ${esc(D.notes.join("; "))}</p>`); return; }
   D.starsBase = JSON.parse(JSON.stringify(D.kb.stars));
   status(D.hub.online ? "Hub connected." : "Hub is off: showing workbook data only.");
-  // "Items to scan": every equip of every class, picked by icon; nothing picked = the default set (Thief and all-class pieces up to
-  // the character's level). "Get new prices" then reads every listing of exactly the picked items.
+  // "Items to scan" (under the builder, open unless you close it): only what this character can wear now (Thief or all-class, up to
+  // its level, its gender or either, and on the market). "Get new prices" reads exactly the picked items, with their scrolls.
   const forSin = (h) => (!h.job || /thief|any|beginner|all/i.test(h.job)) && genderOk(genderOf(h.game_id));   /* Thief or all-class, your gender or either */
   const forThief = (h) => (h.level ?? 0) <= (charOf().level || 200) && forSin(h);
+  const available = (h) => h.usual != null || h.lowest != null || h.listings > 0;   /* never seen on the market: not available */
+  const canWear = (h) => !/^(Equip|Monster Drop|Quest Item|Gem)$/.test(h.site_sub || "") && forThief(h) && available(h);
   let pool = null, EQ = null;   /* the equip list, read once for the picker and the bar */
   const equipList = async () => EQ || (EQ = (await hub("/api/equip", { ttl: 0 })).items || []);
-  const poolSum = (ids) => { const el = $("#scan-pool-sum"); if (el) el.textContent = ids.length ? `${ids.length} picked: "Get new prices" reads only these` : `nothing picked: "Get new prices" reads every Thief and all-class equip up to your level`; };
+  const poolSum = (ids) => { const el = $("#scan-pool-sum"); if (el) el.textContent = ids.length ? `${ids.length} picked: "Get new prices" reads these and their scrolls` : `nothing picked: click items below, "Get new prices" reads only those`; };
+  const panel = $("#scan-pool-panel");
+  try { if (localStorage.getItem("sin-builder.scanPoolOpen") === "0") panel?.removeAttribute("open"); } catch { /* blocked */ }
+  panel?.addEventListener("toggle", () => { try { localStorage.setItem("sin-builder.scanPoolOpen", panel.open ? "1" : "0"); } catch { /* blocked */ } });
   const mountPool = () => equipList().then((all) => {
-    const eq = all.filter((h) => !/^(Equip|Monster Drop|Quest Item|Gem)$/.test(h.site_sub || "") && forSin(h));   /* only what this Sin can ever wear: Thief and all-class pieces of your gender or either */
+    const eq = all.filter(canWear);
     pool = mountItemPool($("#scan-pool"), { storeKey: "sin-builder.scanPool", onChange: (ids) => { poolSum(ids); bar?.refresh?.(); },
       items: eq.map((h) => ({ id: h.id, name: h.name, icon: h.icon_url, category: h.site_sub || h.category, job: h.job, level: h.level, scannedAt: h.last_scanned })),
-      presets: [{ label: "Up to my level", title: "Pick every piece up to your character's level", test: forThief },
-        { label: "My worn items", title: "Pick the items you wear in the builder", test: (h) => Object.values(S.equips || {}).some((e) => e?.item === "hub-" + h.id || itemById(D.kb, e?.item)?.name === h.name) }] });
-    poolSum(pool.ids()); bar?.refresh?.();   /* the bar counted before the picker was there */
+      presets: [{ label: "My worn items", title: "Pick the items you wear in the builder", test: (h) => Object.values(S.equips || {}).some((e) => e?.item === "hub-" + h.id || itemById(D.kb, e?.item)?.name === h.name) }] });
+    poolSum(scanIdsNow(all)); bar?.refresh?.();   /* the bar counted before the picker was there */
   }).catch(() => { $("#scan-pool").innerHTML = '<p class="small muted">The hub is not running: the item list could not be read.</p>'; });
-  mountPool(); MOUNT_POOL = mountPool;   /* drawn again when the gender changes */
-    const scanIds = async () => { const all = await equipList(), ok = new Set(all.filter(forSin).map((h) => h.id)); const picked = (pool?.ids() || []).filter((id) => ok.has(id)); if (picked.length) return picked; return all.filter(forThief).map((h) => h.id); };
+  mountPool(); MOUNT_POOL = mountPool;   /* drawn again when the gender or the level changes */
+  document.addEventListener("change", (e) => { if (e.target.id === "level") setTimeout(() => MOUNT_POOL?.(), 0); });
+  // only the picked items the character can wear now (a pick from a higher level or the other gender waits until it fits)
+  const scanIdsNow = (all) => { const ok = new Set(all.filter(canWear).map((h) => h.id)); return (pool?.ids() || []).filter((id) => ok.has(id)); };
+  const scanIds = async () => scanIdsNow(await equipList());
   // and with them, every scroll that adds Sin damage to those slots (W.ATK, LUK, DEX, crit rate, crit damage, accuracy; speed and jump on shoes), all tiers
   const SCROLL_STATS = ["watk", "luk", "dex", "critRate", "critDmg", "speed", "jump", "acc"];
   const scrollIdsFor = async (itemIds) => {
@@ -736,7 +743,7 @@ async function main() {
     return out;
   };
   const bar = mountSourceBar($("#source-bar"), { label: "Prices", source: { name: "cozy.markets", url: "https://cozy.markets/items?cat=Equip" },
-    job: async () => { const ids = await scanIds(), sc = await scrollIdsFor(ids); return { kind: "items-scan", params: { ids: [...new Set([...ids, ...sc])], names: [...new Set(sc.names)], url: "https://cozy.markets/items?cat=Equip" } }; },   /* names: scrolls the hub does not know yet; the extension finds them with the site search */
+    job: async () => { const ids = await scanIds(); if (!ids.length) { $("#scan-pool-panel")?.setAttribute("open", ""); $("#scan-pool-panel")?.scrollIntoView({ behavior: "smooth" }); throw new Error("Nothing picked: click the items to scan in \"Items to scan\" first."); } const sc = await scrollIdsFor(ids); return { kind: "items-scan", params: { ids: [...new Set([...ids, ...sc])], names: [...new Set(sc.names)], url: "https://cozy.markets/items?cat=Equip" } }; },   /* names: scrolls the hub does not know yet; the extension finds them with the site search */
     // the count and time: the items "Get new prices" will read (the picked ones, else the default set), their newest scan
     load: async () => { const ids = new Set(await scanIds()), eq = (await equipList()).filter((h) => ids.has(h.id));
       return { capturedAt: eq.map((h) => h.last_scanned).filter(Boolean).sort().pop() || null, count: eq.length }; }, getLabel: "Get new prices",
