@@ -274,11 +274,10 @@ function renderBuildNow() {
         <div id="slot-detail" class="bt bt--edit"></div>
         <div class="bt bt--char"><header class="pp__head"><span>Character</span></header><section class="tile-surface avatar-tile"><div class="avatar-row"><img id="avatar" class="character-view" src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==" alt="Your character wearing the equipment" width="162" height="162"></div><datalist id="dl-hair"></datalist><datalist id="dl-face"></datalist><details class="citizen-details" id="stats-details" open><summary>Stats</summary><div id="statw"></div></details><details class="citizen-details" open><summary>Citizenship and crafting</summary><div id="citizen-host"></div></details></section></div>
       </div>
-    </section>
-    <section class="tile-surface" id="skills-tile" aria-labelledby="skills-h"><header class="tile__head"><h2 class="tile__title" id="skills-h">Skills</h2><p class="tile__sub">SP per job at your level · meowdb.com skill pages, through the hub</p></header>
-      <div id="skill-build" class="tile__body">${skillsBoxHtml()}</div></section>
-    <section class="tile-surface" id="buffs-tile" aria-labelledby="buffs-h"><header class="tile__head"><h2 class="tile__title" id="buffs-h">Buffs</h2><p class="tile__sub">Click a buff's icon to use it; one per kind</p></header>
-      <div class="tile__body stack">
+      <div class="build-top__skills" aria-label="Skills and buffs">
+        <header class="pp__head"><span>Skills</span><span class="small muted">SP per job at your level · meowdb.com skill pages, through the hub</span></header>
+        <div id="skill-build">${skillsBoxHtml()}</div>
+        <header class="pp__head"><span>Buffs</span><span class="small muted">Click a buff's icon to use it; one per kind</span></header>
         <div class="cols-4 cols-4--buffs"><div id="buff-col-a" class="buff-col"></div><div id="buff-col-b" class="buff-col"></div></div>
         <div id="buff-clash" class="small text-warn"></div>
         <button id="auto-split" class="btn btn--sm" type="button" title="Advice only, nothing is changed: the DEX needed to wear the claw and clothes, every other point in LUK, and how many AP Resets moving there takes">Best LUK / DEX split (advice)</button><span id="split-msg" class="small" role="status" aria-live="polite">${esc(SPLIT_MSG)}</span>
