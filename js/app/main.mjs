@@ -727,8 +727,8 @@ async function main() {
   }).catch(() => { $("#scan-pool").innerHTML = '<p class="small muted">The hub is not running: the item list could not be read.</p>'; });
   mountPool(); MOUNT_POOL = mountPool;   /* drawn again when the gender changes */
   const scanIds = async () => { const all = await equipList(), ok = new Set(all.filter(forSin).map((h) => h.id)); const picked = (pool?.ids() || []).filter((id) => ok.has(id)); if (picked.length) return picked; return (await equipList()).filter(forThief).map((h) => h.id); };
-  // and with them, every scroll that adds Sin damage to those slots (W.ATK, LUK, DEX, crit rate, crit damage; speed and jump on shoes), all tiers
-  const SCROLL_STATS = ["watk", "luk", "dex", "critRate", "critDmg", "speed", "jump"];
+  // and with them, every scroll that adds Sin damage to those slots (W.ATK, LUK, DEX, crit rate, crit damage, accuracy; speed and jump on shoes), all tiers
+  const SCROLL_STATS = ["watk", "luk", "dex", "critRate", "critDmg", "speed", "jump", "acc"];
   const scrollIdsFor = async (itemIds) => {
     const set = new Set(itemIds), slots = new Set((await equipList()).filter((h) => set.has(h.id)).map((h) => String(h.site_sub || h.category || "").toLowerCase()));
     const sc = (await hub("/api/items?category=Scrolls&limit=500", { ttl: 60000 })).items || [], byName = new Map(sc.map((h) => [norm(h.name), h.id])), out = [];
