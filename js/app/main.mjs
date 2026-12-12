@@ -18,20 +18,21 @@ import { renderPlanner } from "./planner-view.mjs";
 import { renderWays } from "./ways.mjs";
 import { SKILLS, skillEffects } from "/formulas/sin/skills.mjs";
 import { loadForecast, forecastCell, forecastView, forecastSortValue, FORECAST_TITLE } from "/shared/js/forecast.mjs";
-import { loadSkillBuild, skillBuildHtml, bindSkillBuild, fitLevels } from "/shared/js/skill-build.mjs";
+import { loadSkillBuild, skillBuildView, bindSkillBuild, fitLevels } from "/shared/js/skill-build.mjs";
 import { avoidFromStats } from "/formulas/game-formulas.mjs";
 import { hubPost } from "../../../../../shared/js/hub.mjs";
 import { avatarSrc, suggestNames, SKINS, lookPieces, fetchLookNames, lookColor, lookName, lookIcon, hairBase, hairColor, faceBase, faceColor } from "./avatar.mjs";
-import { esc, fmt, meso, pct, signed, ago, ageClass, tile, chip, statusChip, bindSort, statChips } from "./ui.mjs";
-import { html, nothing, draw, fresh } from "/shared/js/view.mjs";
+import { fmt, meso, pct, ago, bindSort, statChips } from "./ui.mjs";
+import { html, nothing, draw, fresh, render } from "/shared/js/view.mjs";
 import { tableView } from "/shared/js/table-view.mjs";
 import { tileView } from "/shared/js/parts.mjs";
 import { loadAll, equipChoices, repriceScrolls } from "./data.mjs";
 import { loadCraft } from "./craft.mjs";
-import { citizenBoxHtml, bindCitizenBox } from "../../../../../formulas/npc.mjs";
+import { bindCitizenBox } from "../../../../../formulas/npc.mjs";
+import { citizenBoxView } from "/shared/js/citizen-box.mjs";
 import { enhanceInputs } from "../../../../../shared/js/inputs.mjs";
 import { holdLayout } from "../../../../../shared/js/hold-layout.mjs";
-import { listingInfo } from "../../../../../shared/js/listing-info.mjs";
+import { listingInfoView } from "../../../../../shared/js/listing-info.mjs";
 import { loading } from "../../../../../shared/js/loading.mjs";
 import { totalAccuracy } from "../../../../../formulas/game-formulas.mjs";
 import { getGender, setGender, genderOk, genderOf } from "../../../../../shared/js/gender.mjs";
@@ -87,7 +88,7 @@ function avatarUrl() {
 }
 
 const buffVal = (k) => { const bf = BUFFS.find((x) => String(x.id) === String((S.buffs || {})[k])); return bf ? Number(buffEffect(bf, k)?.value) || 0 : 0; };
-const bare = (_title, body, o = {}) => `${o.sub ? `<p class="small muted">${o.sub}</p>` : ""}${body}`;   // inside the "Budget and builder" tile: no tile of its own
+const bare = (_title, body, o = {}) => html`${o.sub ? html`<p class="small muted">${o.sub}</p>` : nothing}${body}`;   // inside the "Budget and builder" tile: no tile of its own
 function statRows(b) {
   const c = charOf();
   const totalAp = c.startPoints + c.apPerLevel * (c.level - 1);          // every character starts with 25 points and gets 5 per level
@@ -134,7 +135,7 @@ function pieceOf(it, ov = null) {
 function reqLine(it) {
   const r = it.req || {}, known = Object.values(r).some((v) => v != null);
   const cell = (k, l) => `${l} ${r[k] ?? (known ? 0 : "?")}`;
-  return `<p class="small ${known ? "muted" : "neg"}" title="${known ? "Requirements from the hub (meowdb card / cozy.markets)" : "The hub has not read this item's requirements yet: scan its card from the Wiki Data page"}">Needs: ${[cell("level", "Lv"), cell("str", "STR"), cell("dex", "DEX"), cell("int", "INT"), cell("luk", "LUK"), cell("fame", "Fame")].join(" · ")}</p>`;
+  return html`<p class=${"small " + (known ? "muted" : "neg")} title=${known ? "Requirements from the hub (meowdb card / cozy.markets)" : "The hub has not read this item's requirements yet: scan its card from the Wiki Data page"}>Needs: ${[cell("level", "Lv"), cell("str", "STR"), cell("dex", "DEX"), cell("int", "INT"), cell("luk", "LUK"), cell("fame", "Fame")].join(" · ")}</p>`;
 }
 let SPLIT_MSG = "", SPLIT_T = 0;   // the split button's answer, kept while the page redraws
 function makeCanWear() {
@@ -196,17 +197,17 @@ async function ensureSkillBuild() {
   if (SKB && SKB.job === job && SKB.level === Number(lvl)) return false;
   try { SKB = await loadSkillBuild(job, lvl); return true; } catch { return false; }
 }
-function skillsBoxHtml() {
-  if (!SKB) return `<p class="small muted">Skills load from the hub…</p>`;
-  return skillBuildHtml(SKB, skillNames(), { effect: skillEffectText });
+function skillsBoxView() {
+  if (!SKB) return html`<p class="small muted">Skills load from the hub…</p>`;
+  return skillBuildView(SKB, skillNames(), { effect: skillEffectText });
 }
-function buffColsHtml() {
+function buffCols() {
   const sel = S.buffs || {};
   const chosen = BUFF_GROUPS.map(([k]) => BUFFS.find((x) => String(x.id) === String(sel[k]))).filter(Boolean);
   const clash = []; for (const a of chosen) for (const b of chosen) if (a.id < b.id && (a.conflicts_with || []).some((n) => n.toLowerCase() === b.name.toLowerCase())) clash.push(`${a.name} and ${b.name}`);
-  const groups = BUFF_GROUPS.map(([k, label]) => { const opts = BUFFS.filter((x) => buffEffect(x, k)); if (!opts.length) return ""; return `<div class="field"><span class="field__label">${label}</span><div class="icon-toggles">${opts.map((x) => `<button type="button" class="icon-toggle" data-buff="${k}" data-id="${x.id}" aria-pressed="${String(sel[k]) === String(x.id)}" title="${esc(x.name)}: ${k === "wdef" ? "DEF" : label} +${buffEffect(x, k).value}${k === "critRate" || k === "critDmg" ? "%" : ""}${x.duration_min ? `, ${x.duration_min} min` : ""}">${x.icon_url ? `<img src="${esc(x.icon_url)}" alt="${esc(x.name)}">` : esc(x.name.slice(0, 2))}</button>`).join("")}</div></div>`; }).filter(Boolean);
+  const groups = BUFF_GROUPS.map(([k, label]) => { const opts = BUFFS.filter((x) => buffEffect(x, k)); if (!opts.length) return null; return html`<div class="field"><span class="field__label">${label}</span><div class="icon-toggles">${opts.map((x) => html`<button type="button" class="icon-toggle" data-buff=${k} data-id=${x.id} aria-pressed=${String(String(sel[k]) === String(x.id))} title=${`${x.name}: ${k === "wdef" ? "DEF" : label} +${buffEffect(x, k).value}${k === "critRate" || k === "critDmg" ? "%" : ""}${x.duration_min ? `, ${x.duration_min} min` : ""}`}>${x.icon_url ? html`<img src=${x.icon_url} alt=${x.name}>` : x.name.slice(0, 2)}</button>`)}</div></div>`; }).filter(Boolean);
   const half = Math.ceil(groups.length / 2);
-  return { a: groups.slice(0, half).join(""), b: groups.slice(half).join(""), clash: clash.length ? `Cannot be used together: ${clash.join("; ")}.` : "" };
+  return { a: groups.slice(0, half), b: groups.slice(half), clash: clash.length ? `Cannot be used together: ${clash.join("; ")}.` : "" };
 }
 /** Gear you already own is not paid for again; selling it when you replace it adds its price to the budget. */
 function sellOwned(slot) { const e = S.equips[slot]; if (!e?.owned) return; const it = itemById(D.kb, e.item); if (it?.price) S.credit = (S.credit || 0) + it.price; }
@@ -216,7 +217,7 @@ const snapshot = () => JSON.parse(JSON.stringify({ equips: S.equips, stash: S.st
 const syncPreset = () => { if (S.activePreset && S.presets?.[S.activePreset]) S.presets[S.activePreset] = snapshot(); };
 function presetBar() {
   const names = Object.keys(S.presets || {});
-  return `<div class="preset-bar" role="group" aria-label="Presets">${names.map((n) => `<span class="preset-chip${S.activePreset === n ? " is-on" : ""}"><button type="button" class="chip-btn${S.activePreset === n ? " is-on" : ""}" data-preset="${esc(n)}" aria-pressed="${S.activePreset === n}">${esc(n)}</button><button type="button" class="preset-x" data-preset-del="${esc(n)}" aria-label="Delete preset ${esc(n)}" title="Delete this preset">×</button></span>`).join("")}${names.includes("My level 47 Sin") || S.hideSeed ? "" : `<button type="button" id="preset" class="chip-btn" title="Fills the equipment with the gear you listed (level 47 Assassin)">My level 47 Sin</button>`}<span class="preset-new"><input id="preset-name" type="text" placeholder="Name this set…" aria-label="Preset name" maxlength="40"><button type="button" id="preset-save" class="btn btn--sm">Save as preset</button></span><span id="preset-msg" class="small muted" role="status">${esc(presetNote)}</span></div>`;
+  return html`<div class="preset-bar" role="group" aria-label="Presets">${names.map((n) => html`<span class=${"preset-chip" + (S.activePreset === n ? " is-on" : "")}><button type="button" class=${"chip-btn" + (S.activePreset === n ? " is-on" : "")} data-preset=${n} aria-pressed=${String(S.activePreset === n)}>${n}</button><button type="button" class="preset-x" data-preset-del=${n} aria-label=${"Delete preset " + n} title="Delete this preset">×</button></span>`)}${names.includes("My level 47 Sin") || S.hideSeed ? nothing : html`<button type="button" id="preset" class="chip-btn" title="Fills the equipment with the gear you listed (level 47 Assassin)">My level 47 Sin</button>`}<span class="preset-new"><input id="preset-name" type="text" placeholder="Name this set…" aria-label="Preset name" maxlength="40"><button type="button" id="preset-save" class="btn btn--sm">Save as preset</button></span><span id="preset-msg" class="small muted" role="status">${presetNote}</span></div>`;
 }
 // Lucky Seven against the monster you train on (the suite's damage model, /formulas/damage.mjs): per hit, per cast and casts to kill.
 // Monster level, W.DEF and HP are typed in (0 = no monster: no defence, no level gap).
@@ -235,8 +236,8 @@ function damageTiles(b, c) {
 // Many handlers call save(); renderBuild() in one go: draw once per frame instead of once per call.
 let rbFrame = 0, presetNote = "";
 // "Items to scan": its own block, kept across redraws and placed right under the Character builder (movable like every block)
-const POOL_PANEL = Object.assign(document.createElement("details"), { id: "scan-pool-panel", className: "tile-surface", open: true,
-  innerHTML: `<summary class="tile__head"><div><h2 class="tile__title">Items to scan</h2><p class="tile__sub" id="scan-pool-sum">pick the items "Get new prices" reads</p></div></summary><div class="tile__body" id="scan-pool"></div>` });
+const POOL_PANEL = Object.assign(document.createElement("details"), { id: "scan-pool-panel", className: "tile-surface", open: true });
+render(html`<summary class="tile__head"><div><h2 class="tile__title">Items to scan</h2><p class="tile__sub" id="scan-pool-sum">pick the items "Get new prices" reads</p></div></summary><div class="tile__body" id="scan-pool"></div>`, POOL_PANEL);
 const poolEl = (sel) => POOL_PANEL.querySelector(sel);
 function renderBuild() { if (rbFrame) return; rbFrame = 1; queueMicrotask(() => { rbFrame = 0; renderBuildNow(); }); }
 // A stat typed in the character's stat window: only the stat window, the item stats and the plan's "out of date" note are redrawn, never the whole view.
@@ -254,7 +255,7 @@ function renderStatsOnly() {
   // the plan is not redrawn: only its "out of date" notice follows the change
   const sig = JSON.stringify([S.equips, S.stars, S.character, S.buffs, S.budget, S.credit, S.planBudget, S.starsCustom]);
   const stale = $("#planner .plan-stale");
-  if (PLAN.nodes && PLAN.sig !== sig && !stale && $("#planner")) { const n = document.createElement("div"); n.className = "plan-stale"; n.innerHTML = `<span>You changed something since this plan was built: it is out of date.</span> <button type="button" class="btn btn--primary plan-go" id="plan-go">Build again</button>`; $("#planner").prepend(n); $("#plan-go")?.addEventListener("click", () => renderBuild()); }
+  if (PLAN.nodes && PLAN.sig !== sig && !stale && $("#planner")) { const n = document.createElement("div"); n.className = "plan-stale"; render(html`<span>You changed something since this plan was built: it is out of date.</span> <button type="button" class="btn btn--primary plan-go" id="plan-go">Build again</button>`, n); $("#planner").prepend(n); $("#plan-go")?.addEventListener("click", () => renderBuild()); }
   else if (stale && PLAN.sig === sig) stale.remove();
 }
 function renderBuildNow() {
@@ -268,7 +269,12 @@ function renderBuildNow() {
   const left = Math.max(0, S.budget + (S.credit || 0) - b.cost.total);
   const canWear = makeCanWear();
   const budgetK = Math.round(S.budget / 1000);
-  host.innerHTML = `<section class="tile-surface build-top" aria-label="Pieces, equipment, character and stats">
+  const bc = buffCols();
+  const budgetBody = html`<div class="budget-row"><div class="kpis"><div class="kpi"><b>${meso(b.cost.total)}</b><small>spent</small></div><div class="kpi"><b>${meso(left)}</b><small>left</small></div>${S.credit ? html`<div class="kpi"><b>+${meso(S.credit)}</b><small>from selling old gear</small></div>` : nothing}</div>
+        <label class="field"><span class="field__label">Budget in thousands (1K and up)</span><input id="budget" type="number" min="1" step="1" value=${budgetK}></label>
+        <input id="budget-range" class="range" type="range" min="0" max="100" step="1" value=${Math.round(Math.log10(Math.max(1, budgetK)) / 5 * 100)} aria-label="Budget slider (1K to 100M)"><div class="small muted">Slide between 1K and 100M meso</div>
+        <div class="cluster">${[1000, 5000, 10000, 25000, 50000, 100000].map((k) => html`<button type="button" class="btn btn--sm bud-q" data-k=${k}>${k >= 1000 ? k / 1000 + "M" : k + "K"}</button>`)}</div></div><div id="planner" class="planner"></div>`;
+  fresh(html`<section class="tile-surface build-top" aria-label="Pieces, equipment, character and stats">
       <header class="tile__head"><h2 class="tile__title">Character builder</h2><p class="tile__sub">Equips, item stats, equip inventory and character</p></header>
       <div class="build-top__tools">${presetBar()}</div>
 
@@ -279,26 +285,23 @@ function renderBuildNow() {
       </div>
       <div class="build-top__skills" aria-label="Skills and buffs">
         <header class="pp__head"><span>Skills</span><span class="small muted">SP per job at your level · meowdb.com skill pages, through the hub</span></header>
-        <div id="skill-build">${skillsBoxHtml()}</div>
+        <div id="skill-build">${skillsBoxView()}</div>
         <header class="pp__head"><span>Buffs</span><span class="small muted">Click a buff's icon to use it; one per kind</span></header>
-        <div class="cols-4 cols-4--buffs"><div id="buff-col-a" class="buff-col"></div><div id="buff-col-b" class="buff-col"></div></div>
-        <div id="buff-clash" class="small text-warn"></div>
-        <button id="auto-split" class="btn btn--sm" type="button" title="Advice only, nothing is changed: the DEX needed to wear the claw and clothes, every other point in LUK, and how many AP Resets moving there takes">Best LUK / DEX split (advice)</button><span id="split-msg" class="small" role="status" aria-live="polite">${esc(SPLIT_MSG)}</span>
+        <div class="cols-4 cols-4--buffs"><div id="buff-col-a" class="buff-col">${bc.a}</div><div id="buff-col-b" class="buff-col">${bc.b}</div></div>
+        <div id="buff-clash" class="small text-warn">${bc.clash}</div>
+        <button id="auto-split" class="btn btn--sm" type="button" title="Advice only, nothing is changed: the DEX needed to wear the claw and clothes, every other point in LUK, and how many AP Resets moving there takes">Best LUK / DEX split (advice)</button><span id="split-msg" class="small" role="status" aria-live="polite"></span>
       </div></section>
     <section class="tile-surface" id="bargains-tile" aria-labelledby="bargains-h"><header class="tile__head"><h2 class="tile__title" id="bargains-h">Bargain finder</h2><p class="tile__sub">The cheapest thief gear by one stat in the hub's saved listings, with what each would do to your damage</p></header><div id="bargains" class="tile__body"></div></section>
-    ${tile("Budget and builder", `<div class="budget-row"><div class="kpis"><div class="kpi"><b>${meso(b.cost.total)}</b><small>spent</small></div><div class="kpi"><b>${meso(left)}</b><small>left</small></div>${S.credit ? `<div class="kpi"><b>+${meso(S.credit)}</b><small>from selling old gear</small></div>` : ""}</div>
-        <label class="field"><span class="field__label">Budget in thousands (1K and up)</span><input id="budget" type="number" min="1" step="1" value="${budgetK}"></label>
-        <input id="budget-range" class="range" type="range" min="0" max="100" step="1" value="${Math.round(Math.log10(Math.max(1, budgetK)) / 5 * 100)}" aria-label="Budget slider (1K to 100M)"><div class="small muted">Slide between 1K and 100M meso</div>
-        <div class="cluster">${[1000, 5000, 10000, 25000, 50000, 100000].map((k) => `<button type="button" class="btn btn--sm bud-q" data-k="${k}">${k >= 1000 ? k / 1000 + "M" : k + "K"}</button>`).join("")}</div></div><div id="planner" class="planner"></div>`, { sub: `items ${meso(b.cost.items)} · scrolls ${meso(b.cost.scrolls)} · stars ${meso(b.cost.stars)}. The plan below spends it.` })}
-    
-    <details id="ways-box" class="more tile-surface pad"${S.waysOpen ? " open" : ""}><summary><h2 class="tile__title" style="display:inline;font:inherit">Every way to add damage, slot by slot (market prices)</h2></summary><div id="ways"></div></details>
-`;
+    ${tileView("Budget and builder", budgetBody, { sub: `items ${meso(b.cost.items)} · scrolls ${meso(b.cost.scrolls)} · stars ${meso(b.cost.stars)}. The plan below spends it.` })}
+
+    <details id="ways-box" class="more tile-surface pad" ?open=${!!S.waysOpen}><summary><h2 class="tile__title" style="display:inline;font:inherit">Every way to add damage, slot by slot (market prices)</h2></summary><div id="ways"></div></details>
+`, host);
+  { const m = $("#split-msg"); if (m) m.textContent = SPLIT_MSG; }   // set by hand later: a plain text box, not a lit part
   host.querySelector(".build-top")?.after(POOL_PANEL);
   pin();
-  const ch = $("#citizen-host"); if (ch) { ch.innerHTML = citizenBoxHtml(); bindCitizenBox(ch, () => { repriceScrolls(D); PLAN.sig = ""; renderBuild(); }); }
+  const ch = $("#citizen-host"); if (ch) { fresh(citizenBoxView(), ch); bindCitizenBox(ch, () => { repriceScrolls(D); PLAN.sig = ""; renderBuild(); }); }
   renderStatWindow($("#statw"), { title: "", rows: statRows(b), onInput: statInput });
   host.querySelectorAll("[data-c]").forEach((i) => i.addEventListener("change", () => { S.character[i.dataset.c] = Number(i.value) || 0; save(); renderStatsOnly(); }));
-  { const bc = buffColsHtml(); $("#buff-col-a").innerHTML = bc.a; $("#buff-col-b").innerHTML = bc.b; $("#buff-clash").textContent = bc.clash; }
   host.querySelectorAll(".icon-toggle[data-buff]").forEach((bt) => bt.addEventListener("click", () => { const k = bt.dataset.buff; S.buffs = { ...(S.buffs || {}), [k]: String((S.buffs || {})[k]) === bt.dataset.id ? null : bt.dataset.id }; applyBuffs(); save(); renderBuild(); }));
   if (SKB) bindSkillBuild($("#skill-build"), SKB, skillNames, (lv) => { S.character.skillNames = lv; applyBuffs(); save(); renderBuild(); });   // never more than the job's SP
   ensureSkillBuild().then((got) => { if (got) { S.character.skillNames = fitLevels(SKB, skillNames()); renderBuild(); } });
@@ -313,7 +316,7 @@ function renderBuildNow() {
   $("#statw")?.addEventListener("click", (e) => { if (!e.target.closest("#gender-toggle")) return; setGender(getGender() === "female" ? "male" : "female"); renderBuild(); MOUNT_POOL?.(); });
   false && $("#gender-toggle")?.addEventListener("click", () => { setGender(getGender() === "female" ? "male" : "female"); renderBuild(); });
   host.querySelectorAll("[data-look]").forEach((i) => i.addEventListener("change", () => { S.look = { ...(S.look || {}), [i.dataset.look]: i.tagName === "SELECT" ? Number(i.value) : i.value }; save(); refreshAvatar(); }));
-  [["hairName", "dl-hair", "Hair"], ["faceName", "dl-face", "Face"]].forEach(([k, dl, cat]) => { const inp = host.querySelector('[data-look="' + k + '"]'); inp?.addEventListener("input", async () => { const names = await suggestNames(inp.value, cat); $("#" + dl).innerHTML = names.map((n) => '<option value="' + esc(n) + '">').join(""); }); });
+  [["hairName", "dl-hair", "Hair"], ["faceName", "dl-face", "Face"]].forEach(([k, dl, cat]) => { const inp = host.querySelector('[data-look="' + k + '"]'); inp?.addEventListener("input", async () => { const names = await suggestNames(inp.value, cat); render(names.map((n) => html`<option value=${n}>`), $("#" + dl)); }); });
   host.querySelectorAll("[data-look-cat]").forEach((b) => b.addEventListener("click", () => { S.pieceCat = b.dataset.lookCat; S.selected = b.dataset.lookCat; save(); renderBuild(); }));
   refreshAvatar();
   $("#avatar").addEventListener("error", (e) => { e.target.style.opacity = ".25"; });
@@ -415,10 +418,10 @@ function renderBuildNow() {
       // an out-of-date plan stays on screen under a short notice, so the page keeps its height (swapping it for the small Build box made the whole page shrink and grow on every click)
       if (PLAN.nodes) {
         pl.replaceChildren(...PLAN.nodes); pl.onclick = PLAN.onclick || null;
-        const old = document.createElement("div"); old.className = "plan-stale"; old.innerHTML = `<span>You changed something since this plan was built: it is out of date.</span> <button type="button" class="btn btn--primary plan-go" id="plan-go">Build again</button>`;
+        const old = document.createElement("div"); old.className = "plan-stale"; render(html`<span>You changed something since this plan was built: it is out of date.</span> <button type="button" class="btn btn--primary plan-go" id="plan-go">Build again</button>`, old);
         pl.prepend(old);
       } else
-      pl.innerHTML = bare("", `<div class="plan-start"><p><strong>The plan is not worked out while you change things.</strong> Set your character, gear, stars and budget first; changing a stat or a piece does nothing slow. When you are ready, press Build: it compares every upgrade, every piece on the market and every scroll mix for this exact character, which takes a few seconds.</p><p class="small muted">${PLAN.nodes ? "You changed something since the last plan: the plan below is out of date until you build again." : "Nothing is built yet."}</p><button type="button" class="btn btn--primary plan-go" id="plan-go">Build</button></div>`);
+      fresh(bare("", html`<div class="plan-start"><p><strong>The plan is not worked out while you change things.</strong> Set your character, gear, stars and budget first; changing a stat or a piece does nothing slow. When you are ready, press Build: it compares every upgrade, every piece on the market and every scroll mix for this exact character, which takes a few seconds.</p><p class="small muted">${PLAN.nodes ? "You changed something since the last plan: the plan below is out of date until you build again." : "Nothing is built yet."}</p><button type="button" class="btn btn--primary plan-go" id="plan-go">Build</button></div>`), pl);
       clearTimeout(planTimer); PLAN.io?.disconnect();
       const run = () => {
         if (!$("#planner")) return;
@@ -444,18 +447,18 @@ function ovFields(it, slot, cur) {
 const OV_FIELDS = [["watk", "W.ATK"], ["critDmg", "Crit DMG %"], ["str", "STR"], ["dex", "DEX"], ["int", "INT"], ["luk", "LUK"], ["wdef", "W.DEF"], ["mdef", "M.DEF"], ["acc", "ACC"], ["avoid", "AVOID"], ["critRate", "Crit rate %"], ["hp", "HP"], ["mp", "MP"], ["jump", "Jump"], ["speed", "Speed"]];
 function renderStarsEditor(host) {
   const star = setStars();
-  if (!star) { host.innerHTML = tile("Stars", `<p class="empty">No stars chosen. Pick a star in the equipment list.</p>`); return; }
+  if (!star) { fresh(tileView("Stars", html`<p class="empty">No stars chosen. Pick a star in the equipment list.</p>`), host); return; }
   const price = starPrice(star), sets = S.stars?.sets || 0;
   const want = S.starsTarget || 2000, need = star.per_set > 0 ? Math.ceil(want / star.per_set) : null;
-  host.innerHTML = tile(esc(star.name), `<label class="field"><span class="field__label" title="The total stars you want on the gear (the plan picks sets to reach it)">Stars wanted in total</span><input id="st-target" type="number" min="0" step="100" value="${want}"></label>
-    <p class="small muted">${need != null ? `${need} set${need === 1 ? "" : "s"} of ${star.per_set} stars reach ${want}. ` : "Stars per set are not known for this star, so set the sets yourself. "}<button type="button" class="btn btn--sm" id="st-use"${need != null ? "" : " disabled"}>Use ${need ?? "—"} sets</button></p>
-    <label class="field"><span class="field__label">Sets</span><input id="st-sets" type="number" min="0" max="50" value="${sets}"></label>
+  fresh(tileView(star.name, html`<label class="field"><span class="field__label" title="The total stars you want on the gear (the plan picks sets to reach it)">Stars wanted in total</span><input id="st-target" type="number" min="0" step="100" value=${want}></label>
+    <p class="small muted">${need != null ? `${need} set${need === 1 ? "" : "s"} of ${star.per_set} stars reach ${want}. ` : "Stars per set are not known for this star, so set the sets yourself. "}<button type="button" class="btn btn--sm" id="st-use" ?disabled=${need == null}>Use ${need ?? "—"} sets</button></p>
+    <label class="field"><span class="field__label">Sets</span><input id="st-sets" type="number" min="0" max="50" value=${sets}></label>
     <div class="table-wrap st-compact"><table class="sort-table"><tbody>
       <tr><th>W.ATK per star</th><td class="num">${star.watk ?? "?"}</td></tr>
       <tr><th>Stars per set</th><td class="num">${star.per_set ?? "?"}</td></tr>
       <tr><th>Price per set</th><td class="num">${price != null ? meso(price) : "—"}</td></tr>
       <tr><th>Price per star</th><td class="num">${star.per_set && price ? meso(Math.round(price / star.per_set)) : "—"}</td></tr>
-      <tr><th>Total (${sets} sets)</th><td class="num">${price != null ? meso(price * sets) : "—"}</td></tr></tbody></table></div>`, { sub: "The star itself is chosen in the equipment list." });
+      <tr><th>Total (${sets} sets)</th><td class="num">${price != null ? meso(price * sets) : "—"}</td></tr></tbody></table></div>`, { sub: "The star itself is chosen in the equipment list." }), host);
   $("#st-sets").addEventListener("change", (e) => { S.stars = { ...S.stars, sets: Math.max(0, Number(e.target.value) || 0) }; save(); renderBuild(); });
   $("#st-target").addEventListener("change", (e) => { S.starsTarget = Math.max(0, Number(e.target.value) || 0); save(); renderBuild(); });
   $("#st-use")?.addEventListener("click", () => { S.stars = { ...S.stars, sets: need }; save(); renderBuild(); });
@@ -468,22 +471,24 @@ function renderLookEditor(host, kind) {
   const colorId = (c) => (kind === "hair" ? base + c : base + c * 100);
   if (kind !== "skin") fetchLookNames(Array.from({ length: 8 }, (_, c) => colorId(c)), () => { if (S.selected === kind) renderLookEditor(host, kind); });
   const have = new Set((kind === "hair" ? LOOKS?.hair : LOOKS?.face) || []);
-  host.innerHTML = `<section class="pp__col"><header class="pp__head"><span>Item stats</span><span class="pp__count">${kind[0].toUpperCase() + kind.slice(1)}</span></header><div class="item-stats"><div class="slot-hero"><img class="item-icon item-icon--lg" src="${lookIcon(id, kind)}" alt=""><div><b>${esc(kind === "skin" ? (SKINS.find(([, s]) => s === id) || ["Skin"])[0] : (catName(base) || lookName(base) || "Style " + (kind === "hair" ? Math.floor(base / 10) : base - 20000)))}</b><div class="muted small">${kind === "skin" ? "Skin tone" : "Colour: " + esc(lookColor(id) || "…")}</div></div></div></div>${n ? `<div class="color-row" role="group" aria-label="Colour">${Array.from({ length: n }, (_, c) => c).filter((c) => have.has(colorId(c))).map((c) => `<button type="button" class="color-btn${colorId(c) === id ? " is-on" : ""}" data-color="${colorId(c)}" title="${esc(lookColor(colorId(c)) || "Colour " + (c + 1))}"><img src="${lookIcon(colorId(c), kind)}" alt="" width="48" height="48"><small>${esc(lookColor(colorId(c)) || "")}</small></button>`).join("")}</div>` : ""}</div></section>`;
+  const lookTitle = kind === "skin" ? (SKINS.find(([, s]) => s === id) || ["Skin"])[0] : (catName(base) || lookName(base) || "Style " + (kind === "hair" ? Math.floor(base / 10) : base - 20000));
+  const colors = Array.from({ length: n }, (_, c) => c).filter((c) => have.has(colorId(c)));
+  fresh(html`<section class="pp__col"><header class="pp__head"><span>Item stats</span><span class="pp__count">${kind[0].toUpperCase() + kind.slice(1)}</span></header><div class="item-stats"><div class="slot-hero"><img class="item-icon item-icon--lg" src=${lookIcon(id, kind)} alt=""><div><b>${lookTitle}</b><div class="muted small">${kind === "skin" ? "Skin tone" : "Colour: " + (lookColor(id) || "…")}</div></div></div></div>${n ? html`<div class="color-row" role="group" aria-label="Colour">${colors.map((c) => html`<button type="button" class=${"color-btn" + (colorId(c) === id ? " is-on" : "")} data-color=${colorId(c)} title=${lookColor(colorId(c)) || "Colour " + (c + 1)}><img src=${lookIcon(colorId(c), kind)} alt="" width="48" height="48"><small>${lookColor(colorId(c)) || ""}</small></button>`)}</div>` : nothing}</div></section>`, host);
   host.querySelectorAll("[data-color]").forEach((b) => b.addEventListener("click", () => { S.look = { ...(S.look || {}), [kind === "hair" ? "hairId" : "faceId"]: Number(b.dataset.color) }; save(); renderBuild(); }));
 }
 /** Clean stats against what the slots can make: planned scrolls, and the maximum with Lesser (100%), Intermediate (60%) and Greater (10%) scrolls on every slot. */
 function scrollRangeTable(stats, it, base, e) {
   const n = Number(it.slots) || 0;
-  if (!stats.length || !n) return "";
+  if (!stats.length || !n) return nothing;
   const fx = scrollEffect(D.kb, S.selected, e);
   const pctStat = (k) => k === "critDmg" || k === "critRate";
   const f = (k, v) => (pctStat(k) ? pct(v, 0) : fmt(v, 0));
   const gain = (k, tier) => { const hp = k === "hp" || k === "mp"; const g = hp ? { lesser: 10, intermediate: 15, greater: 20 }[tier] : { lesser: 1, intermediate: 2, greater: 3 }[tier]; return pctStat(k) ? g / 100 : g; };
   const rows = stats.map((k) => {
     const clean = Number(it.base?.[k]) || 0, planned = (Number(base[k]) || 0) + (fx?.stat === k ? fx.gain : 0);
-    return `<tr><th>${esc(STAT_LABEL[k] || k)}</th><td class="num">${f(k, clean)}</td><td class="num">${f(k, planned)}${planned !== clean ? ` <small class="muted">(+${f(k, planned - clean)})</small>` : ""}</td><td class="num">${f(k, clean + n * gain(k, "lesser"))}</td><td class="num">${f(k, clean + n * gain(k, "intermediate"))}</td><td class="num">${f(k, clean + n * gain(k, "greater"))}</td></tr>`;
-  }).join("");
-  return `<div class="table-wrap st-compact"><table class="sort-table"><thead><tr><th>Stat</th><th class="num">Clean</th><th class="num" title="What this piece has now: your edits and planned scrolls">Now</th><th class="num" title="${n} slots of 100% scrolls">100%ed</th><th class="num" title="${n} slots of 60% scrolls, if all succeed">60%ed</th><th class="num" title="${n} slots of 10% scrolls, if all succeed">10%ed</th></tr></thead><tbody>${rows}</tbody></table></div><p class="small muted">Maximums assume every one of the ${n} slots succeeds.</p>`;
+    return html`<tr><th>${STAT_LABEL[k] || k}</th><td class="num">${f(k, clean)}</td><td class="num">${f(k, planned)}${planned !== clean ? html` <small class="muted">(+${f(k, planned - clean)})</small>` : nothing}</td><td class="num">${f(k, clean + n * gain(k, "lesser"))}</td><td class="num">${f(k, clean + n * gain(k, "intermediate"))}</td><td class="num">${f(k, clean + n * gain(k, "greater"))}</td></tr>`;
+  });
+  return html`<div class="table-wrap st-compact"><table class="sort-table"><thead><tr><th>Stat</th><th class="num">Clean</th><th class="num" title="What this piece has now: your edits and planned scrolls">Now</th><th class="num" title=${n + " slots of 100% scrolls"}>100%ed</th><th class="num" title=${n + " slots of 60% scrolls, if all succeed"}>60%ed</th><th class="num" title=${n + " slots of 10% scrolls, if all succeed"}>10%ed</th></tr></thead><tbody>${rows}</tbody></table></div><p class="small muted">Maximums assume every one of the ${n} slots succeeds.</p>`;
 }
 function renderSlotDetail(b) {
   const host = $("#slot-detail");
@@ -492,24 +497,25 @@ function renderSlotDetail(b) {
   if (slot === "stars") return renderStarsEditor(host);
   const e = S.equips[slot];
   const it = itemById(D.kb, e?.item);
-  if (!it) { host.innerHTML = tile(UI_LABEL[slot] || slot, `<p class="empty">${slot === "pet" ? "No pet equip worn. The hub has few pet items so far: scan them from cozy.markets to see their stats and scroll options." : "Nothing worn here. Pick a piece from All pieces."}</p>`); return; }
+  if (!it) { fresh(tileView(UI_LABEL[slot] || slot, html`<p class="empty">${slot === "pet" ? "No pet equip worn. The hub has few pet items so far: scan them from cozy.markets to see their stats and scroll options." : "Nothing worn here. Pick a piece from All pieces."}</p>`), host); return; }
   const stats = D.kb.scroll_stats[slot] || [];
   const left = slotsLeft(D.kb, slot, e);
   const stat = e.scrollStat || stats[0];
   const price = it.live?.usual ?? it.price;
   const base = { ...(it.base || {}), ...(e.override?.base || {}) };
   const slots = e.override?.slots != null ? e.override.slots : it.slots;
-  host.innerHTML = `<section class="pp__col"><header class="pp__head"><span>Item stats</span><span class="pp__count">${esc(UI_LABEL[slot] || slot)}</span></header>
+  const hubId = it.hubId || it.live?.hubId;
+  const pctK = (k) => k === "critDmg" || k === "critRate";
+  fresh(html`<section class="pp__col"><header class="pp__head"><span>Item stats</span><span class="pp__count">${UI_LABEL[slot] || slot}</span></header>
     <div class="item-stats">
-      <div class="slot-hero">${it.icon_url ? `<img class="item-icon item-icon--lg" src="${esc(iconUrl(it.icon_url))}" alt="">` : ""}<div><b>${esc(it.name)}</b><div class="muted small">${it.level != null ? "Lv " + esc(it.level) : ""}${it.level != null && price != null ? " · " : ""}${price != null ? meso(price) : ""}</div></div></div>
-      ${it.listing ? listingInfo(it.listing) + (it.listing.sig && it.listing.hubId ? `<button type="button" class="btn btn--sm btn--ghost" id="gone-listing" title="Sold or gone: leave this listing out of the plan for good">Unavailable</button>` : "") : ""}
+      <div class="slot-hero">${it.icon_url ? html`<img class="item-icon item-icon--lg" src=${iconUrl(it.icon_url)} alt="">` : nothing}<div><b>${it.name}</b><div class="muted small">${it.level != null ? "Lv " + it.level : ""}${it.level != null && price != null ? " · " : ""}${price != null ? meso(price) : ""}</div></div></div>
+      ${it.listing ? html`${listingInfoView(it.listing)}${it.listing.sig && it.listing.hubId ? html`<button type="button" class="btn btn--sm btn--ghost" id="gone-listing" title="Sold or gone: leave this listing out of the plan for good">Unavailable</button>` : nothing}` : nothing}
       ${reqLine(it)}
       ${scrollRangeTable(stats, it, base, e)}
-      <div class="ov-grid" data-stepper="fill">${ovFields(it, slot, base).map(([k, l, lo, hi]) => `<label class="field"><span class="field__label">${l}${hi != null ? ` <small class="muted">(${lo}–${hi})</small>` : ""}</span><input class="ov" data-k="${k}" type="number" step="1" ${lo != null ? `min="${lo}"` : ""} value="${k === "critDmg" || k === "critRate" ? Math.round((base[k] ?? 0) * 100) : base[k] ?? 0}"></label>`).join("")}<label class="field"><span class="field__label">Upgrade slots</span><input id="ov-slots" type="number" min="0" max="12" value="${slots ?? ""}" placeholder="?"></label></div>
-    </div></section>`;
+      <div class="ov-grid" data-stepper="fill">${ovFields(it, slot, base).map(([k, l, lo, hi]) => html`<label class="field"><span class="field__label">${l}${hi != null ? html` <small class="muted">(${lo}–${hi})</small>` : nothing}</span><input class="ov" data-k=${k} type="number" step="1" min=${lo ?? nothing} value=${pctK(k) ? Math.round((base[k] ?? 0) * 100) : base[k] ?? 0}></label>`)}<label class="field"><span class="field__label">Upgrade slots</span><input id="ov-slots" type="number" min="0" max="12" value=${slots ?? ""} placeholder="?"></label></div>
+    </div></section>${hubId ? html`<section class="pp__col"><header class="pp__head"><span>Clean variants: buy, scroll, flip</span></header><div id="sin-variants"></div></section>` : nothing}`, host);
   // clean variants of this piece (below average, base, above average), each bought, scrolled and resold from real market data
-  const hubId = it.hubId || it.live?.hubId;
-  if (hubId) { host.insertAdjacentHTML("beforeend", `<section class="pp__col"><header class="pp__head"><span>Clean variants: buy, scroll, flip</span></header><div id="sin-variants"></div></section>`); mountVariantPanel($("#sin-variants"), { itemId: Number(hubId), slot, target: null, stats: stats.map((k) => (k === "critDmg" ? "critDamage" : k)) }); }
+  if (hubId) mountVariantPanel($("#sin-variants"), { itemId: Number(hubId), slot, target: null, stats: stats.map((k) => (k === "critDmg" ? "critDamage" : k)) });
   $("#sc-stat")?.addEventListener("change", (ev) => { e.scrollStat = ev.target.value; e.scrolls = {}; save(); renderStatsOnly(); });
   host.querySelectorAll(".sc-n").forEach((i) => i.addEventListener("change", () => { e.scrolls = e.scrolls || {}; e.scrolls[i.dataset.t] = Math.max(0, Number(i.value) || 0); e.scrollStat = $("#sc-stat")?.value || stat; save(); renderStatsOnly(); }));
   host.querySelectorAll(".ov").forEach((i) => i.addEventListener("change", () => { e.override = e.override || { base: {} }; e.override.base = { ...(e.override.base || {}), [i.dataset.k]: (Number(i.value) || 0) / (i.dataset.k === "critDmg" || i.dataset.k === "critRate" ? 100 : 1) }; save(); renderStatsOnly(); }));
@@ -522,6 +528,7 @@ function renderSlotDetail(b) {
 // ---------- Market ----------
 async function renderMarket() {
   const host = $("#bargains");
+  if (!host) return;   // the Bargain finder lives in the builder view
   const opt = (list, cur) => list.map((c) => html`<option ?selected=${c === cur}>${c}</option>`);
   fresh(html`<p class="small muted">Re-filters the scan already saved in the hub: no new page loads. To refresh the scan, use “Get new prices” in the bar above, or the scan buttons in Scroll Lab.</p><div class="form-row">
       <label class="field"><span class="field__label">Category</span><select id="h-cat">${opt(["Earring", "Cape", "Gloves", "Claw", "Hat", "Top", "Bottom", "Overall", "Shoes"], S.hunt?.category || "Earring")}</select></label>
@@ -618,7 +625,7 @@ async function main() {
   D = await loading.track(loadAll(), "Reading items and prices");
   // an earlier version of the preset gave Dark Cleave a DEX +4 it does not have (its bonus is LUK): drop that leftover
   if (S.equips.gloves?.override?.base?.dex === 4) { delete S.equips.gloves.override; save(); }
-  if (!D.kb) { $("#view-build").innerHTML = tile("Cannot start", `<p class="empty">The knowledge file is missing: ${esc(D.notes.join("; "))}</p>`); return; }
+  if (!D.kb) { fresh(tileView("Cannot start", html`<p class="empty">The knowledge file is missing: ${D.notes.join("; ")}</p>`), $("#view-build")); return; }
   D.starsBase = JSON.parse(JSON.stringify(D.kb.stars));
   status(D.hub.online ? "Hub connected." : "Hub is off: showing workbook data only.");
   // "Items to scan" (under the builder, open unless you close it): only what this character can wear now (Thief or all-class, up to
@@ -648,7 +655,7 @@ async function main() {
       groups: [{ label: "Weapon", types: ["Claw", "Throwing Star"] }, { label: "Face, eyes and ears", types: ["Face Accessory", "Eye Accessory", "Earring"] }, { label: "Clothes and shoes", types: ["Top", "Bottom", "Overall", "Shoes"] }, { label: "Cape, gloves and hat", types: ["Cape", "Gloves", "Hat"] }],
       presets: [{ label: "My worn items", title: "Pick the items you wear in the builder", test: (h) => Object.values(S.equips || {}).some((e) => e?.item === "hub-" + h.id || itemById(D.kb, e?.item)?.name === h.name) }] });
     poolSum(scanIdsNow(all)); bar?.refresh?.();   /* the bar counted before the picker was there */
-  }).catch(() => { poolEl("#scan-pool").innerHTML = '<p class="small muted">The hub is not running: the item list could not be read.</p>'; });
+  }).catch(() => { fresh(html`<p class="small muted">The hub is not running: the item list could not be read.</p>`, poolEl("#scan-pool")); });
   mountPool(); MOUNT_POOL = mountPool;   /* drawn again when the gender or the level changes */
   document.addEventListener("change", (e) => { if (e.target.id === "level") setTimeout(() => MOUNT_POOL?.(), 0); });
   // only the picked items the character can wear now (a pick from a higher level or the other gender waits until it fits)
