@@ -53,7 +53,6 @@ let lookNames = {};
 try { lookNames = JSON.parse(localStorage.getItem(NAMES_KEY)) || {}; } catch { lookNames = {}; }
 // Icons are drawn sprites, never the shop icon (it shows a hat on and cuts the hair off, and its skin icons did not match their names):
 // skin = the whole body, hair = the whole hair on a bare head, face = the face on a bare head. Same service as the preview.
-const iconOf = (id) => `https://maplestory.io/api/GMS/83/item/${id}/icon`;
 const FASHION = "https://msclassicfashion.com/maple/characters/icons/";
 const IO = "https://maplestory.io/api/GMS/83/item/";
 /** skin = the bare head with its ears (drawn from maplestory.io's character sprite, cropped by CSS), hair = the whole hair (the shop icon of maplestory.io), face = msclassicfashion's face picture */
@@ -74,7 +73,6 @@ export async function fetchLookNames(ids, done) {
   try { localStorage.setItem(NAMES_KEY, JSON.stringify(lookNames)); } catch { /* storage blocked */ }
   if (got) done?.();
 }
-const lk = (n) => String(n || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").replace(/ (hair|face|look|style|cut|do)$/, "").replace(/^(the) /, "").trim();
 /** avail: the hub's list of styles you can get today ({ rows: [{ kind, gender, name }] }, from msclassicfashion.com). With it, only those styles are shown, and only the ones for your gender. */
 /** catalog: the hub's list of styles you can get today (msclassicfashion.com: Starter, Period 1-4, Signature) with their ids and genders. Only those, and only for your gender. */
 export function lookPieces(looks, { gender = "male", catalog = null } = {}) {

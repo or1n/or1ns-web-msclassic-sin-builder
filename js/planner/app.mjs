@@ -74,11 +74,6 @@ function renderBuy() {
 }
 
 // ---------- Equip window ----------
-const SLOTS = [
-  ["hat", "Hat", "accuracy"], ["earring", "Earring", "dex / luk / crit dmg"], ["cape", "Cape", "dex / luk"],
-  ["overall", "Overall", "dex / luk"], ["gloves", "Gloves", "attack / crit"], ["claw", "Claw", "attack"],
-  ["top", "Top", "dex / luk"], ["bottom", "Bottom", "—"], ["shoes", "Shoes", "jump"],
-];
 // Equip window: shared vector layout (shared/js/equip-window.mjs). Keys map planner slots to window cells.
 // Item lists per equip slot come from the hub database (items scanned or added through the extension).
 const CELL_CATEGORY = { hat: "Hat", ear: "Earring", cape: "Cape", top: "Top", bottom: "Bottom", weapon: "Claw", gloves: "Gloves", shoes: "Shoes", pet: "Pet" };

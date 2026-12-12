@@ -38,8 +38,6 @@ import { totalAccuracy } from "../../../../../formulas/game-formulas.mjs";
 import { getGender, setGender, genderOk, genderOf } from "../../../../../shared/js/gender.mjs";
 
 const $ = (s, r = document) => r.querySelector(s);
-const CELL_SLOT = { weapon: "claw", ear: "earring", hat: "hat", top: "top", bottom: "bottom", gloves: "gloves", cape: "cape", shoes: "shoes", pet: "pet" };
-const SLOT_CELL = Object.fromEntries(Object.entries(CELL_SLOT).map(([c, s]) => [s, c]));
 const KEY = "sin-builder.state.v3";
 const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || null; } catch { return null; } };
 let pushTimer = null, planTimer = null;
@@ -55,16 +53,13 @@ const save = () => {
 const S = Object.assign({ character: {}, equips: {}, stars: { id: "wolbi", sets: 5 }, starsCustom: {}, budget: 10000000, selected: "claw", planBudget: 10 }, load() || {});
 let MOUNT_POOL = null, BUFFS = [], SKB = null, HFC = new Map();   // HFC: look-alike forecast per item id for the bargain hunt   // SKB: the character's skill build from the hub (/api/skill-build), shared with the Buff Watch       // potions, food and blessings with effect, duration, conflicts, shops and drops (hub /api/buffs, from meowdb + cozy.markets)
 let CATALOG = null;     // faces and hairs of the appearance catalogue (msclassicfashion.com, via the hub)
-let AVAIL = null;      // hair and face styles you can get today (msclassicfashion.com, via the hub)
 let LOOKS = null;      // every skin, hair and face id the msclassicfashion.com index can draw (data/knowledge/looks.json)
 let D = null;          // everything loaded (knowledge, workbook, hub)
 window.__sin = { S, get D() { return D; } };
 const sorts = { items: { key: "slot", dir: 1 }, plan: { key: "A", dir: 1 }, hunt: { key: "price", dir: 1 } };
-let hunt = { rows: [], note: "" };
 let imported = null;
 
 const status = (t) => { $("#status").textContent = t; };
-const setStarsInPlan = () => D.kb.stars.find((s) => s.id === S.stars?.id);
 
 // ---------- Build ----------
 const CHAR0 = { level: 47, baseStr: 4, baseDex: 28, baseLuk: 219, baseInt: 4, apPerLevel: 5, startPoints: 25, manual: true, mastery: 20, warriorPot: true, cider: false, critSkill: true, mobLevel: 0, mobDef: 0, mobHp: 0 };
@@ -79,13 +74,6 @@ function applyStarsCustom() {
 }
 const starPrice = (s) => s.live_price ?? s.price_per_set;
 
-function avatarUrl() {
-  const look = { skin: 2000, hair: 30000, face: 20000, ...(S.look || {}) };
-  const ids = [look.skin, look.skin + 10000, look.hair, look.face];
-  for (const slot of Object.keys(S.equips)) { const it = itemById(D.kb, S.equips[slot].item); const g = it?.game_id; if (g) ids.push(g); }
-  const parts = ids.map((itemId) => ({ itemId, version: "83", region: "GMS" }));
-  return "https://maplestory.io/api/character/" + encodeURIComponent(parts.map((p) => JSON.stringify(p)).join(",")) + "/stand1/0?showears=false&resize=2";
-}
 
 const buffVal = (k) => { const bf = BUFFS.find((x) => String(x.id) === String((S.buffs || {})[k])); return bf ? Number(buffEffect(bf, k)?.value) || 0 : 0; };
 const bare = (_title, body, o = {}) => html`${o.sub ? html`<p class="small muted">${o.sub}</p>` : nothing}${body}`;   // inside the "Budget and builder" tile: no tile of its own
@@ -434,7 +422,6 @@ function renderBuildNow() {
   }
   renderMarket();
 }
-const c0 = () => charOf();
 const setStars = () => D.kb.stars.find((s) => s.id === S.stars?.id) || null;
 
 // Only stats the item itself has, or that a scroll for this slot can add; the clean roll range is the item's own value ±10% (rounded outward).
@@ -499,7 +486,6 @@ function renderSlotDetail(b) {
   const it = itemById(D.kb, e?.item);
   if (!it) { fresh(tileView(UI_LABEL[slot] || slot, html`<p class="empty">${slot === "pet" ? "No pet equip worn. The hub has few pet items so far: scan them from cozy.markets to see their stats and scroll options." : "Nothing worn here. Pick a piece from All pieces."}</p>`), host); return; }
   const stats = D.kb.scroll_stats[slot] || [];
-  const left = slotsLeft(D.kb, slot, e);
   const stat = e.scrollStat || stats[0];
   const price = it.live?.usual ?? it.price;
   const base = { ...(it.base || {}), ...(e.override?.base || {}) };
@@ -619,7 +605,6 @@ async function main() {
   try { BUFFS = (await hub("/api/buffs", { ttl: 60000 })).buffs || []; } catch { /* hub older than the buff data */ }
   await ensureSkillBuild();
   try { CATALOG = await hub("/api/looks-catalog", { ttl: 300000 }); } catch { /* no catalogue yet */ }
-  try { AVAIL = await hub("/api/looks-available", { ttl: 300000 }); } catch { /* no list yet: every look is shown */ }
   try { LOOKS = await (await fetch("/data/knowledge/looks.json", { cache: "no-store" })).json(); } catch { /* optional */ }
   loading.step("Loading buffs and looks", 0.6);
   D = await loading.track(loadAll(), "Reading items and prices");
