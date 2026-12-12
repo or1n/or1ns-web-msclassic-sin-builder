@@ -31,7 +31,7 @@ import { holdLayout } from "../../../../../shared/js/hold-layout.mjs";
 import { listingInfo } from "../../../../../shared/js/listing-info.mjs";
 import { loading } from "../../../../../shared/js/loading.mjs";
 import { totalAccuracy } from "../../../../../formulas/game-formulas.mjs";
-import { getGender, setGender, genderOk } from "../../../../../shared/js/gender.mjs";
+import { getGender, setGender, genderOk, genderOf } from "../../../../../shared/js/gender.mjs";
 
 const $ = (s, r = document) => r.querySelector(s);
 const CELL_SLOT = { weapon: "claw", ear: "earring", hat: "hat", top: "top", bottom: "bottom", gloves: "gloves", cape: "cape", shoes: "shoes", pet: "pet" };
@@ -49,7 +49,7 @@ const save = () => {
 };
 
 const S = Object.assign({ character: {}, equips: {}, stars: { id: "wolbi", sets: 5 }, starsCustom: {}, budget: 10000000, selected: "claw", planBudget: 10 }, load() || {});
-let BUFFS = [], SKB = null, HFC = new Map();   // HFC: look-alike forecast per item id for the bargain hunt   // SKB: the character's skill build from the hub (/api/skill-build), shared with the Buff Watch       // potions, food and blessings with effect, duration, conflicts, shops and drops (hub /api/buffs, from meowdb + cozy.markets)
+let MOUNT_POOL = null, BUFFS = [], SKB = null, HFC = new Map();   // HFC: look-alike forecast per item id for the bargain hunt   // SKB: the character's skill build from the hub (/api/skill-build), shared with the Buff Watch       // potions, food and blessings with effect, duration, conflicts, shops and drops (hub /api/buffs, from meowdb + cozy.markets)
 let CATALOG = null;     // faces and hairs of the appearance catalogue (msclassicfashion.com, via the hub)
 let AVAIL = null;      // hair and face styles you can get today (msclassicfashion.com, via the hub)
 let LOOKS = null;      // every skin, hair and face id the msclassicfashion.com index can draw (data/knowledge/looks.json)
@@ -302,7 +302,7 @@ function renderBuildNow() {
     const img = $("#avatar"); if (img) { img.src = r.src; img.style.opacity = "1"; }
     const note = $("#avatar-note"); if (note) note.textContent = `Drawn from maplestory.io by item name (GMS v83). ${r.resolved.worn} of ${r.resolved.total} worn pieces found${look.hairName && !r.resolved.hair ? "; hair name not found" : ""}${look.faceName && !r.resolved.face ? "; face name not found" : ""}.`;
   };
-  $("#statw")?.addEventListener("click", (e) => { if (!e.target.closest("#gender-toggle")) return; setGender(getGender() === "female" ? "male" : "female"); renderBuild(); });
+  $("#statw")?.addEventListener("click", (e) => { if (!e.target.closest("#gender-toggle")) return; setGender(getGender() === "female" ? "male" : "female"); renderBuild(); MOUNT_POOL?.(); });
   false && $("#gender-toggle")?.addEventListener("click", () => { setGender(getGender() === "female" ? "male" : "female"); renderBuild(); });
   host.querySelectorAll("[data-look]").forEach((i) => i.addEventListener("change", () => { S.look = { ...(S.look || {}), [i.dataset.look]: i.tagName === "SELECT" ? Number(i.value) : i.value }; save(); refreshAvatar(); }));
   [["hairName", "dl-hair", "Hair"], ["faceName", "dl-face", "Face"]].forEach(([k, dl, cat]) => { const inp = host.querySelector('[data-look="' + k + '"]'); inp?.addEventListener("input", async () => { const names = await suggestNames(inp.value, cat); $("#" + dl).innerHTML = names.map((n) => '<option value="' + esc(n) + '">').join(""); }); });
@@ -712,19 +712,21 @@ async function main() {
   status(D.hub.online ? "Hub connected." : "Hub is off: showing workbook data only.");
   // "Items to scan": every equip of every class, picked by icon; nothing picked = the default set (Thief and all-class pieces up to
   // the character's level). "Get new prices" then reads every listing of exactly the picked items.
-  const forThief = (h) => (h.level ?? 0) <= (charOf().level || 200) && (!h.job || /thief|any|beginner|all/i.test(h.job));
+  const forSin = (h) => (!h.job || /thief|any|beginner|all/i.test(h.job)) && genderOk(genderOf(h.game_id));   /* Thief or all-class, your gender or either */
+  const forThief = (h) => (h.level ?? 0) <= (charOf().level || 200) && forSin(h);
   let pool = null, EQ = null;   /* the equip list, read once for the picker and the bar */
   const equipList = async () => EQ || (EQ = (await hub("/api/equip", { ttl: 0 })).items || []);
   const poolSum = (ids) => { const el = $("#scan-pool-sum"); if (el) el.textContent = ids.length ? `${ids.length} picked: "Get new prices" reads only these` : `nothing picked: "Get new prices" reads every Thief and all-class equip up to your level`; };
-  equipList().then((all) => {
-    const eq = all.filter((h) => !/^(Equip|Monster Drop|Quest Item|Gem)$/.test(h.site_sub || "") && (!h.job || /thief|any|beginner|all/i.test(h.job)));   /* only what a Sin can ever wear: Thief and all-class pieces */
+  const mountPool = () => equipList().then((all) => {
+    const eq = all.filter((h) => !/^(Equip|Monster Drop|Quest Item|Gem)$/.test(h.site_sub || "") && forSin(h));   /* only what this Sin can ever wear: Thief and all-class pieces of your gender or either */
     pool = mountItemPool($("#scan-pool"), { storeKey: "sin-builder.scanPool", onChange: (ids) => { poolSum(ids); bar?.refresh?.(); },
       items: eq.map((h) => ({ id: h.id, name: h.name, icon: h.icon_url, category: h.site_sub || h.category, job: h.job, level: h.level, scannedAt: h.last_scanned })),
       presets: [{ label: "Up to my level", title: "Pick every piece up to your character's level", test: forThief },
         { label: "My worn items", title: "Pick the items you wear in the builder", test: (h) => Object.values(S.equips || {}).some((e) => e?.item === "hub-" + h.id || itemById(D.kb, e?.item)?.name === h.name) }] });
     poolSum(pool.ids()); bar?.refresh?.();   /* the bar counted before the picker was there */
   }).catch(() => { $("#scan-pool").innerHTML = '<p class="small muted">The hub is not running: the item list could not be read.</p>'; });
-  const scanIds = async () => { const picked = pool?.ids() || []; if (picked.length) return picked; return (await equipList()).filter(forThief).map((h) => h.id); };
+  mountPool(); MOUNT_POOL = mountPool;   /* drawn again when the gender changes */
+  const scanIds = async () => { const all = await equipList(), ok = new Set(all.filter(forSin).map((h) => h.id)); const picked = (pool?.ids() || []).filter((id) => ok.has(id)); if (picked.length) return picked; return (await equipList()).filter(forThief).map((h) => h.id); };
   const bar = mountSourceBar($("#source-bar"), { label: "Prices", source: { name: "cozy.markets", url: "https://cozy.markets/items?cat=Equip" },
     job: async () => ({ kind: "items-scan", params: { ids: await scanIds(), url: "https://cozy.markets/items?cat=Equip" } }),
     // the count and time: the items "Get new prices" will read (the picked ones, else the default set), their newest scan
