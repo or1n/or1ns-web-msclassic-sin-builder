@@ -4,6 +4,7 @@ import { initShell } from "../../../../../shared/js/shell.mjs";
 import { addMathPanel } from "/shared/js/math-logic.mjs";
 import { sinMath } from "/formulas/math/sin.mjs";
 import { mountSourceBar } from "../../../../../shared/js/source-bar.mjs";
+import { mountItemPool } from "../../../../../shared/js/item-pool.mjs";
 import { renderPiecePicker } from "../../../../../shared/js/piece-picker.mjs";
 import { renderStatWindow } from "../../../../../shared/js/stat-window.mjs";
 import { hub, hubUrl, getNewData } from "../../../../../shared/js/hub.mjs";
@@ -707,14 +708,27 @@ async function main() {
   if (!D.kb) { $("#view-build").innerHTML = tile("Cannot start", `<p class="empty">The knowledge file is missing: ${esc(D.notes.join("; "))}</p>`); return; }
   D.starsBase = JSON.parse(JSON.stringify(D.kb.stars));
   status(D.hub.online ? "Hub connected." : "Hub is off: showing workbook data only.");
-  mountSourceBar($("#source-bar"), { label: "Prices", source: { name: "cozy.markets", url: "https://cozy.markets/items?cat=Equip" }, // every listing of every equip a Thief can wear (Thief and all-class pieces) up to the character's level: the builder, the ways
-    // and the bargain finder then see all of them, not only the list page's one price per item
-    job: async () => { const lv = charOf().level || 200, eq = (await hub("/api/equip", { ttl: 0 })).items || [];
-      const ids = eq.filter((h) => (h.level ?? 0) <= lv && (!h.job || /thief|any|beginner|all/i.test(h.job))).map((h) => h.id);
-      return { kind: "items-scan", params: { ids, url: "https://cozy.markets/items?cat=Equip" } }; },
-    // the count: equips this character can wear (Thief and all-class, up to its level), not every item in the hub; the time: their newest scan
-    load: async () => { const lv = charOf().level || 200, eq = ((await hub("/api/equip", { ttl: 5000 })).items || []).filter((h) => (h.level ?? 0) <= lv && (!h.job || /thief|any|beginner|all/i.test(h.job)));
-      return { capturedAt: eq.map((h) => h.last_scanned).filter(Boolean).sort().pop() || null, count: eq.length }; }, getLabel: "Get new prices" });
+  // "Items to scan": every equip of every class, picked by icon; nothing picked = the default set (Thief and all-class pieces up to
+  // the character's level). "Get new prices" then reads every listing of exactly the picked items.
+  const forThief = (h) => (h.level ?? 0) <= (charOf().level || 200) && (!h.job || /thief|any|beginner|all/i.test(h.job));
+  let pool = null, EQ = null;   /* the equip list, read once for the picker and the bar */
+  const equipList = async () => EQ || (EQ = (await hub("/api/equip", { ttl: 0 })).items || []);
+  const poolSum = (ids) => { const el = $("#scan-pool-sum"); if (el) el.textContent = ids.length ? `${ids.length} picked: "Get new prices" reads only these` : `nothing picked: "Get new prices" reads every Thief and all-class equip up to your level`; };
+  equipList().then((all) => {
+    const eq = all.filter((h) => !/^(Equip|Monster Drop|Quest Item|Gem)$/.test(h.site_sub || ""));
+    pool = mountItemPool($("#scan-pool"), { storeKey: "sin-builder.scanPool", onChange: (ids) => { poolSum(ids); bar?.refresh?.(); },
+      items: eq.map((h) => ({ id: h.id, name: h.name, icon: h.icon_url, category: h.site_sub || h.category, job: h.job, level: h.level, scannedAt: h.last_scanned })),
+      presets: [{ label: "Thief + all-class to my level", title: "Pick every equip a Thief can wear up to your character's level", test: forThief },
+        { label: "My worn items", title: "Pick the items you wear in the builder", test: (h) => Object.values(S.equips || {}).some((e) => e?.item === "hub-" + h.id || itemById(D.kb, e?.item)?.name === h.name) }] });
+    poolSum(pool.ids()); bar?.refresh?.();   /* the bar counted before the picker was there */
+  }).catch(() => { $("#scan-pool").innerHTML = '<p class="small muted">The hub is not running: the item list could not be read.</p>'; });
+  const scanIds = async () => { const picked = pool?.ids() || []; if (picked.length) return picked; return (await equipList()).filter(forThief).map((h) => h.id); };
+  const bar = mountSourceBar($("#source-bar"), { label: "Prices", source: { name: "cozy.markets", url: "https://cozy.markets/items?cat=Equip" },
+    job: async () => ({ kind: "items-scan", params: { ids: await scanIds(), url: "https://cozy.markets/items?cat=Equip" } }),
+    // the count and time: the items "Get new prices" will read (the picked ones, else the default set), their newest scan
+    load: async () => { const ids = new Set(await scanIds()), eq = (await equipList()).filter((h) => ids.has(h.id));
+      return { capturedAt: eq.map((h) => h.last_scanned).filter(Boolean).sort().pop() || null, count: eq.length }; }, getLabel: "Get new prices",
+    onUpdated: () => { EQ = null; bar.refresh(); } });   /* after a scan: the new scan times */
   $("#tabs")?.addEventListener("click", (e) => { const b = e.target.closest(".tab"); if (b) switchView(b.dataset.view); });
   $("#import-file").addEventListener("change", async (e) => {
     const f = e.target.files[0]; if (!f) return;
