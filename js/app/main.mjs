@@ -231,6 +231,10 @@ function damageTiles(b, c) {
 
 // Many handlers call save(); renderBuild() in one go: draw once per frame instead of once per call.
 let rbFrame = 0, presetNote = "";
+// "Items to scan": its own block, kept across redraws and placed right under the Character builder (movable like every block)
+const POOL_PANEL = Object.assign(document.createElement("details"), { id: "scan-pool-panel", className: "tile-surface", open: true,
+  innerHTML: `<summary class="tile__head"><h2 class="tile__title">Items to scan</h2><p class="tile__sub" id="scan-pool-sum">pick the items "Get new prices" reads</p></summary><div class="tile__body" id="scan-pool"></div>` });
+const poolEl = (sel) => POOL_PANEL.querySelector(sel);
 function renderBuild() { if (rbFrame) return; rbFrame = 1; queueMicrotask(() => { rbFrame = 0; renderBuildNow(); }); }
 // A stat typed in the character's stat window: only the stat window, the item stats and the plan's "out of date" note are redrawn, never the whole view.
 function statInput(id, v) {
@@ -270,10 +274,11 @@ function renderBuildNow() {
         <div id="slot-detail" class="bt bt--edit"></div>
         <div class="bt bt--char"><header class="pp__head"><span>Character</span></header><section class="tile-surface avatar-tile"><div class="avatar-row"><img id="avatar" class="character-view" src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==" alt="Your character wearing the equipment" width="162" height="162"></div><datalist id="dl-hair"></datalist><datalist id="dl-face"></datalist><details class="citizen-details" id="stats-details" open><summary>Stats</summary><div id="statw"></div></details><details class="citizen-details" open><summary>Citizenship and crafting</summary><div id="citizen-host"></div></details></section></div>
       </div>
-      <div class="build-top__skills" aria-label="Skills and buffs">
-        <header class="pp__head"><span>Skills</span><span class="small muted">SP per job at your level · meowdb.com skill pages, through the hub</span></header>
-        <div id="skill-build">${skillsBoxHtml()}</div>
-        <header class="pp__head"><span>Buffs</span><span class="small muted">Click a buff's icon to use it; one per kind</span></header>
+    </section>
+    <section class="tile-surface" id="skills-tile" aria-labelledby="skills-h"><header class="tile__head"><h2 class="tile__title" id="skills-h">Skills</h2><p class="tile__sub">SP per job at your level · meowdb.com skill pages, through the hub</p></header>
+      <div id="skill-build" class="tile__body">${skillsBoxHtml()}</div></section>
+    <section class="tile-surface" id="buffs-tile" aria-labelledby="buffs-h"><header class="tile__head"><h2 class="tile__title" id="buffs-h">Buffs</h2><p class="tile__sub">Click a buff's icon to use it; one per kind</p></header>
+      <div class="tile__body stack">
         <div class="cols-4 cols-4--buffs"><div id="buff-col-a" class="buff-col"></div><div id="buff-col-b" class="buff-col"></div></div>
         <div id="buff-clash" class="small text-warn"></div>
         <button id="auto-split" class="btn btn--sm" type="button" title="Advice only, nothing is changed: the DEX needed to wear the claw and clothes, every other point in LUK, and how many AP Resets moving there takes">Best LUK / DEX split (advice)</button><span id="split-msg" class="small" role="status" aria-live="polite">${esc(SPLIT_MSG)}</span>
@@ -284,8 +289,9 @@ function renderBuildNow() {
         <input id="budget-range" class="range" type="range" min="0" max="100" step="1" value="${Math.round(Math.log10(Math.max(1, budgetK)) / 5 * 100)}" aria-label="Budget slider (1K to 100M)"><div class="small muted">Slide between 1K and 100M meso</div>
         <div class="cluster">${[1000, 5000, 10000, 25000, 50000, 100000].map((k) => `<button type="button" class="btn btn--sm bud-q" data-k="${k}">${k >= 1000 ? k / 1000 + "M" : k + "K"}</button>`).join("")}</div></div><div id="planner" class="planner"></div>`, { sub: `items ${meso(b.cost.items)} · scrolls ${meso(b.cost.scrolls)} · stars ${meso(b.cost.stars)}. The plan below spends it.` })}
     
-    <details id="ways-box" class="more tile-surface pad"${S.waysOpen ? " open" : ""}><summary>Every way to add damage, slot by slot (market prices)</summary><div id="ways"></div></details>
+    <details id="ways-box" class="more tile-surface pad"${S.waysOpen ? " open" : ""}><summary><h2 class="tile__title" style="display:inline;font:inherit">Every way to add damage, slot by slot (market prices)</h2></summary><div id="ways"></div></details>
 `;
+  host.querySelector(".build-top")?.after(POOL_PANEL);
   pin();
   const ch = $("#citizen-host"); if (ch) { ch.innerHTML = citizenBoxHtml(); bindCitizenBox(ch, () => { repriceScrolls(D); PLAN.sig = ""; renderBuild(); }); }
   renderStatWindow($("#statw"), { title: "", rows: statRows(b), onInput: statInput });
@@ -718,17 +724,21 @@ async function main() {
   const canWear = (h) => !/^(Equip|Monster Drop|Quest Item|Gem)$/.test(h.site_sub || "") && forThief(h) && available(h);
   let pool = null, EQ = null;   /* the equip list, read once for the picker and the bar */
   const equipList = async () => EQ || (EQ = (await hub("/api/equip", { ttl: 0 })).items || []);
-  const poolSum = (ids) => { const el = $("#scan-pool-sum"); if (el) el.textContent = ids.length ? `${ids.length} picked: "Get new prices" reads these and their scrolls` : `nothing picked: click items below, "Get new prices" reads only those`; };
-  const panel = $("#scan-pool-panel");
+  const poolSum = (ids) => { const el = poolEl("#scan-pool-sum"); if (el) el.textContent = ids.length ? `${ids.length} picked: "Get new prices" reads these and their scrolls` : `nothing picked: click items below, "Get new prices" reads only those`; };
+  const panel = POOL_PANEL;
   try { if (localStorage.getItem("sin-builder.scanPoolOpen") === "0") panel?.removeAttribute("open"); } catch { /* blocked */ }
   panel?.addEventListener("toggle", () => { try { localStorage.setItem("sin-builder.scanPoolOpen", panel.open ? "1" : "0"); } catch { /* blocked */ } });
+  // the item's default stats in one line (cozy.markets' numbers first, else meowdb's): "7 slots · W.ATK 29 · Crit 1"
+  const STAT_KEYS = [["Slots", "slots", "upgrade_slots"], ["W.ATK", "watk", "w_atk"], ["M.ATK", "matk", "m_atk"], ["STR", "str"], ["DEX", "dex"], ["INT", "int"], ["LUK", "luk"],
+    ["Crit", "critRate", "crit"], ["Crit dmg", "critDamage", "cdmg"], ["ACC", "acc"], ["AVOID", "avoid"], ["Speed", "speed"], ["Jump", "jump"], ["HP", "hp"], ["MP", "mp"], ["W.DEF", "wdef", "w_def"], ["M.DEF", "mdef", "m_def"]];
+  const statLine = (st = {}) => STAT_KEYS.map(([label, ...keys]) => { const v = keys.map((k) => st[k]?.value).find((x) => Number.isFinite(x) && x !== 0); return v == null ? null : `${label} ${v}`; }).filter(Boolean).join(" · ");
   const mountPool = () => equipList().then((all) => {
     const eq = all.filter(canWear);
-    pool = mountItemPool($("#scan-pool"), { storeKey: "sin-builder.scanPool", onChange: (ids) => { poolSum(ids); bar?.refresh?.(); },
-      items: eq.map((h) => ({ id: h.id, name: h.name, icon: h.icon_url, category: h.site_sub || h.category, job: h.job, level: h.level, scannedAt: h.last_scanned })),
+    pool = mountItemPool(poolEl("#scan-pool"), { storeKey: "sin-builder.scanPool", onChange: (ids) => { poolSum(ids); bar?.refresh?.(); },
+      items: eq.map((h) => ({ id: h.id, name: h.name, icon: h.icon_url, category: h.site_sub || h.category, job: h.job, level: h.level, stats: statLine(h.stats), scannedAt: h.last_scanned })),
       presets: [{ label: "My worn items", title: "Pick the items you wear in the builder", test: (h) => Object.values(S.equips || {}).some((e) => e?.item === "hub-" + h.id || itemById(D.kb, e?.item)?.name === h.name) }] });
     poolSum(scanIdsNow(all)); bar?.refresh?.();   /* the bar counted before the picker was there */
-  }).catch(() => { $("#scan-pool").innerHTML = '<p class="small muted">The hub is not running: the item list could not be read.</p>'; });
+  }).catch(() => { poolEl("#scan-pool").innerHTML = '<p class="small muted">The hub is not running: the item list could not be read.</p>'; });
   mountPool(); MOUNT_POOL = mountPool;   /* drawn again when the gender or the level changes */
   document.addEventListener("change", (e) => { if (e.target.id === "level") setTimeout(() => MOUNT_POOL?.(), 0); });
   // only the picked items the character can wear now (a pick from a higher level or the other gender waits until it fits)
@@ -743,7 +753,7 @@ async function main() {
     return out;
   };
   const bar = mountSourceBar($("#source-bar"), { label: "Prices", source: { name: "cozy.markets", url: "https://cozy.markets/items?cat=Equip" },
-    job: async () => { const ids = await scanIds(); if (!ids.length) { $("#scan-pool-panel")?.setAttribute("open", ""); $("#scan-pool-panel")?.scrollIntoView({ behavior: "smooth" }); throw new Error("Nothing picked: click the items to scan in \"Items to scan\" first."); } const sc = await scrollIdsFor(ids); return { kind: "items-scan", params: { ids: [...new Set([...ids, ...sc])], names: [...new Set(sc.names)], url: "https://cozy.markets/items?cat=Equip" } }; },   /* names: scrolls the hub does not know yet; the extension finds them with the site search */
+    job: async () => { const ids = await scanIds(); if (!ids.length) { POOL_PANEL.open = true; POOL_PANEL.scrollIntoView({ behavior: "smooth" }); throw new Error("Nothing picked: click the items to scan in \"Items to scan\" first."); } const sc = await scrollIdsFor(ids); return { kind: "items-scan", params: { ids: [...new Set([...ids, ...sc])], names: [...new Set(sc.names)], url: "https://cozy.markets/items?cat=Equip" } }; },   /* names: scrolls the hub does not know yet; the extension finds them with the site search */
     // the count and time: the items "Get new prices" will read (the picked ones, else the default set), their newest scan
     load: async () => { const ids = new Set(await scanIds()), eq = (await equipList()).filter((h) => ids.has(h.id));
       return { capturedAt: eq.map((h) => h.last_scanned).filter(Boolean).sort().pop() || null, count: eq.length }; }, getLabel: "Get new prices",
