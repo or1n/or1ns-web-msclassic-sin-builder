@@ -726,19 +726,17 @@ async function main() {
     poolSum(pool.ids()); bar?.refresh?.();   /* the bar counted before the picker was there */
   }).catch(() => { $("#scan-pool").innerHTML = '<p class="small muted">The hub is not running: the item list could not be read.</p>'; });
   mountPool(); MOUNT_POOL = mountPool;   /* drawn again when the gender changes */
-  // ids of 5,000,000 and up are made by the hub for items cozy.markets has no page for (they answer 404): never ask for them
-  const onCozy = (h) => h.id < 5000000;
-  const scanIds = async () => { const all = await equipList(), ok = new Set(all.filter((h) => forSin(h) && onCozy(h)).map((h) => h.id)); const picked = (pool?.ids() || []).filter((id) => ok.has(id)); if (picked.length) return picked; return all.filter((h) => forThief(h) && onCozy(h)).map((h) => h.id); };
+    const scanIds = async () => { const all = await equipList(), ok = new Set(all.filter(forSin).map((h) => h.id)); const picked = (pool?.ids() || []).filter((id) => ok.has(id)); if (picked.length) return picked; return all.filter(forThief).map((h) => h.id); };
   // and with them, every scroll that adds Sin damage to those slots (W.ATK, LUK, DEX, crit rate, crit damage, accuracy; speed and jump on shoes), all tiers
   const SCROLL_STATS = ["watk", "luk", "dex", "critRate", "critDmg", "speed", "jump", "acc"];
   const scrollIdsFor = async (itemIds) => {
     const set = new Set(itemIds), slots = new Set((await equipList()).filter((h) => set.has(h.id)).map((h) => String(h.site_sub || h.category || "").toLowerCase()));
-    const sc = (await hub("/api/items?category=Scrolls&limit=500", { ttl: 60000 })).items || [], byName = new Map(sc.map((h) => [norm(h.name), h.id])), out = [];
-    for (const slot of slots) for (const [stat, fam] of Object.entries(FAMILY[slot] || {})) if (SCROLL_STATS.includes(stat)) for (const t of CAT_TIERS) { const id = byName.get(norm(`${fam} Scroll: ${t.label}`)); if (id) out.push(id); }
+    const sc = (await hub("/api/items?category=Scrolls&limit=500", { ttl: 60000 })).items || [], byName = new Map(sc.map((h) => [norm(h.name), h.id])), out = Object.assign([], { names: [] });
+    for (const slot of slots) for (const [stat, fam] of Object.entries(FAMILY[slot] || {})) if (SCROLL_STATS.includes(stat)) for (const t of CAT_TIERS) { const nm = `${fam} Scroll: ${t.label}`, id = byName.get(norm(nm)); if (id) out.push(id); else out.names.push(nm); }
     return out;
   };
   const bar = mountSourceBar($("#source-bar"), { label: "Prices", source: { name: "cozy.markets", url: "https://cozy.markets/items?cat=Equip" },
-    job: async () => { const ids = await scanIds(); return { kind: "items-scan", params: { ids: [...new Set([...ids, ...await scrollIdsFor(ids)])], url: "https://cozy.markets/items?cat=Equip" } }; },
+    job: async () => { const ids = await scanIds(), sc = await scrollIdsFor(ids); return { kind: "items-scan", params: { ids: [...new Set([...ids, ...sc])], names: [...new Set(sc.names)], url: "https://cozy.markets/items?cat=Equip" } }; },   /* names: scrolls the hub does not know yet; the extension finds them with the site search */
     // the count and time: the items "Get new prices" will read (the picked ones, else the default set), their newest scan
     load: async () => { const ids = new Set(await scanIds()), eq = (await equipList()).filter((h) => ids.has(h.id));
       return { capturedAt: eq.map((h) => h.last_scanned).filter(Boolean).sort().pop() || null, count: eq.length }; }, getLabel: "Get new prices",
