@@ -1,5 +1,5 @@
 // Sin Builder: one app. Sections: Build, Budget plan, Items & prices, Scroll routes, Stars, Market, Sources & data.
-import "/shared/js/central-store.mjs?app=sin-funding&prefix=sin-builder.";
+import "/shared/js/central-store.mjs";   // settings follow the hub (before anything reads them)
 import { initShell } from "../../../../../shared/js/shell.mjs";
 import { addMathPanel } from "/shared/js/math-logic.mjs";
 import { sinMath } from "/formulas/math/sin.mjs";
