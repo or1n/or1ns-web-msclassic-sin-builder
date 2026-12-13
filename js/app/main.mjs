@@ -7,7 +7,7 @@ import { mountSourceBar } from "../../../../../shared/js/source-bar.mjs";
 import { mountItemPool } from "../../../../../shared/js/item-pool.mjs";
 import { renderPiecePicker } from "../../../../../shared/js/piece-picker.mjs";
 import { renderStatWindow } from "../../../../../shared/js/stat-window.mjs";
-import { hub, hubUrl, getNewData } from "../../../../../shared/js/hub.mjs";
+import { hub, hubUrl, getNewData, GAME_SOURCE } from "../../../../../shared/js/hub.mjs";
 import { STAT_LABEL, FAMILY, TIERS as CAT_TIERS, norm } from "../../../../../shared/js/scrolls-catalog.mjs";
 import { computeBuild, scrollEffect, suggestUpgrades, slotsLeft, itemById, scrollFor, TIERS, pricePerStar, setsFor } from "/formulas/sin/build.mjs";
 import { comparePaths } from "/formulas/sin/math.mjs";
@@ -593,6 +593,7 @@ async function main() {
     { name: "cozy.markets", url: "https://cozy.markets/", used: "Item prices and listings", ageFrom: "cozy" },
     { name: "meso.watch", url: "https://meso.watch/", used: "Typical sale prices (workbook, 26 Nov 2026)" },
     { name: "meowdb", url: "https://meowdb.com/msclassic", used: "Item stats", ageFrom: "meowdb" },
+    { ...GAME_SOURCE, used: "Claw and star requirements, stats, stat ranges and icons. " + GAME_SOURCE.used },
   ] } });
   status("Loading…"); loading.step("Reading your saved build", 0.45);
   // first visit in this browser: bring back what the hub kept
