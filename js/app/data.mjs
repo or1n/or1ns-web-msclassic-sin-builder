@@ -3,7 +3,7 @@
 import { loadCraft, applyCraft } from "./craft.mjs";
 import { npcPricesFor, getCitizen } from "../../../../../formulas/npc.mjs";
 import { buildScrollCatalog, addVariants } from "./catalog.mjs";
-import { hubOnline, hubOverview, hubEquip, hubSources, hub } from "../../../../shared/js/hub.mjs";
+import { hubOnline, hubOverview, hubEquip, hubSources, hub, hubGameItems, hubUrl } from "../../../../shared/js/hub.mjs";
 import { statChips } from "./ui.mjs";
 import { scrollMarket } from "../../../../shared/js/scroll-market.mjs";
 import { genderOf } from "../../../../shared/js/gender.mjs";
@@ -134,6 +134,27 @@ export async function loadAll(log = () => {}) {
       }
     }
   } catch (e) { out.notes.push("item stats: " + e.message); }
+  // the game client (hub game tables, by game id): claw and star requirements, stats, the stat range of a clean claw, slots and icons
+  try {
+    const game = new Map([...(await hubGameItems({ prefix: 147 })), ...(await hubGameItems({ prefix: 207 }))].map((g) => [g.game_id, g]));
+    const reqOfGame = (r) => ({ level: r.level || null, str: r.str || null, dex: r.dex || null, int: r.int || null, luk: r.luk || null, fame: r.fame || null });
+    for (const it of out.kb.items) {
+      const g = it.slot === "claw" && it.game_id != null ? game.get(Number(it.game_id)) : null; if (!g) continue;
+      it.req = reqOfGame(g.req); it.stat_range = g.stat_range; if (g.slots != null) it.slots = g.slots;
+      it.base = it.base || {}; for (const [k, v] of Object.entries(g.stats || {})) if (it.base[k] == null && Number.isFinite(v)) it.base[k] = v;
+      if (!it.icon_url && g.icon) it.icon_url = hubUrl(g.icon);
+      it.game = { level: g.req.level, stats: g.stats, range: g.stat_range };
+      const rng = Object.entries(g.stat_range || {}).map(([k, r]) => `${k} ${r.min}–${r.max}`).join(", ");
+      if (rng && !String(it.note || "").includes("Clean range")) it.note = [it.note, "Clean range (game client): " + rng].filter(Boolean).join(" · ");
+    }
+    for (const x of out.kb.stars) {
+      const g = game.get(Number(x.game_id ?? STAR_GAME_ID[x.id])); if (!g) continue;
+      if (Number.isFinite(g.stats?.watk)) { x.watk = g.stats.watk; x.watk_source = "game client"; }
+      if (g.slot_max && !x.per_set) { x.per_set = g.slot_max; x.per_set_source = "game client"; }
+      x.req_level = g.req.level || null; x.game_id = g.game_id; if (g.icon) x.icon_url = hubUrl(g.icon);
+    }
+    out.game = true;
+  } catch (e) { out.notes.push("game data: " + e.message); }
   // craft or buy
   try { out.craft = await loadCraft(hub); applyCraft(out.kb, out.craft, getCitizen().craft); } catch { /* no recipes yet */ }
   // live claw price tiers (Steel Slain by W.ATT, newest scan)
