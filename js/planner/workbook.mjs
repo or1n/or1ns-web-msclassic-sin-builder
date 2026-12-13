@@ -134,8 +134,8 @@ renderFooter($("site-footer"), {
   apps: [
     { name: "Sin Builder", url: "planner.html" },
     { name: "Assassin workbook", url: "workbook.html", here: true },
-    { name: "Potion Market", url: "http://127.0.0.1:8770/potions/" },
-    { name: "NX Portfolio", url: "http://127.0.0.1:8770/nx-portfolio/" },
+    { name: "Potion Market", url: "/potions/" },
+    { name: "NX Portfolio", url: "/nx-portfolio/" },
   ],
 });
 

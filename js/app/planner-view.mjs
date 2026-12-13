@@ -36,7 +36,7 @@ let RUN = 0;
 let SHARE_LOADED = false;
 async function loadResaleShare() {
   if (SHARE_LOADED) return; SHARE_LOADED = true;
-  try { const r = await fetch("http://127.0.0.1:8770/api/market-calibration", { cache: "no-store" }); if (r.ok) { const c = await r.json(); const v = c?.priors?._all; if (v > 0.3 && v <= 1) RESALE.share = v; } } catch { /* hub off: resale stays at the asked price less the fee */ }
+  try { const r = await fetch("/api/market-calibration"); if (r.ok) { const c = await r.json(); const v = c?.priors?._all; if (v > 0.3 && v <= 1) RESALE.share = v; } } catch { /* hub off: resale stays at the asked price less the fee */ }
 }
 const scrollText = (p) => { const parts = Object.entries(p.scrolls || {}).filter(([, n]) => n > 0).map(([t, n]) => `${n}× ${t}${p.scrollStat ? " " + p.scrollStat : ""}`); return parts.join(", "); };
 let ALLWAYS = [];

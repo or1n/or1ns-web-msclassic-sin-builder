@@ -8,7 +8,7 @@ import { statChips } from "./ui.mjs";
 import { scrollMarket } from "../../../../shared/js/scroll-market.mjs";
 import { genderOf } from "../../../../shared/js/gender.mjs";
 
-const getJson = async (path) => (await fetch(path, { cache: "no-store" })).json();
+const getJson = async (path) => (await fetch(path)).json();
 const norm = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 
 // Hub category per slot (what the extension saves equips under).
@@ -152,7 +152,7 @@ export function equipChoices(kb) {
   for (const it of kb.items) {
     const cell = cellOf[it.slot];
     if (!cell) continue;
-    (out[cell] ||= []).push({ id: it.id, name: it.id, label: it.name, level: it.level, price: it.live?.usual ?? it.price, icon: it.icon_url ? `http://127.0.0.1:8770${it.icon_url}` : null, stats: statChips(it.base, { slots: it.slots }) });
+    (out[cell] ||= []).push({ id: it.id, name: it.id, label: it.name, level: it.level, price: it.live?.usual ?? it.price, icon: it.icon_url ? `${it.icon_url}` : null, stats: statChips(it.base, { slots: it.slots }) });
   }
   for (const list of Object.values(out)) list.sort((a, b) => (a.level ?? 99) - (b.level ?? 99) || a.label.localeCompare(b.label));
   return out;
