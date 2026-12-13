@@ -623,7 +623,7 @@ async function main() {
   let pool = null, EQ = null;   /* the equip list, read once for the picker and the bar */
   // the equip list plus every throwing star: stars are Use items on the site, so the equip list alone misses most of them
   const equipList = async () => EQ || (EQ = await (async () => { const eq = (await hub("/api/equip", { ttl: 0 })).items || [], have = new Set(eq.map((h) => h.id));
-    let stars = []; try { stars = ((await hub("/api/items?limit=20000&fields=site_sub", { ttl: 60000 })).items || []).filter((h) => h.site_sub === "Throwing Star" && !have.has(h.id)); } catch { /* hub older */ }
+    let stars = []; try { stars = ((await hub("/api/items?limit=20000", { ttl: 60000 })).items || []).filter((h) => h.site_sub === "Throwing Star" && !have.has(h.id)); } catch { /* hub older */ }
     return [...eq.map((h) => (h.site_sub === "Throwing Star" ? { ...h, category: "Throwing Star" } : h)), ...stars.map((h) => ({ ...h, category: "Throwing Star" }))]; })());
   const poolSum = (ids) => { const el = poolEl("#scan-pool-sum"); if (el) el.textContent = ids.length ? `${ids.length} picked: "Get new prices" reads these and their scrolls` : `nothing picked: click items below, "Get new prices" reads only those`; };
   const panel = POOL_PANEL;
