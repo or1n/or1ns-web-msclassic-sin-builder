@@ -299,7 +299,7 @@ function renderBuildNow() {
     const worn = Object.values(S.equips).map((e) => itemById(D.kb, e.item)?.name).filter(Boolean);
     const r = await avatarSrc({ skinId: look.skinId ?? 2000, hairName: look.hairName, faceName: look.faceName, hairId: look.hairId ?? (look.hairName ? null : 30130), faceId: look.faceId ?? (look.faceName ? null : 20021), wornNames: worn });
     const img = $("#avatar"); if (img) { img.src = r.src; img.style.opacity = "1"; }
-    const note = $("#avatar-note"); if (note) note.textContent = `Drawn from maplestory.io by item name (GMS v83). ${r.resolved.worn} of ${r.resolved.total} worn pieces found${look.hairName && !r.resolved.hair ? "; hair name not found" : ""}${look.faceName && !r.resolved.face ? "; face name not found" : ""}.`;
+    const note = $("#avatar-note"); if (note) note.textContent = `Character art by Nexon (originally Wizet), matched by item name (GMS v83 sprites). ${r.resolved.worn} of ${r.resolved.total} worn pieces found${look.hairName && !r.resolved.hair ? "; hair name not found" : ""}${look.faceName && !r.resolved.face ? "; face name not found" : ""}.`;
   };
   $("#statw")?.addEventListener("click", (e) => { if (!e.target.closest("#gender-toggle")) return; setGender(getGender() === "female" ? "male" : "female"); renderBuild(); MOUNT_POOL?.(); });
   false && $("#gender-toggle")?.addEventListener("click", () => { setGender(getGender() === "female" ? "male" : "female"); renderBuild(); });
@@ -592,7 +592,7 @@ async function main() {
   await initShell({ appId: "sin-builder", arrange: [{ at: "#view-build", flatten: [".build-mid", "#planner"], block: ".tile-surface" }], liveInputs: true, defaultNav: "left", defaultShape: "soft", footer: { about: "Plans gear, scrolls and stars for a level 50 Assassin. Your data stays on your computer.", sources: [
     { name: "cozy.markets", url: "https://cozy.markets/", used: "Item prices and listings", ageFrom: "cozy" },
     { name: "meso.watch", url: "https://meso.watch/", used: "Typical sale prices (workbook, 26 Nov 2026)" },
-    { name: "meowdb", url: "https://meowdb.com/msclassic", used: "Item stats", ageFrom: "meowdb" },
+    { name: "meowdb", url: "https://meowdb.com/msclassic", used: "Damage formulas and price history", ageFrom: "meowdb" },
     { ...GAME_SOURCE, used: "Claw and star requirements, stats, stat ranges and icons. " + GAME_SOURCE.used },
   ] } });
   status("Loading…"); loading.step("Reading your saved build", 0.45);
