@@ -47,7 +47,7 @@ const save = () => {
   try { syncPreset(); } catch { /* presets are optional */ }
   try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { /* storage blocked */ }
   clearTimeout(pushTimer);
-  pushTimer = setTimeout(() => { fetch("http://127.0.0.1:8770/api/prefs", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ key: "sinState", value: JSON.stringify(S) }) }).catch(() => {}); }, 700);
+  pushTimer = setTimeout(() => { fetch("/api/prefs", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ key: "sinState", value: JSON.stringify(S) }) }).catch(() => {}); }, 700);
 };
 
 const S = Object.assign({ character: {}, equips: {}, stars: { id: "wolbi", sets: 5 }, starsCustom: {}, budget: 10000000, selected: "claw", planBudget: 10 }, load() || {});
@@ -66,7 +66,7 @@ const CHAR0 = { level: 47, baseStr: 4, baseDex: 28, baseLuk: 219, baseInt: 4, ap
 const charOf = () => ({ ...CHAR0, ...S.character });
 const SLOT_ORDER_UI = ["hat", "earring", "overall", "top", "bottom", "cape", "gloves", "shoes", "claw", "stars", "pet"];
 const UI_LABEL = { hat: "Hat", earring: "Earring", overall: "Overall", top: "Top", bottom: "Bottom", cape: "Cape", gloves: "Gloves", shoes: "Shoes", claw: "Weapon (claw)", stars: "Stars", pet: "Pet equip" };
-const HUB = "http://127.0.0.1:8770";
+const HUB = "";
 const iconUrl = (u) => (u ? (u.startsWith("http") ? u : HUB + u) : null);
 
 function applyStarsCustom() {
@@ -596,16 +596,16 @@ async function main() {
   ] } });
   status("Loading…"); loading.step("Reading your saved build", 0.45);
   // first visit in this browser: bring back what the hub kept
-  if (!load()) { try { const p = await (await fetch("http://127.0.0.1:8770/api/prefs?keys=sinState")).json(); if (p.prefs?.sinState?.value) Object.assign(S, JSON.parse(p.prefs.sinState.value)); } catch { /* hub off */ } }
+  if (!load()) { try { const p = await (await fetch("/api/prefs?keys=sinState")).json(); if (p.prefs?.sinState?.value) Object.assign(S, JSON.parse(p.prefs.sinState.value)); } catch { /* hub off */ } }
   // presets and characters the hub kept are never lost: any preset or character this browser does not have yet is added back
-  try { const p = await (await fetch("http://127.0.0.1:8770/api/prefs?keys=sinState")).json(); const h = p.prefs?.sinState?.value ? JSON.parse(p.prefs.sinState.value) : null;
+  try { const p = await (await fetch("/api/prefs?keys=sinState")).json(); const h = p.prefs?.sinState?.value ? JSON.parse(p.prefs.sinState.value) : null;
     if (h?.presets) { S.presets = { ...h.presets, ...(S.presets || {}) }; }
     if (h?.chars?.length) { const have = new Set((S.chars || []).map((c) => c.name)); S.chars = [...(S.chars || []), ...h.chars.filter((c) => !have.has(c.name))]; }
   } catch { /* hub off */ }
   try { BUFFS = (await hub("/api/buffs", { ttl: 60000 })).buffs || []; } catch { /* hub older than the buff data */ }
   await ensureSkillBuild();
   try { CATALOG = await hub("/api/looks-catalog", { ttl: 300000 }); } catch { /* no catalogue yet */ }
-  try { LOOKS = await (await fetch("/data/knowledge/looks.json", { cache: "no-store" })).json(); } catch { /* optional */ }
+  try { LOOKS = await (await fetch("/data/knowledge/looks.json")).json(); } catch { /* optional */ }
   loading.step("Loading buffs and looks", 0.6);
   D = await loading.track(loadAll(), "Reading items and prices");
   // an earlier version of the preset gave Dark Cleave a DEX +4 it does not have (its bonus is LUK): drop that leftover
