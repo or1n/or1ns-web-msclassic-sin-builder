@@ -127,9 +127,8 @@ renderFooter($("site-footer"), {
   sources: [
     { name: "meso.watch", url: "https://meso.watch/", used: "typical Windia sale prices (workbook Prices tab)" },
     { name: "cozy.markets", url: "https://cozy.markets/", used: "claw asks, pre-scrolled listings (you export them yourself)" },
-    { name: "meowdb", url: "https://meowdb.com/msclassic", used: "damage guide formula and NPC prices. Permission and credit required; see CREDITS.md" },
+    { name: "meowdb", url: "https://meowdb.com/msclassic", used: "damage guide formula. Permission and credit required; see CREDITS.md" },
     { name: "henesys.gg", url: "https://henesys.gg/", used: "low-DEX sin guide (resale estimate, cited in the workbook)" },
-    { name: "sixpath.wiki", url: "https://sixpath.wiki/", used: "shoe stats (cited in the workbook)" },
   ],
   apps: [
     { name: "Sin Builder", url: "planner.html" },
