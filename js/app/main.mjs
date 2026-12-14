@@ -2,6 +2,7 @@
 import "/shared/js/central-store.mjs";   // settings follow the hub (before anything reads them)
 import { initShell } from "../../../../../shared/js/shell.mjs";
 import { addMathPanel } from "/shared/js/math-logic.mjs";
+import { skeletonTable, emptyState, errorBanner } from "/shared/js/data-states.mjs";
 import { sinMath } from "/formulas/math/sin.mjs";
 import { mountSourceBar } from "../../../../../shared/js/source-bar.mjs";
 import { mountItemPool } from "../../../../../shared/js/item-pool.mjs";
@@ -524,7 +525,7 @@ async function renderMarket() {
       <label class="view-menu__check" title="Only listings with every slot of the item still free"><input type="checkbox" id="h-clean" .checked=${!!S.hunt?.clean}> Clean only</label>
       <label class="field"><span class="field__label">Max level</span><input id="h-lvl" type="number" min="0" .value=${String(S.hunt?.maxLevel ?? 50)}></label>
       <label class="field"><span class="field__label">Listed within (h)</span><input id="h-win" type="number" min="0" .value=${String(S.hunt?.within ?? 1)}></label>
-      <button id="h-go" class="btn btn--primary" type="button">Filter</button></div><div id="hunt-out"><p class="empty">Loading…</p></div>
+      <button id="h-go" class="btn btn--primary" type="button">Filter</button></div><div id="hunt-out">${skeletonTable({ rows: 5, cols: 4 })}</div>
     ${imported ? tileView("Imported market export", html`<p class="small">${imported.name}: ${fmt(imported.count)} listings. Imported into this session; the hub keeps its own copy when the extension saves it.</p>`) : nothing}`, host);
   const L = { str: "STR", dex: "DEX", int: "INT", luk: "LUK", watk: "W.ATK", matk: "M.ATK", acc: "ACC", avoid: "AVOID", critRate: "Crit rate", critDamage: "Crit DMG", wdef: "W.DEF", mdef: "M.DEF", speed: "Speed", jump: "Jump" };
   const statsCell = (x) => { const st = x.stats || {}; const s = Object.keys(L).filter((k) => Number.isFinite(st[k]) && st[k] !== 0).map((k) => `${L[k]} ${st[k]}`); if (x.slots != null) s.unshift(`Slots ${x.slots}`); if (!s.length) return "—"; const h = Math.ceil(s.length / 2); return html`<small>${s.slice(0, h).join(" · ")}</small>${s.length > 1 ? html`<br><small>${s.slice(h).join(" · ")}</small>` : nothing}`; };
@@ -565,12 +566,12 @@ async function renderMarket() {
       };
       rows.forEach((x) => { x.delta = dmgDelta(x); });
       const columns = cols();
-      const drawT = () => draw(html`${note}${rows.length ? tableView({ columns, rows, sort: sorts.hunt, rowKey: (x) => x.sig || `${x.item_id}-${x.price}` }) : html`<p class="empty">No saved listing has that stat at all. Scan this category first (Scroll Lab: “Scan the shown …”).</p>`}`, out);
+      const drawT = () => draw(html`${note}${rows.length ? tableView({ columns, rows, sort: sorts.hunt, rowKey: (x) => x.sig || `${x.item_id}-${x.price}` }) : emptyState({ kind: "filtered", what: "saved listings with that stat", hint: "Scan this category first (Scroll Lab: “Scan the shown …”)." })}`, out);
       { const ids = [...new Set(rows.map((x) => Number(x.item_id)).filter((id) => id && !HFC.has(id)))]; if (ids.length) loadForecast({ ids }).then((m) => { for (const [k, v] of m) if (typeof k === "number") HFC.set(k, v); if (out.isConnected) drawT(); }); }
       out._redraw = drawT;   // the sort buttons redraw the latest result
       if (!out.dataset.sortBound) bindSort(out, sorts.hunt, () => out._redraw?.());
       drawT();
-    } catch (e) { draw(html`<p class="empty">Could not read the hunt from the hub: ${e.message}</p>`, out); }
+    } catch (e) { draw(errorBanner({ message: `Could not read the hunt from the hub: ${e.message}` }), out); }
   };
   $("#hunt-out").addEventListener("click", async (e) => { const b = e.target.closest("[data-gone]"); if (!b) return; await hubPost("/api/listing-flags", { item_id: Number(b.dataset.item), sig: b.dataset.gone, price: Number(b.dataset.price), reason: "unavailable" }); run(); });
   $("#h-go").addEventListener("click", run);
