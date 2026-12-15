@@ -6,6 +6,7 @@ import { renderFooter } from "../../../shared/js/footer.mjs";
 import { html, fresh } from "../../../shared/js/view.mjs";
 import { cleanRows, summarize } from "../market/analyze.mjs";
 
+/** @param {string} id @returns {any} */
 const $ = (id) => document.getElementById(id);
 const fmt = (n, d = 0) => (typeof n === "number" && Number.isFinite(n) ? n.toLocaleString("en-US", { maximumFractionDigits: d }) : n ?? "");
 const sub = (text) => html`<p class="tile__sub">${text}</p>`;

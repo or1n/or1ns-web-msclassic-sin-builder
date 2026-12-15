@@ -38,6 +38,7 @@ import { loading } from "../../../../../shared/js/loading.mjs";
 import { totalAccuracy } from "../../../../../formulas/game-formulas.mjs";
 import { getGender, setGender, genderOk, genderOf } from "../../../../../shared/js/gender.mjs";
 
+/** @param {string} s @param {ParentNode} [r] @returns {any} */
 const $ = (s, r = document) => r.querySelector(s);
 const KEY = "sin-builder.state.v3";
 const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || null; } catch { return null; } };
@@ -56,7 +57,7 @@ let MOUNT_POOL = null, BUFFS = [], SKB = null, HFC = new Map();   // HFC: look-a
 let CATALOG = null;     // faces and hairs of the appearance catalogue (msclassicfashion.com, via the hub)
 let LOOKS = null;      // every skin, hair and face id the msclassicfashion.com index can draw (data/knowledge/looks.json)
 let D = null;          // everything loaded (knowledge, workbook, hub)
-window.__sin = { S, get D() { return D; } };
+/** @type {any} */ (window).__sin = { S, get D() { return D; } };
 const sorts = { items: { key: "slot", dir: 1 }, plan: { key: "A", dir: 1 }, hunt: { key: "price", dir: 1 } };
 let imported = null;
 
@@ -302,7 +303,7 @@ function renderBuildNow() {
     const img = $("#avatar"); if (img) { img.src = r.src; img.style.opacity = "1"; }
     const note = $("#avatar-note"); if (note) note.textContent = `Character art by Nexon (originally Wizet), matched by item name (GMS v83 sprites). ${r.resolved.worn} of ${r.resolved.total} worn pieces found${look.hairName && !r.resolved.hair ? "; hair name not found" : ""}${look.faceName && !r.resolved.face ? "; face name not found" : ""}.`;
   };
-  $("#statw")?.addEventListener("click", (e) => { if (!e.target.closest("#gender-toggle")) return; setGender(getGender() === "female" ? "male" : "female"); renderBuild(); MOUNT_POOL?.(); });
+  $("#statw")?.addEventListener("click", (e) => { if (!/** @type {any} */ (e.target).closest("#gender-toggle")) return; setGender(getGender() === "female" ? "male" : "female"); renderBuild(); MOUNT_POOL?.(); });
   false && $("#gender-toggle")?.addEventListener("click", () => { setGender(getGender() === "female" ? "male" : "female"); renderBuild(); });
   host.querySelectorAll("[data-look]").forEach((i) => i.addEventListener("change", () => { S.look = { ...(S.look || {}), [i.dataset.look]: i.tagName === "SELECT" ? Number(i.value) : i.value }; save(); refreshAvatar(); }));
   [["hairName", "dl-hair", "Hair"], ["faceName", "dl-face", "Face"]].forEach(([k, dl, cat]) => { const inp = host.querySelector('[data-look="' + k + '"]'); inp?.addEventListener("input", async () => { const names = await suggestNames(inp.value, cat); render(names.map((n) => html`<option value=${n}>`), $("#" + dl)); }); });
@@ -317,11 +318,11 @@ function renderBuildNow() {
     const moved = Math.abs(was.dex - baseDex);
     const msg = was.dex === baseDex && was.luk === luk ? `Already the best: ${baseDex} base DEX (what the claw and clothes need), ${luk} base LUK.` : `Advice: base DEX ${was.dex} → ${baseDex}, base LUK ${was.luk} → ${luk} (DEX kept at what the claw and clothes need). That is ${moved} point${moved === 1 ? "" : "s"} to move, one AP Reset each; your stats were not changed.`;
     SPLIT_MSG = msg; renderBuild();
-    SPLIT_MSG = msg; const m = $("#split-msg"); if (m) m.textContent = msg; clearTimeout(SPLIT_T); SPLIT_T = setTimeout(() => { SPLIT_MSG = ""; const x = $("#split-msg"); if (x) x.textContent = ""; }, 15000);
+    SPLIT_MSG = msg; const m = $("#split-msg"); if (m) m.textContent = msg; clearTimeout(SPLIT_T); SPLIT_T = /** @type {any} */ (setTimeout)(() => { SPLIT_MSG = ""; const x = $("#split-msg"); if (x) x.textContent = ""; }, 15000);
   });
-  $("#budget-range")?.addEventListener("input", (e) => { const k = Math.round(Math.pow(10, Number(e.target.value) / 100 * 5)); $("#budget").value = k; }); $("#budget-range")?.addEventListener("change", (e) => { S.budget = Math.round(Math.pow(10, Number(e.target.value) / 100 * 5)) * 1000; save(); renderBuild(); });
+  $("#budget-range")?.addEventListener("input", (e) => { const k = Math.round(Math.pow(10, Number(/** @type {any} */ (e.target).value) / 100 * 5)); $("#budget").value = k; }); $("#budget-range")?.addEventListener("change", (e) => { S.budget = Math.round(Math.pow(10, Number(/** @type {any} */ (e.target).value) / 100 * 5)) * 1000; save(); renderBuild(); });
   { const box = $("#ways-box"), draw = () => renderWays($("#ways"), { kb: D.kb, S, canWear, budgetLeft: left }); box?.addEventListener("toggle", () => { S.waysOpen = box.open; save(); if (box.open) draw(); }); if (box?.open) draw(); }
-  $("#budget").addEventListener("change", (e) => { S.budget = Math.max(1, Number(e.target.value) || 1) * 1000; save(); renderBuild(); });
+  $("#budget").addEventListener("change", (e) => { S.budget = Math.max(1, Number(/** @type {any} */ (e.target).value) || 1) * 1000; save(); renderBuild(); });
   host.querySelectorAll(".bud-q").forEach((bt) => bt.addEventListener("click", () => { S.budget = Number(bt.dataset.k) * 1000; save(); renderBuild(); }));
 
   // Equipment: every piece on the left, what you wear on the right (Overall and Top+Bottom exclude each other)
@@ -348,8 +349,8 @@ function renderBuildNow() {
   });
   $("#preset-save")?.addEventListener("click", () => { const n = $("#preset-name").value.trim(); if (!n) { presetNote = "Give the preset a name first."; renderBuild(); return; } for (const e of Object.values(S.equips)) if (e.owned === undefined) { e.owned = true; e.ownedScrolls = JSON.stringify(e.scrolls || {}); } S.presets = { ...(S.presets || {}), [n]: snapshot() }; S.activePreset = n; save(); renderBuild(); });
   host.querySelector(".preset-bar")?.addEventListener("click", (e) => {
-    const d = e.target.closest("[data-preset-del]"); if (d) { delete S.presets[d.dataset.presetDel]; if (d.dataset.presetDel === "My level 47 Sin") S.hideSeed = true; if (S.activePreset === d.dataset.presetDel) S.activePreset = null; save(); renderBuild(); return; }
-    const b = e.target.closest("[data-preset]"); if (!b) return; const p = S.presets?.[b.dataset.preset]; if (!p) return;
+    const d = /** @type {any} */ (e.target).closest("[data-preset-del]"); if (d) { delete S.presets[d.dataset.presetDel]; if (d.dataset.presetDel === "My level 47 Sin") S.hideSeed = true; if (S.activePreset === d.dataset.presetDel) S.activePreset = null; save(); renderBuild(); return; }
+    const b = /** @type {any} */ (e.target).closest("[data-preset]"); if (!b) return; const p = S.presets?.[b.dataset.preset]; if (!p) return;
     Object.assign(S, JSON.parse(JSON.stringify(p))); S.activePreset = b.dataset.preset; save(); renderBuild();
   });
   const hasOverall = !!S.equips.overall;
@@ -447,8 +448,8 @@ function renderStarsEditor(host) {
       <tr><th>Price per set</th><td class="num">${price != null ? meso(price) : "—"}</td></tr>
       <tr><th>Price per star</th><td class="num">${star.per_set && price ? meso(Math.round(price / star.per_set)) : "—"}</td></tr>
       <tr><th>Total (${sets} sets)</th><td class="num">${price != null ? meso(price * sets) : "—"}</td></tr></tbody></table></div>`, { sub: "The star itself is chosen in the equipment list." }), host);
-  $("#st-sets").addEventListener("change", (e) => { S.stars = { ...S.stars, sets: Math.max(0, Number(e.target.value) || 0) }; save(); renderBuild(); });
-  $("#st-target").addEventListener("change", (e) => { S.starsTarget = Math.max(0, Number(e.target.value) || 0); save(); renderBuild(); });
+  $("#st-sets").addEventListener("change", (e) => { S.stars = { ...S.stars, sets: Math.max(0, Number(/** @type {any} */ (e.target).value) || 0) }; save(); renderBuild(); });
+  $("#st-target").addEventListener("change", (e) => { S.starsTarget = Math.max(0, Number(/** @type {any} */ (e.target).value) || 0); save(); renderBuild(); });
   $("#st-use")?.addEventListener("click", () => { S.stars = { ...S.stars, sets: need }; save(); renderBuild(); });
 }
 
@@ -503,10 +504,10 @@ function renderSlotDetail(b) {
     </div></section>${hubId ? html`<section class="pp__col"><header class="pp__head"><span>Clean variants: buy, scroll, flip</span></header><div id="sin-variants"></div></section>` : nothing}`, host);
   // clean variants of this piece (below average, base, above average), each bought, scrolled and resold from real market data
   if (hubId) mountVariantPanel($("#sin-variants"), { itemId: Number(hubId), slot, target: null, stats: stats.map((k) => (k === "critDmg" ? "critDamage" : k)) });
-  $("#sc-stat")?.addEventListener("change", (ev) => { e.scrollStat = ev.target.value; e.scrolls = {}; save(); renderStatsOnly(); });
+  $("#sc-stat")?.addEventListener("change", (ev) => { e.scrollStat = /** @type {any} */ (ev.target).value; e.scrolls = {}; save(); renderStatsOnly(); });
   host.querySelectorAll(".sc-n").forEach((i) => i.addEventListener("change", () => { e.scrolls = e.scrolls || {}; e.scrolls[i.dataset.t] = Math.max(0, Number(i.value) || 0); e.scrollStat = $("#sc-stat")?.value || stat; save(); renderStatsOnly(); }));
   host.querySelectorAll(".ov").forEach((i) => i.addEventListener("change", () => { e.override = e.override || { base: {} }; e.override.base = { ...(e.override.base || {}), [i.dataset.k]: (Number(i.value) || 0) / (i.dataset.k === "critDmg" || i.dataset.k === "critRate" ? 100 : 1) }; save(); renderStatsOnly(); }));
-  $("#ov-slots")?.addEventListener("change", (ev) => { e.override = e.override || { base: {} }; e.override.slots = ev.target.value === "" ? null : Math.max(0, Number(ev.target.value)); save(); renderStatsOnly(); });
+  $("#ov-slots")?.addEventListener("change", (ev) => { e.override = e.override || { base: {} }; e.override.slots = /** @type {any} */ (ev.target).value === "" ? null : Math.max(0, Number(/** @type {any} */ (ev.target).value)); save(); renderStatsOnly(); });
   $("#gone-listing")?.addEventListener("click", async () => { const l = it.listing; await hubPost("/api/listing-flags", { item_id: Number(l.hubId), sig: l.sig, price: l.price, reason: "unavailable" }); location.reload(); });   // the plan is rebuilt from the remaining listings
   $("#ov-reset")?.addEventListener("click", () => { delete e.override; save(); renderStatsOnly(); });
   enhanceInputs(host);
@@ -573,7 +574,7 @@ async function renderMarket() {
       drawT();
     } catch (e) { draw(errorBanner({ message: `Could not read the hunt from the hub: ${e.message}` }), out); }
   };
-  $("#hunt-out").addEventListener("click", async (e) => { const b = e.target.closest("[data-gone]"); if (!b) return; await hubPost("/api/listing-flags", { item_id: Number(b.dataset.item), sig: b.dataset.gone, price: Number(b.dataset.price), reason: "unavailable" }); run(); });
+  $("#hunt-out").addEventListener("click", async (e) => { const b = /** @type {any} */ (e.target).closest("[data-gone]"); if (!b) return; await hubPost("/api/listing-flags", { item_id: Number(b.dataset.item), sig: b.dataset.gone, price: Number(b.dataset.price), reason: "unavailable" }); run(); });
   $("#h-go").addEventListener("click", run);
   ["#h-cat", "#h-stat", "#h-min", "#h-lvl", "#h-win"].forEach((id) => $(id).addEventListener("change", run));
   run();
@@ -582,14 +583,14 @@ async function renderMarket() {
 // ---------- plumbing ----------
 const renderers = { build: renderBuild, market: renderMarket };
 function switchView(v) {
-  document.querySelectorAll(".tab").forEach((t) => { const on = t.dataset.view === v; t.classList.toggle("is-active", on); t.setAttribute("aria-selected", String(on)); });
+  document.querySelectorAll(".tab").forEach((t) => { const on = /** @type {any} */ (t).dataset.view === v; t.classList.toggle("is-active", on); t.setAttribute("aria-selected", String(on)); });
   document.querySelectorAll(".view").forEach((s) => s.classList.toggle("is-active", s.id === "view-" + v));
   try { history.replaceState(null, "", "#" + v); } catch { /* ignore */ }
   renderers[v]?.();
 }
 
 async function main() {
-  window.__appLoading = true;
+  /** @type {any} */ (window).__appLoading = true;
   await initShell({ appId: "sin-builder", arrange: [{ at: "#view-build", flatten: [".build-mid", "#planner"], block: ".tile-surface" }], liveInputs: true, defaultNav: "left", defaultShape: "soft", footer: { about: "Plans gear, scrolls and stars for a level 50 Assassin. Your data stays on your computer.", sources: [
     { name: "cozy.markets", url: "https://cozy.markets/", used: "Item prices and listings", ageFrom: "cozy" },
     { name: "meso.watch", url: "https://meso.watch/", used: "Typical sale prices (workbook, 26 Nov 2026)" },
@@ -644,7 +645,7 @@ async function main() {
     poolSum(scanIdsNow(all)); bar?.refresh?.();   /* the bar counted before the picker was there */
   }).catch(() => { fresh(html`<p class="small muted">The hub is not running: the item list could not be read.</p>`, poolEl("#scan-pool")); });
   mountPool(); MOUNT_POOL = mountPool;   /* drawn again when the gender or the level changes */
-  document.addEventListener("change", (e) => { if (e.target.id === "level") setTimeout(() => MOUNT_POOL?.(), 0); });
+  document.addEventListener("change", (e) => { if (/** @type {any} */ (e.target).id === "level") setTimeout(() => MOUNT_POOL?.(), 0); });
   // only the picked items the character can wear now (a pick from a higher level or the other gender waits until it fits)
   const scanIdsNow = (all) => { const ok = new Set(all.filter(canWear).map((h) => h.id)); return (pool?.ids() || []).filter((id) => ok.has(id)); };
   const scanIds = async () => scanIdsNow(await equipList());
@@ -662,9 +663,9 @@ async function main() {
     load: async () => { const ids = new Set(await scanIds()), eq = (await equipList()).filter((h) => ids.has(h.id));
       return { capturedAt: eq.map((h) => h.last_scanned).filter(Boolean).sort().pop() || null, count: eq.length }; }, getLabel: "Get new prices",
     onUpdated: () => { EQ = null; bar.refresh(); } });   /* after a scan: the new scan times */
-  $("#tabs")?.addEventListener("click", (e) => { const b = e.target.closest(".tab"); if (b) switchView(b.dataset.view); });
+  $("#tabs")?.addEventListener("click", (e) => { const b = /** @type {any} */ (e.target).closest(".tab"); if (b) switchView(b.dataset.view); });
   $("#import-file").addEventListener("change", async (e) => {
-    const f = e.target.files[0]; if (!f) return;
+    const f = /** @type {any} */ (e.target).files[0]; if (!f) return;
     try { const j = parseMarketExport(JSON.parse(await f.text())); imported = { name: f.name, count: j.listings?.length ?? j.rows?.length ?? 0 }; status(`Imported ${f.name}.`); switchView("market"); }
     catch (err) { status("Import failed: " + err.message); }
   });

@@ -8,6 +8,7 @@ import { renderEquipWindow } from "../../../shared/js/equip-window.mjs";
 import { html, fresh } from "../../../shared/js/view.mjs";
 import { expectedCostToFinish, comparePaths, buyPartialCost, starSets, maxDamage, chance, cozyItemUrl, parseMarketExport, lowestPrice } from "../../../hub/formulas/sin/math.mjs";
 
+/** @param {string} id @returns {any} */
 const $ = (id) => document.getElementById(id);
 const num = (id) => {
   const v = Number($(id)?.value);
@@ -106,7 +107,7 @@ function renderEquip() {
       save(state);
     },
   });
-  const data = window.__plannerData;
+  const data = /** @type {any} */ (window).__plannerData;
   $("equip-db-note").textContent = data
     ? `Database entries: ${data.equips.length}. None are verified yet; add entries with a source in data/planner-data.json.`
     : "";
@@ -136,13 +137,13 @@ $("goals").addEventListener("input", (e) => editRow("goals", e));
 $("budgets").addEventListener("click", (e) => delRow("budgets", e));
 $("goals").addEventListener("click", (e) => delRow("goals", e));
 function editRow(listName, e) {
-  const row = e.target.closest(".row-edit"); if (!row) return;
+  const row = /** @type {any} */ (e.target).closest(".row-edit"); if (!row) return;
   const item = state[listName === "budgets" ? "budgets" : "goals"][Number(row.dataset.i)];
-  item[e.target.dataset.f] = e.target.dataset.f === "amount" ? Number(e.target.value) : e.target.value;
+  item[/** @type {any} */ (e.target).dataset.f] = /** @type {any} */ (e.target).dataset.f === "amount" ? Number(/** @type {any} */ (e.target).value) : /** @type {any} */ (e.target).value;
   save(state);
 }
 function delRow(listName, e) {
-  const btn = e.target.closest("[data-del]"); if (!btn) return;
+  const btn = /** @type {any} */ (e.target).closest("[data-del]"); if (!btn) return;
   const row = btn.closest(".row-edit");
   state[listName].splice(Number(row.dataset.i), 1);
   save(state); renderBudgets();
@@ -160,7 +161,7 @@ function renderStars() {
 // ---------- Market ----------
 const cozy = { items: [] };
 $("market-file").addEventListener("change", async (e) => {
-  const f = e.target.files[0]; if (!f) return;
+  const f = /** @type {any} */ (e.target).files[0]; if (!f) return;
   try {
     cozy.items = parseMarketExport(await f.text());
     renderMarket();
@@ -194,7 +195,7 @@ document.querySelectorAll("input[type=number], #level").forEach((el) => el.addEv
   .forEach((id) => $(id).addEventListener("input", renderScrolls));
 
 fetch("/data/workbook/planner-data.json").then((r) => r.json()).then((data) => {
-  window.__plannerData = data;
+  /** @type {any} */ (window).__plannerData = data;
   renderReference(data);
   renderEquip();
 }).catch(() => renderEquip());
