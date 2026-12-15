@@ -8,7 +8,7 @@ import { statChips } from "./ui.mjs";
 import { scrollMarket } from "../../../../shared/js/scroll-market.mjs";
 import { genderOf } from "../../../../shared/js/gender.mjs";
 
-const getJson = async (path) => (await fetch(path)).json();
+const getJson = async (path) => { const r = await fetch(path); if (!r.ok) throw new Error(`${path}: ${r.status}`); return r.json(); };
 const norm = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 
 // Hub category per slot (what the extension saves equips under).
