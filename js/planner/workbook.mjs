@@ -79,7 +79,9 @@ async function main() {
 
   // Market: latest 24-hour scan per item, read from the hub (msclassic/data/cozy-markets)
   try {
-    const { items } = await (await fetch("/api/market/latest")).json();
+    // the hub answers in pages (B3): follow next_cursor until it is null
+    const items = []; let cursor = "";
+    do { const j = await (await fetch("/api/market/latest?limit=500" + (cursor ? "&cursor=" + cursor : ""))).json(); items.push(...j.items); cursor = j.next_cursor; } while (cursor);
     if (!items.length) {
       fresh(sub("No cozy.markets scans yet. Scan items with the extension; they appear here."), $("market"));
     } else {
