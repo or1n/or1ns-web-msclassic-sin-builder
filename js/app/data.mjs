@@ -3,7 +3,7 @@
 import { loadCraft, applyCraft } from "./craft.mjs";
 import { npcPricesFor, getCitizen } from "../../../../../formulas/npc.mjs";
 import { buildScrollCatalog, addVariants } from "./catalog.mjs";
-import { hubOnline, hubOverview, hubEquip, hubSources, hub, hubGameItems, hubUrl } from "../../../../shared/js/hub.mjs";
+import { hubOnline, hubOverview, hubEquip, hubSources, hub, hubAll, hubGameItems, hubUrl } from "../../../../shared/js/hub.mjs";
 import { statChips } from "./ui.mjs";
 import { scrollMarket } from "../../../../shared/js/scroll-market.mjs";
 import { genderOf } from "../../../../shared/js/gender.mjs";
@@ -48,11 +48,11 @@ export async function loadAll(log = () => {}) {
   // The site's own sub-category decides the slot (the hub may have saved Dark Pilfer under "Equip" and Dark Cleave under "Claw").
   const subOf = new Map();
   let ALL = [];
-  try { ALL = (await hub("/api/items?limit=20000&fields=name,site_sub", { ttl: 60000 })).items; for (const h of ALL) if (h.site_sub) subOf.set(h.id, h.site_sub); } catch { /* optional */ }
+  try { ALL = (await hubAll("/api/items?limit=20000&fields=name,site_sub", { ttl: 60000 })).items; for (const h of ALL) if (h.site_sub) subOf.set(h.id, h.site_sub); } catch { /* optional */ }
   const SLOT_OF_SUB = Object.fromEntries(Object.entries(SLOT_CATEGORY).map(([slot, cat]) => [cat.toLowerCase(), slot]));
   const bySlot = {};
   try {
-    for (const h of (await hub("/api/equip", { ttl: 60000 })).items) {
+    for (const h of (await hubAll("/api/equip", { ttl: 60000 })).items) {
       const sub = String(h.site_sub || subOf.get(h.id) || h.category || "").toLowerCase();
       // the game id is the surest sign of what a piece is (a female "Blue Moon" top had been filed as an earring)
       const slot = SLOT_OF_GID[String(h.game_id || "").slice(0, 3)] || SLOT_OF_SUB[sub];
