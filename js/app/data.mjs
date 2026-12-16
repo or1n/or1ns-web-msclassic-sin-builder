@@ -63,9 +63,12 @@ export async function loadAll(log = () => {}) {
   } catch { /* hub list missing */ }
   const kbNames = new Set(out.kb.items.map((i) => norm(i.name)));
   for (const [slot, list] of Object.entries(bySlot)) {
+    const hubNames = new Set(list.map((h) => norm(h.name)));
     list.sort((p, q) => (kbNames.has(norm(q.name)) ? 1 : 0) - (kbNames.has(norm(p.name)) ? 1 : 0));   // an exact name wins over a loose match ("Emerald Dome" is not "Emerald Earrings")
     for (const h of list) {
-      const hit = out.kb.items.filter((i) => i.slot === slot && !i.variantOf && ((i.match && norm(h.name).includes(norm(i.match))) || (!i.match && norm(i.name).startsWith(norm(h.name)))));
+      // an exact name is the piece itself; a loose match ("Sonata") never takes an item that has its own exact hub item (Green Sonata took Brown Sonata's LUK)
+      const exact = out.kb.items.filter((i) => i.slot === slot && !i.variantOf && norm(i.name) === norm(h.name));
+      const hit = exact.length ? exact : out.kb.items.filter((i) => i.slot === slot && !i.variantOf && !hubNames.has(norm(i.name)) && ((i.match && norm(h.name).includes(norm(i.match))) || (!i.match && norm(i.name).startsWith(norm(h.name)))));
       const g = genderOf(h.game_id);
       if (hit.length) {
         for (let it of hit) {
@@ -137,12 +140,26 @@ export async function loadAll(log = () => {}) {
   // the game client (hub game tables, by game id): claw and star requirements, stats, the stat range of a clean claw, slots and icons
   try {
     // every equip in the game files (about 4,000, ~100 ms): the client's own numbers are the truth for base stats, ranges, slots and requirements
-    const game = new Map((await hubGameItems({ kind: "Eqp" })).map((g) => [g.game_id, g]));
+    const gameList = await hubGameItems({ kind: "Eqp" }), game = new Map(gameList.map((g) => [g.game_id, g])), byName = new Map();
+    for (const g of gameList) if (g.name) { const k = norm(g.name); byName.set(k, [...(byName.get(k) || []), g]); }
     const reqOfGame = (r) => ({ level: r.level || null, str: r.str || null, dex: r.dex || null, int: r.int || null, luk: r.luk || null, fame: r.fame || null });
     for (const it of out.kb.items) {
-      const g = it.game_id != null ? game.get(Number(it.game_id)) : null; if (!g) continue;
+      let g = it.game_id != null ? game.get(Number(it.game_id)) : null;
+      if (!g && it.game_id == null && !it.variantOf && !/[(]/.test(it.name)) {   // no game id yet: the exact name, when every game item of that name (male and female) has the same numbers
+        const same = byName.get(norm(it.name)) || [], sig = (x) => JSON.stringify(Object.entries(x.stats || {}).sort());
+        if (same.length && same.every((x) => sig(x) === sig(same[0]))) {
+          g = same[0]; it.game_id = g.game_id; it.gender = genderOf(g.game_id) ?? it.gender;
+          // male and female pieces are separate items, each with its own game id
+          for (const o of same.slice(1)) if (o.game_id !== g.game_id) out.kb.items.push({ ...it, id: `${it.id}-${genderOf(o.game_id) || o.game_id}`, game_id: o.game_id, gender: genderOf(o.game_id) ?? null, hubId: null, base: {} });
+        }
+      }
+      if (!g) continue;
       it.req = reqOfGame(g.req); it.stat_range = g.stat_range; if (g.slots != null) it.slots = g.slots;
-      it.base = it.base || {}; for (const [k, v] of Object.entries(g.stats || {})) if (Number.isFinite(v)) { if (it.slot === "claw" ? it.base[k] == null : it.base[k] !== v) it.base[k] = v; }
+      it.base = it.base || {}; if (it.slot !== "claw" && Object.keys(g.stats || {}).length) it.base = {};   /* the game files are the whole truth for a piece: no stat it does not have */
+      for (const [k0, v0] of Object.entries(g.stats || {})) {
+        const k = k0 === "crit_dmg" ? "critDmg" : k0 === "crit_rate" ? "critRate" : k0, v = k0 === "crit_dmg" || k0 === "crit_rate" ? v0 / 100 : v0;   // the game counts crit in whole percent, the builder in fractions
+        if (Number.isFinite(v) && (it.slot === "claw" ? it.base[k] == null : true)) it.base[k] = v;
+      }
       if (!it.icon_url && g.icon) it.icon_url = hubUrl(g.icon);
       it.game = { level: g.req.level, stats: g.stats, range: g.stat_range };
       const rng = Object.entries(g.stat_range || {}).map(([k, r]) => `${k} ${r.min}–${r.max}`).join(", ");
