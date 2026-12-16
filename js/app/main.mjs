@@ -14,6 +14,8 @@ import { computeBuild, scrollEffect, suggestUpgrades, slotsLeft, itemById, scrol
 import { comparePaths } from "/formulas/sin/math.mjs";
 import { mountVariantPanel } from "/shared/js/variant-panel.mjs";
 import { weaponHit, againstMob, hitsToKill, levelScale } from "/formulas/damage.mjs";
+import { playerHitChance, killOdds } from "/formulas/kill-odds.mjs";
+import { mountMapMobPicker } from "../../../../../shared/js/map-mob-picker.mjs";
 import { parseMarketExport } from "/formulas/sin/math.mjs";
 import { renderPlanner } from "./planner-view.mjs";
 import { renderWays } from "./ways.mjs";
@@ -102,7 +104,7 @@ function statRows(b) {
     { kind: "blue", label: "DEX", value: fmt(b.dex), note: "total" },
     { kind: "blue", label: "INT", value: fmt(c.baseInt + g.int), note: "total" },
     { kind: "blue", label: "LUK", value: fmt(b.luk, 1), note: "total" },
-    { kind: "blue", label: "ACC", value: fmt(totalAccuracy({ dex: b.dex, level: c.level, luk: b.luk, direct: (g.acc || 0) + buffVal("acc"), nimbleBody: c.skillFx?.acc ?? 0 })), note: `Nimble Body +${c.skillFx?.acc ?? 0}${buffVal("acc") ? `, buff +${buffVal("acc")}` : ""}` },
+    { kind: "blue", label: "ACC", value: fmt(LAST.acc = totalAccuracy({ dex: b.dex, level: c.level, luk: b.luk, direct: (g.acc || 0) + buffVal("acc"), nimbleBody: c.skillFx?.acc ?? 0 })), note: `Nimble Body +${c.skillFx?.acc ?? 0}${buffVal("acc") ? `, buff +${buffVal("acc")}` : ""}` },
     { kind: "blue", label: "AVOID", value: fmt(avoidFromStats(b.luk, b.dex) + (c.skillFx?.avoid ?? 0) + buffVal("avoid")), note: "stats, Nimble Body and buff" },
     { kind: "blue", label: "SPEED / JUMP", value: `+${(c.skillFx?.hasteSpeed ?? 0) + buffVal("speed")} / +${(c.skillFx?.hasteJump ?? 0) + buffVal("jump")}`, note: "Haste and buffs" },
     { kind: "pink", label: "AVG / THROW", value: fmt(b.avg, 1), note: `${fmt(b.min, 0)} – ${fmt(b.max, 0)}, crit-weighted` },
@@ -211,8 +213,11 @@ function presetBar() {
 }
 // Lucky Seven against the monster you train on (the suite's damage model, /formulas/damage.mjs): per hit, per cast and casts to kill.
 // Monster level, W.DEF and HP are typed in (0 = no monster: no defence, no level gap).
+/** The newest build numbers, kept so the monster picker can work out hit chance and casts to kill for every monster it lists. */
+const LAST = { b: /** @type {any} */ (null), c: /** @type {any} */ (null), raw: /** @type {any} */ (null), acc: 0 };
 function damageTiles(b, c) {
   const raw = weaponHit({ weapon: "claw", stats: { luk: b.luk, str: b.str, dex: b.dex }, watk: b.watk, attackPower: b.attackPower, skillPct: 150, attack: "luckySeven" });
+  LAST.b = b; LAST.c = c; LAST.raw = raw;
   const r = againstMob(raw, { level: c.level, mob: { level: c.mobLevel, def: c.mobDef }, crit: { rate: b.critRate || 0, damage: b.critDmg || 0 } });
   const k = c.mobHp > 0 ? hitsToKill(c.mobHp, r) : null;
   return [
@@ -229,6 +234,37 @@ let rbFrame = 0, presetNote = "";
 const POOL_PANEL = Object.assign(document.createElement("details"), { id: "scan-pool-panel", className: "tile-surface", open: true });
 render(html`<summary class="tile__head"><div><h2 class="tile__title">Items to scan</h2><p class="tile__sub" id="scan-pool-sum">pick the items "Get new prices" reads</p></div></summary><div class="tile__body" id="scan-pool"></div>`, POOL_PANEL);
 const poolEl = (sel) => POOL_PANEL.querySelector(sel);
+// "Where you train": pick the map, then the monster; its level, W.DEF, HP and avoid fill the damage tiles, and every monster on the map shows your hit chance and how many casts it takes
+const MOB_PANEL = Object.assign(document.createElement("details"), { id: "mob-panel", className: "tile-surface", open: false });
+render(html`<summary class="tile__head"><div><h2 class="tile__title">Where you train</h2><p class="tile__sub" id="mob-sum">choose the map and the monster: hit chance, defence and casts to kill</p></div></summary><div class="tile__body" id="mob-pick"></div>`, MOB_PANEL);
+const oddsMemo = new Map();
+/** Hit chance and casts-to-kill for one monster against the current build (estimate: the hit chance rule is the common MapleStory one, see formulas/kill-odds.mjs). */
+function mobMath(mob) {
+  const { b, c, raw } = LAST; if (!b || !c || !raw) return null;
+  const key = [mob.id, c.level, LAST.acc, raw.avg, raw.min, raw.max, b.critRate, b.critDmg].join("|");
+  let v = oddsMemo.get(key); if (v) return v;
+  const r = againstMob(raw, { level: c.level, mob: { level: mob.level, def: mob.defense }, crit: { rate: b.critRate || 0, damage: b.critDmg || 0 } });
+  const hc = playerHitChance({ accuracy: LAST.acc, level: c.level, mobLevel: mob.level, mobAvoid: mob.avoid || 0 });
+  const odds = killOdds({ hit: { min: r.hit.min, max: r.hit.max }, critMult: r.hit.max ? r.crit.max / r.hit.max : 1, critRate: b.critRate || 0, hits: r.hits || 1, hitChance: hc, hp: mob.hp });
+  v = { r, hc, odds }; if (oddsMemo.size > 400) oddsMemo.clear(); oddsMemo.set(key, v); return v;
+}
+const oddsPct = (x) => (x >= 0.995 ? "100%" : x < 0.005 ? "0%" : Math.round(x * 100) + "%");
+const MOBPICK = mountMapMobPicker(MOB_PANEL.querySelector("#mob-pick"), {
+  storeKey: "sin-builder.mobPick",
+  selectedId: () => S.character?.mobId ?? null,
+  onPick: (mob) => { S.character = { ...S.character, mobId: mob.id, mobLevel: mob.level, mobDef: mob.defense || 0, mobHp: mob.hp, mobAvoid: mob.avoid || 0 }; save(); renderBuild(); },
+  columns: (mob) => {
+    const m = mobMath(mob);
+    if (!m) return [{ label: "Hit chance", cell: "–" }, { label: "Damage a hit", cell: "–" }, { label: "Casts to kill", cell: "–" }, { label: "1 / 2 / 3 / 4+ casts", cell: "–" }];
+    const o = m.odds;
+    return [
+      { label: "Hit chance", cell: html`<span title="Estimate from your ACC against the monster's avoid">${oddsPct(m.hc)}</span>` },
+      { label: "Damage a hit", cell: `${fmt(m.r.hit.min, 0)} – ${fmt(m.r.crit.max, 0)}` },
+      { label: "Casts to kill", cell: Number.isFinite(o.average) ? o.average.toFixed(1) : "never" },
+      { label: "1 / 2 / 3 / 4+ casts", cell: o.casts.map(oddsPct).join(" · ") },
+    ];
+  },
+});
 function renderBuild() { if (rbFrame) return; rbFrame = 1; queueMicrotask(() => { rbFrame = 0; renderBuildNow(); }); }
 // A stat typed in the character's stat window: only the stat window, the item stats and the plan's "out of date" note are redrawn, never the whole view.
 function statInput(id, v) {
@@ -287,7 +323,7 @@ function renderBuildNow() {
     <details id="ways-box" class="more tile-surface pad" ?open=${!!S.waysOpen}><summary><h2 class="tile__title" style="display:inline;font:inherit">Every way to add damage, slot by slot (market prices)</h2></summary><div id="ways"></div></details>
 `, host);
   { const m = $("#split-msg"); if (m) m.textContent = SPLIT_MSG; }   // set by hand later: a plain text box, not a lit part
-  host.querySelector(".build-top")?.after(POOL_PANEL);
+  host.querySelector(".build-top")?.after(POOL_PANEL); POOL_PANEL.after(MOB_PANEL); MOBPICK.refresh();
   pin();
   const ch = $("#citizen-host"); if (ch) { fresh(citizenBoxView(), ch); bindCitizenBox(ch, () => { repriceScrolls(D); PLAN.sig = ""; renderBuild(); }); }
   renderStatWindow($("#statw"), { title: "", rows: statRows(b), onInput: statInput });
