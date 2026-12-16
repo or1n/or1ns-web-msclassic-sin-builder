@@ -136,12 +136,13 @@ export async function loadAll(log = () => {}) {
   } catch (e) { out.notes.push("item stats: " + e.message); }
   // the game client (hub game tables, by game id): claw and star requirements, stats, the stat range of a clean claw, slots and icons
   try {
-    const game = new Map([...(await hubGameItems({ prefix: 147 })), ...(await hubGameItems({ prefix: 207 }))].map((g) => [g.game_id, g]));
+    // every equip in the game files (about 4,000, ~100 ms): the client's own numbers are the truth for base stats, ranges, slots and requirements
+    const game = new Map((await hubGameItems({ kind: "Eqp" })).map((g) => [g.game_id, g]));
     const reqOfGame = (r) => ({ level: r.level || null, str: r.str || null, dex: r.dex || null, int: r.int || null, luk: r.luk || null, fame: r.fame || null });
     for (const it of out.kb.items) {
-      const g = it.slot === "claw" && it.game_id != null ? game.get(Number(it.game_id)) : null; if (!g) continue;
+      const g = it.game_id != null ? game.get(Number(it.game_id)) : null; if (!g) continue;
       it.req = reqOfGame(g.req); it.stat_range = g.stat_range; if (g.slots != null) it.slots = g.slots;
-      it.base = it.base || {}; for (const [k, v] of Object.entries(g.stats || {})) if (it.base[k] == null && Number.isFinite(v)) it.base[k] = v;
+      it.base = it.base || {}; for (const [k, v] of Object.entries(g.stats || {})) if (Number.isFinite(v)) { if (it.slot === "claw" ? it.base[k] == null : it.base[k] !== v) it.base[k] = v; }
       if (!it.icon_url && g.icon) it.icon_url = hubUrl(g.icon);
       it.game = { level: g.req.level, stats: g.stats, range: g.stat_range };
       const rng = Object.entries(g.stat_range || {}).map(([k, r]) => `${k} ${r.min}–${r.max}`).join(", ");
