@@ -156,7 +156,7 @@ function starPiece(s) {
 }
 
 // ---------- buffs: one dropdown per effect; buffs that share a slot cannot be used together ----------
-const BUFF_GROUPS = [["ap", "Attack"], ["critRate", "Crit rate"], ["critDmg", "Crit damage"], ["acc", "Accuracy"], ["avoid", "Avoid"], ["speed", "Speed"], ["jump", "Jump"], ["wdef", "Defense (pies)"]];   // magic attack is in the data, not here: a Sin does not use it
+const BUFF_GROUPS = [["ap", "Attack"], ["critRate", "Crit rate"], ["critDmg", "Crit damage"], ["acc", "Accuracy"], ["avoid", "Avoid"], ["speed", "Speed"], ["jump", "Jump"], ["wdef", "Defense"]];   // magic attack is in the data, not here: a Sin does not use it
 const buffEffect = (bf, stat) => bf.effects.find((e) => e.stat === stat);
 const SKILL_DEFAULT = { nimbleBody: 0, keenEyes: 0, luckySeven: 0, clawMastery: 20, criticalThrow: 30, haste: 0 };
 const idOfName = (name) => Object.entries(SKILLS).find(([, k]) => k.name === name)?.[0];

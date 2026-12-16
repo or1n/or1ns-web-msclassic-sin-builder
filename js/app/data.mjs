@@ -38,6 +38,8 @@ function fromHub(slot, h) {
 export async function loadAll(log = () => {}) {
   const out = { kb: null, wb: null, findings: null, hub: { online: false, overview: null, sources: [], clawTiers: [], error: null }, notes: [] };
   try { out.kb = await getJson("/data/knowledge/sin.json"); } catch (e) { out.notes.push(`knowledge file missing (${e.message})`); }
+  // a pre-scrolled or "clean W.ATK n" row is the same item as a market listing (same id and numbers, only scrolled), never an item of its own
+  if (out.kb?.items) out.kb.items = out.kb.items.filter((i) => !/[(](pre-scrolled|clean)[)]/i.test(i.name));
   try { out.wb = await getJson("/data/workbook/assassin-workbook.json"); } catch (e) { out.notes.push(`workbook data missing (${e.message})`); }
   try { out.findings = await getJson("/data/workbook/assassin-findings.json"); } catch { /* optional */ }
   out.hub.online = await hubOnline();
