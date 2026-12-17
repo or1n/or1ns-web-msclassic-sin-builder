@@ -7,6 +7,8 @@ import { sinMath } from "/formulas/math/sin.mjs";
 import { mountSourceBar } from "../../../../../shared/js/source-bar.mjs";
 import { mountItemPool } from "../../../../../shared/js/item-pool.mjs";
 import { renderPiecePicker } from "../../../../../shared/js/piece-picker.mjs";
+import { statFilterView, loadStatFilter, storeStatFilter } from "../../../../../shared/js/stat-filter-view.mjs";
+import { normalizeFilter, toHubRules, STATS as FILTER_STATS } from "../../../../../shared/js/stat-filter.mjs";
 import { renderStatWindow } from "../../../../../shared/js/stat-window.mjs";
 import { hub, hubAll, hubUrl, getNewData, GAME_SOURCE } from "../../../../../shared/js/hub.mjs";
 import { STAT_LABEL, FAMILY, TIERS as CAT_TIERS, norm } from "../../../../../shared/js/scrolls-catalog.mjs";
@@ -556,8 +558,7 @@ async function renderMarket() {
   const opt = (list, cur) => list.map((c) => html`<option ?selected=${c === cur}>${c}</option>`);
   fresh(html`<p class="small muted">Re-filters the scan already saved in the hub: no new page loads. To refresh the scan, use “Get new prices” in the bar above, or the scan buttons in Scroll Lab.</p><div class="form-row">
       <label class="field"><span class="field__label">Category</span><select id="h-cat">${opt(["Earring", "Cape", "Gloves", "Claw", "Hat", "Top", "Bottom", "Overall", "Shoes"], S.hunt?.category || "Earring")}</select></label>
-      <label class="field"><span class="field__label">Stat</span><select id="h-stat">${opt(["luk", "dex", "watk", "str", "critDamage", "critRate"], S.hunt?.stat || "luk")}</select></label>
-      <label class="field"><span class="field__label">At least</span><input id="h-min" type="number" min="0" .value=${String(S.hunt?.min ?? 1)}></label>
+      <div id="h-sf" style="flex-basis:100%"></div>
       <label class="field"><span class="field__label" title="Listings with at least this many upgrade slots left">Slots left (at least)</span><input id="h-slots" type="number" min="0" max="10" .value=${String(S.hunt?.slots ?? 0)}></label>
       <label class="view-menu__check" title="Only listings with every slot of the item still free"><input type="checkbox" id="h-clean" .checked=${!!S.hunt?.clean}> Clean only</label>
       <label class="field"><span class="field__label">Max level</span><input id="h-lvl" type="number" min="0" .value=${String(S.hunt?.maxLevel ?? 50)}></label>
@@ -568,7 +569,7 @@ async function renderMarket() {
   const statsCell = (x) => { const st = x.stats || {}; const s = Object.keys(L).filter((k) => Number.isFinite(st[k]) && st[k] !== 0).map((k) => `${L[k]} ${st[k]}`); if (x.slots != null) s.unshift(`Slots ${x.slots}`); if (!s.length) return "—"; const h = Math.ceil(s.length / 2); return html`<small>${s.slice(0, h).join(" · ")}</small>${s.length > 1 ? html`<br><small>${s.slice(h).join(" · ")}</small>` : nothing}`; };
   const cols = () => [
     { key: "name", label: "Item", cell: (x) => html`<span class="tt-row-icon">${x.icon_url ? html`<img class="item-icon" src=${hubUrl(x.icon_url)} alt="">` : nothing}<b>${x.name}</b></span>`, value: (x) => x.name },
-    { key: "level", label: "Lv", num: true }, { key: "value", label: S.hunt.stat.toUpperCase(), num: true, cell: (x) => fmt(x.value ?? x.stat_value) },
+    { key: "level", label: "Lv", num: true }, { key: "value", label: (FILTER_STATS.find(([k]) => k === S.hunt.stat)?.[1] || "Stat"), num: true, cell: (x) => fmt(x.value ?? x.stat_value) },
     { key: "stats", label: "Stats", title: "Every stat of this listing: slots left, attack, magic attack, accuracy, crit rate and damage", cell: statsCell, value: () => 0 },
     { key: "delta", label: "DMG +", num: true, title: "Average damage change if you swapped it in, counting every stat you would gain or lose", cell: (x) => (x.delta == null ? "—" : html`<b class=${x.delta >= 0 ? "pos" : "neg"}>${x.delta >= 0 ? "+" : ""}${fmt(x.delta, 1)}</b>`) },
     { key: "price", label: "Price", num: true, cell: (x) => meso(x.price) },
@@ -578,9 +579,16 @@ async function renderMarket() {
     { key: "listed_at", label: "Listed", cell: (x) => (x.listed_at ? html`<small>${ago(x.listed_at)}</small>` : "—") },
     { key: "act", label: "Gone?", title: "Mark a listing that is sold, gone or fake: it is left out for good", cell: (x) => html`<button type="button" class="btn btn--sm btn--ghost" data-gone=${x.sig} data-item=${x.item_id} data-price=${x.price} title="Gone, sold or fake: remove it for good" aria-label="Unavailable">✕</button>`, value: () => 0 },
   ];
+  // The stat rules are the shared filter (shared/js/stat-filter*.mjs): several stats, operators, all or any, saved filters. They go to the hub as rule text and the hub's one
+  // hunt engine runs them. A hunt saved before this (one stat, one minimum) becomes the first rule.
+  const SK = "sin-builder.hunt.filter.v1", HF = loadStatFilter(SK);
+  if (!HF.filter.rules.length && !localStorage.getItem(SK)) HF.filter = normalizeFilter({ join: "all", rules: [{ stat: S.hunt?.stat || "luk", op: ">=", value: S.hunt?.min ?? 1 }] });
+  const drawSF = () => render(statFilterView({ filter: HF.filter, perPoint: HF.perPoint, saved: HF.saved, onFilter: (f) => { HF.filter = f; storeStatFilter(SK, HF); drawSF(); run(); }, onPerPoint: (s) => { HF.perPoint = s; storeStatFilter(SK, HF); drawSF(); }, onSaved: (l) => { HF.saved = l; storeStatFilter(SK, HF); drawSF(); } }), $("#h-sf"));
   const run = async () => {
-    S.hunt = { slots: Number($("#h-slots").value) || 0, clean: $("#h-clean").checked, category: $("#h-cat").value, stat: $("#h-stat").value, min: Number($("#h-min").value), maxLevel: Number($("#h-lvl").value), within: Number($("#h-win").value) }; save();
-    const q = (within) => new URLSearchParams({ ...(S.hunt.slots ? { slots: S.hunt.slots } : {}), ...(S.hunt.clean ? { clean: 1 } : {}), category: S.hunt.category, stat: S.hunt.stat, min: S.hunt.min, ...(within ? { within } : {}), maxLevel: S.hunt.maxLevel, job: "Thief", limit: 5000 });   // thief and all-class gear only
+    const first = HF.filter.rules[0];
+    S.hunt = { slots: Number($("#h-slots").value) || 0, clean: $("#h-clean").checked, category: $("#h-cat").value, stat: first?.stat || "", min: first?.value ?? 0, maxLevel: Number($("#h-lvl").value), within: Number($("#h-win").value) }; save();
+    const hubRules = toHubRules(HF.filter);
+    const q = (within) => new URLSearchParams({ ...(S.hunt.slots ? { slots: S.hunt.slots } : {}), ...(S.hunt.clean ? { clean: 1 } : {}), category: S.hunt.category, ...(hubRules.stats ? hubRules : {}), ...(within ? { within } : {}), maxLevel: S.hunt.maxLevel, job: "Thief", limit: 5000 });   // thief and all-class gear only
     const out = $("#hunt-out");
     try {
       let r = await hub(`/api/hunt?${q(S.hunt.within * 60)}`, { ttl: 0 });   // the hub counts minutes; the box says hours
@@ -596,9 +604,11 @@ async function renderMarket() {
       const dmgDelta = (x) => {
         const it = D.kb.items.find((i) => i.slot === slotKey && (i.hubId === x.item_id || i.live?.hubId === x.item_id));
         if (!it) return null;
-        const key = S.hunt.stat === "critDamage" ? "critDmg" : S.hunt.stat, val = key === "critDmg" ? x.value / 100 : x.value;
+        // every stat the listing shows counts (the hunted ones and the rest), not only the first rule's
+        const over = {};
+        for (const [k, v] of Object.entries(x.stats || {})) { if (!Number.isFinite(v) || k === "slots" || k === "level") continue; if (k === "critDamage") over.critDmg = v / 100; else if (k === "critRate") over.critRate = v / 100; else over[k] = v; }
         const next = JSON.parse(JSON.stringify(S));
-        next.equips[slotKey] = { item: it.id, scrolls: {}, override: { base: { ...(it.base || {}), [key]: val } } };
+        next.equips[slotKey] = { item: it.id, scrolls: {}, override: { base: { ...(it.base || {}), ...over } } };
         return computeBuild(D.kb, next).avg - cur;      // every stat counts: a +LUK piece can lose crit damage or accuracy and end up worse
       };
       rows.forEach((x) => { x.delta = dmgDelta(x); });
@@ -612,7 +622,8 @@ async function renderMarket() {
   };
   $("#hunt-out").addEventListener("click", async (e) => { const b = /** @type {any} */ (e.target).closest("[data-gone]"); if (!b) return; await hubPost("/api/listing-flags", { item_id: Number(b.dataset.item), sig: b.dataset.gone, price: Number(b.dataset.price), reason: "unavailable" }); run(); });
   $("#h-go").addEventListener("click", run);
-  ["#h-cat", "#h-stat", "#h-min", "#h-lvl", "#h-win"].forEach((id) => $(id).addEventListener("change", run));
+  ["#h-cat", "#h-lvl", "#h-win"].forEach((id) => $(id).addEventListener("change", run));
+  drawSF();
   run();
 }
 
