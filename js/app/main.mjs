@@ -27,11 +27,13 @@ import { loadForecast, forecastCell, forecastView, forecastSortValue, FORECAST_T
 import { loadSkillBuild, skillBuildView, bindSkillBuild, fitLevels } from "/shared/js/skill-build.mjs";
 import { avoidFromStats } from "/formulas/game-formulas.mjs";
 import { hubPost } from "../../../../../shared/js/hub.mjs";
-import { avatarSrc, suggestNames, SKINS, lookPieces, fetchLookNames, lookColor, lookName, lookIcon, hairBase, hairColor, faceBase, faceColor } from "./avatar.mjs";
+import { wornPieces } from "./wear.mjs";
+import { avatarSrc,suggestNames, SKINS, lookPieces, fetchLookNames, lookColor, lookName, lookIcon, hairBase, hairColor, faceBase, faceColor } from "./avatar.mjs";
 import { fmt, meso, pct, ago, bindSort, statChips } from "./ui.mjs";
 import { html, nothing, draw, fresh, render } from "/shared/js/view.mjs";
 import { tableView } from "/shared/js/table-view.mjs";
 import { tileView } from "/shared/js/parts.mjs";
+import { appPrefs } from "/shared/js/app-prefs.mjs";
 import { loadAll, equipChoices, repriceScrolls } from "./data.mjs";
 import { loadCraft } from "./craft.mjs";
 import { bindCitizenBox } from "../../../../../formulas/npc.mjs";
@@ -48,14 +50,15 @@ import { getGender, setGender, genderOk, genderOf } from "../../../../../shared/
 const $ = (s, r = document) => r.querySelector(s);
 const KEY = "sin-builder.state.v3";
 const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || null; } catch { return null; } };
-let pushTimer = null, planTimer = null;
+let planTimer = null;
+const prefs = appPrefs({ app: "sin-builder", readLocal: load, writeLocal: (d) => { try { localStorage.setItem(KEY, JSON.stringify(d)); } catch { /* storage blocked */ } } });
+addEventListener("pagehide", () => { prefs.flush(); });
 const PLAN = { sig: "", nodes: null, io: null };
 // Everything is kept in this browser AND in the local hub (so it survives clearing the browser and follows you between browsers).
 const save = () => {
   try { syncPreset(); } catch { /* presets are optional */ }
   try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { /* storage blocked */ }
-  clearTimeout(pushTimer);
-  pushTimer = setTimeout(() => { fetch("/api/prefs", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ key: "sinState", value: JSON.stringify(S) }) }).catch(() => {}); }, 700);
+  prefs.save(S);   // hub copy per profile, 700 ms after the last change
 };
 
 const S = Object.assign({ character: {}, equips: {}, stars: { id: "wolbi", sets: 5 }, starsCustom: {}, budget: 10000000, selected: "claw", planBudget: 10 }, load() || {});
@@ -345,7 +348,7 @@ function renderBuildNow() {
   host.querySelectorAll("[data-cb]").forEach((i) => i.addEventListener("change", () => { S.character[i.dataset.cb] = i.checked; save(); renderBuild(); }));
   const refreshAvatar = async () => {
     const look = S.look || {};
-    const worn = Object.values(S.equips).map((e) => itemById(D.kb, e.item)?.name).filter(Boolean);
+    const worn = wornPieces(Object.fromEntries(Object.entries(S.equips).map(([slot, e]) => [slot, { name: itemById(D.kb, e.item)?.name }])));
     const r = await avatarSrc({ skinId: look.skinId ?? 2000, hairName: look.hairName, faceName: look.faceName, hairId: look.hairId ?? (look.hairName ? null : 30130), faceId: look.faceId ?? (look.faceName ? null : 20021), wornNames: worn });
     const img = $("#avatar"); if (img) { img.src = r.src; img.style.opacity = "1"; }
     const note = $("#avatar-note"); if (note) note.textContent = `Character art by Nexon (originally Wizet), matched by item name (GMS v83 sprites). ${r.resolved.worn} of ${r.resolved.total} worn pieces found${look.hairName && !r.resolved.hair ? "; hair name not found" : ""}${look.faceName && !r.resolved.face ? "; face name not found" : ""}.`;
@@ -659,10 +662,10 @@ async function main() {
   const track = (what, p) => { total++; return p.then((v) => { load0.step("Read " + what + " (" + (++got) + " of " + total + " requests)", got, total); return v; }); };
   load0.step("Asking the hub (0 of " + total + " requests)", 0, total);
   // one read of the hub's saved build serves both uses: first visit in this browser, and presets/characters this browser lacks
-  let saved = null;
-  try { saved = await track("saved build", fetch("/api/prefs?keys=sinState").then((r) => r.json())); } catch { /* hub off */ }
-  const hubState = (() => { try { return saved?.prefs?.sinState?.value ? JSON.parse(saved.prefs.sinState.value) : null; } catch { return null; } })();
-  if (!load() && hubState) Object.assign(S, hubState);
+  let rec = { source: "offline" };
+  try { rec = await track("saved build", prefs.reconcile()); } catch { /* hub off */ }
+  const hubState = rec.source === "hub" ? rec.doc : null;   // the hub's copy was newer than this browser's: it is already in localStorage
+  if (hubState) Object.assign(S, hubState);
   // presets and characters the hub kept are never lost: any preset or character this browser does not have yet is added back
   { const h = hubState;
     if (h?.presets) { S.presets = { ...h.presets, ...(S.presets || {}) }; }
