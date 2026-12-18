@@ -1,5 +1,6 @@
 // Sin Builder: one app. Sections: Build, Budget plan, Items & prices, Scroll routes, Stars, Market, Sources & data.
 import "/shared/js/central-store.mjs";   // settings follow the hub (before anything reads them)
+import { keepPosition } from "/shared/js/keep-position.mjs";
 import { initShell } from "../../../../../shared/js/shell.mjs";
 import { addMathPanel } from "/shared/js/math-logic.mjs";
 import { skeletonTable, emptyState, errorBanner } from "/shared/js/data-states.mjs";
@@ -268,14 +269,15 @@ const MOBPICK = mountMapMobPicker(MOB_PANEL.querySelector("#mob-pick"), {
     ];
   },
 });
-function renderBuild() { if (rbFrame) return; rbFrame = 1; queueMicrotask(() => { rbFrame = 0; renderBuildNow(); }); }
+function renderBuild() { if (rbFrame) return; rbFrame = 1; queueMicrotask(() => { rbFrame = 0; keepPosition(document.body, renderBuildNow); }); }
 // A stat typed in the character's stat window: only the stat window, the item stats and the plan's "out of date" note are redrawn, never the whole view.
 function statInput(id, v) {
   const c = charOf(); const base = ["baseStr", "baseDex", "baseInt", "baseLuk"];
   if (base.includes(id)) { const total = c.startPoints + c.apPerLevel * (c.level - 1); const others = base.filter((k) => k !== id).reduce((a, k) => a + c[k], 0); v = Math.max(4, Math.min(v, total - others)); }   // you cannot spend more AP than you have
   S.character[id] = v; save(); renderStatsOnly();
 }
-function renderStatsOnly() {
+function renderStatsOnly() { return keepPosition(document.body, renderStatsOnlyNow); }
+function renderStatsOnlyNow() {
   applyBuffs(); applyStarsCustom();
   S.character = { ...CHAR0, ...S.character };
   const b = computeBuild(D.kb, S);
