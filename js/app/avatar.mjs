@@ -1,8 +1,8 @@
 // The character preview, by NAME. Item ids differ between Classic and GMS, so every worn piece, the hair and the face are
 // looked up by name on maplestory.io (GMS v83) and drawn from the id it finds. A name it cannot find is simply skipped.
 const API = "https://maplestory.io/api/GMS/83";
-import { nameVariants } from "./wear.mjs";
-const CACHE_KEY = "sin-builder.nameIds.v3";  // v2: older "not found" answers for tops and bottoms are dropped
+import { nameVariants, pickHit } from "./wear.mjs";
+const CACHE_KEY = "sin-builder.nameIds.v5";  // v2: older "not found" answers for tops and bottoms are dropped
 let cache = {};
 try { cache = Object.fromEntries(Object.entries(JSON.parse(localStorage.getItem(CACHE_KEY)) || {}).filter(([, v]) => v)); } catch { cache = {}; }   // saved "not found" answers are ignored
 const saveCache = () => { try { localStorage.setItem(CACHE_KEY, JSON.stringify(Object.fromEntries(Object.entries(cache).filter(([, v]) => v)))); } catch { /* storage blocked */ } };
@@ -13,16 +13,16 @@ async function search(q, category) {
   const r = await fetch(url);
   if (!r.ok) throw new Error("search " + r.status);   // callers treat this as trouble and do not cache it as "not found"
   const j = await r.json();
-  return Array.isArray(j) ? j.map((x) => ({ id: x.id, name: x.name || x.description?.name || "" })).filter((x) => x.id && x.name) : [];
+  return Array.isArray(j) ? j.map((x) => ({ id: x.id, name: x.name || x.description?.name || "", sub: x.typeInfo?.subCategory || "" })).filter((x) => x.id && x.name) : [];
 }
 
 /** Game id for an exact item name (cached, also when nothing was found). */
-export async function idForName(name, category = "") {
+export async function idForName(name, category = "", slot = "") {
   if (!name) return null;
-  const key = category + "|" + norm(name);
+  const key = category + "|" + slot + "|" + norm(name);
   if (key in cache) return cache[key];
   let id = null;
-  try { const hits = await search(name, category); id = hits.find((h) => norm(h.name) === norm(name))?.id ?? null; } catch { return null; }   // network trouble: do not cache
+  try { const hits = await search(name, category); id = pickHit(hits, name, slot)?.id ?? null; } catch { return null; }   // network trouble: do not cache
   cache[key] = id; if (id) saveCache();   // a "not found" is remembered for this visit only, never saved (a stale one hid tops and bottoms for good)
   return id;
 }
@@ -42,7 +42,7 @@ export async function avatarSrc({ skinId = 2000, hairName = "", faceName = "", h
   const pieces = wornNames.map((w) => (typeof w === "string" ? { slot: "", name: w } : w));
   // one after another: a burst of searches gets throttled by the service, and a throttled answer must not look like "not found"
   const found = [];
-  for (const p of pieces) { let got = null; for (const v of nameVariants(p.name, p.slot)) { got = await idForName(v); if (got) break; } found.push(got); }
+  for (const p of pieces) { let got = null; for (const v of nameVariants(p.name, p.slot)) { got = await idForName(v, "", p.slot); if (got) break; } found.push(got); }
   for (const id of found) if (id && !ids.includes(id)) ids.push(id);
   const parts = ids.map((itemId) => JSON.stringify({ itemId, version: "83", region: "GMS" }));
   return { src: `https://maplestory.io/api/character/${encodeURIComponent(parts.join(","))}/stand1/0?showears=false&resize=2`, resolved: { hair: !!hair || !hairName, face: !!face || !faceName, worn: wornNames.filter((_, i) => found[i]).length, total: wornNames.length } };
