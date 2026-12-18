@@ -122,7 +122,7 @@ export async function addVariants(kb, maxLevel = 60) {
   const seenHub = new Set();
   const base = kb.items.filter((i) => !i.variantOf && !/pre-scrolled|roll[)]/i.test(i.name) && (i.hubId || i.live?.hubId) && (i.level == null || i.level <= maxLevel) && ["claw", "gloves", "cape", "earring", "hat", "shoes", "top", "bottom", "overall"].includes(i.slot)).filter((i) => { const h = i.hubId || i.live.hubId; if (seenHub.has(h)) return false; seenHub.add(h); return true; });
   let scanned = new Set();
-  try { scanned = new Set((await hub("/api/scanned-items", { ttl: 30000 })).items.filter((i) => i.listing_count > 0).map((i) => i.id)); } catch { /* optional */ }
+  try { scanned = new Set((await hub("/api/scanned-items?limit=5000", { ttl: 30000 })).items.filter((i) => i.listing_count > 0).map((i) => i.id)); } catch { /* optional */ }
   const todo = base.filter((i) => scanned.has(i.hubId || i.live.hubId));
   const added = [];
   let idx = 0;
