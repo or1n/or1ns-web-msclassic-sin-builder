@@ -281,7 +281,13 @@ function renderStatsOnlyNow() {
   applyBuffs(); applyStarsCustom();
   S.character = { ...CHAR0, ...S.character };
   const b = computeBuild(D.kb, S);
-  if ($("#statw")) renderStatWindow($("#statw"), { title: "", rows: statRows(b), onInput: statInput });
+  if ($("#statw")) {
+    renderStatWindow($("#statw"), { title: "", rows: statRows(b), onInput: statInput });
+    // the redraw drops the − / + wrappers the first draw had, which made the boxes jump wider; put them back and keep focus
+    const was = document.activeElement?.getAttribute?.("data-id") && $("#statw").contains(document.activeElement) ? document.activeElement.getAttribute("data-id") : null;
+    enhanceInputs($("#statw"));
+    if (was) /** @type {HTMLElement | null} */ ($(`#statw input[data-id="${was}"]`))?.focus({ preventScroll: true });
+  }
   if ($("#slot-detail")) renderSlotDetail(b);
   // the plan is not redrawn: only its "out of date" notice follows the change
   const sig = JSON.stringify([S.equips, S.stars, S.character, S.buffs, S.budget, S.credit, S.planBudget, S.starsCustom]);
