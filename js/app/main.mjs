@@ -35,14 +35,14 @@ import { tileView } from "/shared/js/parts.mjs";
 import { appPrefs } from "/shared/js/app-prefs.mjs";
 import { loadAll, equipChoices, repriceScrolls } from "./data.mjs";
 import { loadCraft } from "./craft.mjs";
-import { bindCitizenBox } from "../../../hub/formulas/npc.mjs";
+import { bindCitizenBox } from "/formulas/npc.mjs";
 import { citizenBoxView } from "/shared/js/citizen-box.mjs";
 import { enhanceInputs } from "../../../../../shared/js/inputs.mjs";
 import { holdLayout } from "../../../../../shared/js/hold-layout.mjs";
 import { listingInfoView } from "../../../../../shared/js/listing-info.mjs";
 import { loading } from "../../../../../shared/js/loading.mjs";
 import { startLoad } from "../../../../../shared/js/loader.mjs";
-import { totalAccuracy } from "../../../hub/formulas/game-formulas.mjs";
+import { totalAccuracy } from "/formulas/game-formulas.mjs";
 import { getGender, setGender, genderOk, genderOf } from "../../../../../shared/js/gender.mjs";
 
 /** @param {string} s @param {ParentNode} [r] @returns {any} */

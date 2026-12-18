@@ -3,10 +3,10 @@ import "/shared/js/central-store.mjs";   // settings follow the hub (before anyt
 import { initTabs, initTheme, initNavSwitch } from "../../../../../shared/js/ui.mjs";
 import { initMapleCursor, bindCursorSize } from "../../../../../shared/js/cursor.mjs";
 import { hubItems, hubOnline } from "../../../../../shared/js/hub.mjs";
-import { starDamage } from "../../../hub/formulas/sin/damage.mjs";
+import { starDamage } from "/formulas/sin/damage.mjs";
 import { renderEquipWindow } from "../../../../../shared/js/equip-window.mjs";
 import { html, fresh } from "../../../../../shared/js/view.mjs";
-import { expectedCostToFinish, comparePaths, buyPartialCost, starSets, maxDamage, chance, cozyItemUrl, parseMarketExport, lowestPrice } from "../../../hub/formulas/sin/math.mjs";
+import { expectedCostToFinish, comparePaths, buyPartialCost, starSets, maxDamage, chance, cozyItemUrl, parseMarketExport, lowestPrice } from "/formulas/sin/math.mjs";
 
 /** @param {string} id @returns {any} */
 const $ = (id) => document.getElementById(id);
