@@ -21,7 +21,7 @@ Part of [or1n's web apps](https://github.com/or1n/or1ns-web-apps) · repo `or1ns
 - Character builder: equips, item stats (clean against scrolled and the maximum), look picker (skin, hair, face), buffs, presets that follow your changes.
 - Budget kept separate from gear you already own; selling replaced gear adds to the budget.
 - Planner with expected costs, NPC shop prices against market prices, and the numbers behind every plan: what +1 of each stat adds to damage for your character (LUK, DEX, STR, W.ATK, crit rate, crit damage).
-- Best build for your budget: the whole build searched at once (`js/planner/optimize.mjs`): every listed piece with scrolls of the best types, an overall or a top and a bottom, star sets, gear you own and replace sold at the market price less the fee. Gives the most damage for any budget (3 to 6% more than taking the best next step again and again), the damage you can count on 9 times in 10, and the cheapest build for each damage level.
+- Best build for your budget: the whole build searched at once (`apps/hub/formulas/sin/optimize.mjs`): every listed piece with scrolls of the best types, an overall or a top and a bottom, star sets, gear you own and replace sold at the market price less the fee. Gives the most damage for any budget (3 to 6% more than taking the best next step again and again), the damage you can count on 9 times in 10, and the cheapest build for each damage level.
 - Every way to add damage, worked out for your character from the market of the last 6 hours: swap to any listed piece (clean, pre-scrolled, finished), one more scroll, use up all open slots, buy a piece and scroll it to the end, and star sets. Each way shows its cost, the damage it adds, damage per meso and exactly which stats change.
 
 ## Run
@@ -30,7 +30,7 @@ Served by the hub: start the hub, open http://127.0.0.1:8770/sin-builder/
 
 ## Built with
 
-Vanilla JavaScript on the shared UI; maths in `js/planner/`.
+Vanilla JavaScript drawn with lit-html (`js/app/`: `main`, `planner-view`, `ways`, `avatar`, `catalog`, `craft`, `data`). The damage, build, ranking and whole-build search maths is not in the app: it lives in the hub (`apps/hub/formulas/sin/`: `damage`, `build`, `optimize`, `ranking`, `skills`, with tests beside them) and is imported from `/formulas/`. The bargain hunt runs on the hub's shared hunt engine (`/api/hunt`). Reads items, stats, NPC shops, looks, buffs and listings from the hub with explicit limits and in parallel behind the loader overlay; presets and characters are kept in the hub prefs. Item names are matched exactly and male and female pieces stay separate (stats keyed `name#id`). Edits run inside `keepPosition`; a stat change redraws only the stat window and item stats.
 
 ## Related repos
 
@@ -42,11 +42,11 @@ Vanilla JavaScript on the shared UI; maths in `js/planner/`.
 
 ## Data and privacy
 
-This repo holds methods (code, algorithms, parsers, tests). Personal data (saved profiles, holdings, databases, raw captures of other sites) stays on the PC and is never committed.
+This repo holds methods (code, algorithms, parsers, tests). Personal data (saved profiles, holdings, databases, downloaded copies of other sites) stays on the PC and is never committed.
 
 ## Saving changes
 
-From the umbrella repo: `node scripts/sync.mjs "what changed"` checks only the changed files, runs the tests (`node --test tests`), refuses private-looking files, commits and pushes.
+From the umbrella repo: `node scripts/sync.mjs "what changed"` checks only the changed files, runs the tests (`node scripts/check.mjs`), refuses private-looking files, commits and pushes.
 
 ## What changed (December 2026)
 - Build: the view no longer redraws whole on a stat change; only the stat window, item stats and the plan's "out of date" note are redrawn. An out-of-date plan stays on screen under a notice (Build again).
