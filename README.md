@@ -56,3 +56,7 @@ From the umbrella repo: `node scripts/sync.mjs "what changed"` checks only the c
 - Presets and characters kept by the hub are added back if this browser lacks them.
 - "Unavailable" marks a listing gone for good (kept out of the plan).
 - Listings show "Ch X · Room Y" (the "Free Market <n>" place is dropped).
+
+## Staying in place
+
+Edits (add, change, remove, reload) are wrapped in `keepPosition` from `shared/js/keep-position.mjs`, so the row or box you worked on stays at the same spot in the window: no scroll jump, focus and caret kept. See `shared/UI-DATABASE.md`.
