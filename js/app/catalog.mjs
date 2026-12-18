@@ -97,6 +97,7 @@ async function variantsFor(item, hubId, kb) {
     if (!cells.has(key)) cells.set(key, { base, slots, rows: [] });
     cells.get(key).rows.push(l);
   }
+  /** @type {{ base: Record<string, number>, cleanBase: Record<string, number>, [k: string]: any }[]} */
   const out = [];
   for (const c of cells.values()) {
     if (!possible(c, item, facts, kb)) continue;
@@ -131,7 +132,7 @@ export async function addVariants(kb, maxLevel = 60) {
       const it = todo[idx++];
       for (const v of await variantsFor(it, it.hubId || it.live.hubId, kb)) {
         // name it by what the scrolling added compared with a clean one, e.g. "+8 W.ATK, +4 LUK"
-        const diff = Object.entries(v.base).map(([k, x]) => [k, x - ((v.cleanBase || it.base || {})[k] || 0)]).filter(([, d]) => d > 1e-9).sort((p, q) => q[1] - p[1]).slice(0, 3).map(([k, d]) => (PCT_STATS.has(k) ? "+" + Math.round(d * 100) + "% " : "+" + d + " ") + (STAT_LABEL[k] || k));
+        const diff = Object.entries(v.base).map(([k, x]) => /** @type {[string, number]} */ ([k, x - ((v.cleanBase || it.base || {})[k] || 0)])).filter(([, d]) => d > 1e-9).sort((p, q) => q[1] - p[1]).slice(0, 3).map(([k, d]) => (PCT_STATS.has(k) ? "+" + Math.round(d * 100) + "% " : "+" + d + " ") + (STAT_LABEL[k] || k));
         added.push({ ...it, id: `${it.id}@${Object.entries(v.base).map(([k, x]) => k + x).join("")}/${v.slots}`, variantOf: it.id, name: `${v.hubName || it.name} (${diff.length ? diff.join(", ") : "as listed"}, ${v.slots} slots left)`, base: { ...v.base }, slots: v.slots, price: v.price, live: undefined, source: `${v.n} cozy.markets listings (pre-scrolled)`, status: "site data", listing: v.listing, note: "bought already scrolled" });
       }
     }

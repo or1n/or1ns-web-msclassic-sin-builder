@@ -2,8 +2,8 @@
 // with js/planner/damage.mjs. Column letters are the workbook's own cell columns, so any number can be traced back.
 import { starDamage } from "../../../hub/formulas/sin/damage.mjs";
 import { freshness } from "../../../hub/formulas/sin/freshness.mjs";
-import { renderFooter } from "../../../shared/js/footer.mjs";
-import { html, fresh } from "../../../shared/js/view.mjs";
+import { renderFooter } from "../../../../../shared/js/footer.mjs";
+import { html, fresh } from "../../../../../shared/js/view.mjs";
 import { cleanRows, summarize } from "../market/analyze.mjs";
 
 /** @param {string} id @returns {any} */

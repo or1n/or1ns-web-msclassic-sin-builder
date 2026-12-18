@@ -1,12 +1,12 @@
 // Loads everything the Sin Builder shows: the knowledge file, the workbook, the hub's items, prices and scans.
 // Each loader fails softly: a missing hub or workbook leaves that part empty and says why, the rest still works.
 import { loadCraft, applyCraft } from "./craft.mjs";
-import { npcPricesFor, getCitizen } from "../../../../../formulas/npc.mjs";
+import { npcPricesFor, getCitizen } from "../../../hub/formulas/npc.mjs";
 import { buildScrollCatalog, addVariants } from "./catalog.mjs";
-import { hubOnline, hubOverview, hubEquip, hubSources, hub, hubAll, hubGameItems, hubUrl } from "../../../../shared/js/hub.mjs";
+import { hubOnline, hubOverview, hubEquip, hubSources, hub, hubAll, hubGameItems, hubUrl } from "../../../../../shared/js/hub.mjs";
 import { statChips } from "./ui.mjs";
-import { scrollMarket } from "../../../../shared/js/scroll-market.mjs";
-import { genderOf } from "../../../../shared/js/gender.mjs";
+import { scrollMarket } from "../../../../../shared/js/scroll-market.mjs";
+import { genderOf } from "../../../../../shared/js/gender.mjs";
 
 const getJson = async (path) => { const r = await fetch(path); if (!r.ok) throw new Error(`${path}: ${r.status}`); return r.json(); };
 const norm = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
