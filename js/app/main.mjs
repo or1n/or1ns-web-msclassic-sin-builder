@@ -39,6 +39,7 @@ import { enhanceInputs } from "../../../../../shared/js/inputs.mjs";
 import { holdLayout } from "../../../../../shared/js/hold-layout.mjs";
 import { listingInfoView } from "../../../../../shared/js/listing-info.mjs";
 import { loading } from "../../../../../shared/js/loading.mjs";
+import { startLoad } from "../../../../../shared/js/loader.mjs";
 import { totalAccuracy } from "../../../../../formulas/game-formulas.mjs";
 import { getGender, setGender, genderOk, genderOf } from "../../../../../shared/js/gender.mjs";
 
@@ -645,22 +646,37 @@ async function main() {
     { ...GAME_SOURCE, used: "Claw and star requirements, stats, stat ranges and icons. " + GAME_SOURCE.used },
   ] } });
   status("Loading…"); loading.step("Reading your saved build", 0.45);
-  // first visit in this browser: bring back what the hub kept
-  if (!load()) { try { const p = await (await fetch("/api/prefs?keys=sinState")).json(); if (p.prefs?.sinState?.value) Object.assign(S, JSON.parse(p.prefs.sinState.value)); } catch { /* hub off */ } }
+  const load0 = startLoad({ label: "Starting Sin Builder" });
+  let got = 0, total = 1;
+  const track = (what, p) => { total++; return p.then((v) => { load0.step("Read " + what + " (" + (++got) + " of " + total + " requests)", got, total); return v; }); };
+  load0.step("Asking the hub (0 of " + total + " requests)", 0, total);
+  // one read of the hub's saved build serves both uses: first visit in this browser, and presets/characters this browser lacks
+  let saved = null;
+  try { saved = await track("saved build", fetch("/api/prefs?keys=sinState").then((r) => r.json())); } catch { /* hub off */ }
+  const hubState = (() => { try { return saved?.prefs?.sinState?.value ? JSON.parse(saved.prefs.sinState.value) : null; } catch { return null; } })();
+  if (!load() && hubState) Object.assign(S, hubState);
   // presets and characters the hub kept are never lost: any preset or character this browser does not have yet is added back
-  try { const p = await (await fetch("/api/prefs?keys=sinState")).json(); const h = p.prefs?.sinState?.value ? JSON.parse(p.prefs.sinState.value) : null;
+  { const h = hubState;
     if (h?.presets) { S.presets = { ...h.presets, ...(S.presets || {}) }; }
     if (h?.chars?.length) { const have = new Set((S.chars || []).map((c) => c.name)); S.chars = [...(S.chars || []), ...h.chars.filter((c) => !have.has(c.name))]; }
-  } catch { /* hub off */ }
-  try { BUFFS = (await hub("/api/buffs", { ttl: 60000 })).buffs || []; } catch { /* hub older than the buff data */ }
-  await ensureSkillBuild();
-  try { CATALOG = await hub("/api/looks-catalog", { ttl: 300000 }); } catch { /* no catalogue yet */ }
-  try { LOOKS = await (await fetch("/data/knowledge/looks.json")).json(); } catch { /* optional */ }
+  }
   loading.step("Loading buffs and looks", 0.6);
-  D = await loading.track(loadAll(), "Reading items and prices");
+  // everything the first screen needs runs side by side
+  const [buffs, , catalog, looks, loaded] = await Promise.all([
+    track("buffs", hub("/api/buffs", { ttl: 60000 }).catch(() => null)),
+    track("skill build", ensureSkillBuild()),
+    track("looks catalogue", hub("/api/looks-catalog", { ttl: 300000 }).catch(() => null)),
+    track("looks list", fetch("/data/knowledge/looks.json").then((r) => r.json()).catch(() => null)),
+    track("items and prices", loading.track(loadAll(), "Reading items and prices").then((v) => ({ ok: v }), (e) => ({ err: e }))),
+  ]);
+  if (buffs) BUFFS = buffs.buffs || [];
+  if (catalog) CATALOG = catalog;
+  if (looks) LOOKS = looks;
+  if (loaded.err) { load0.fail(loaded.err); throw loaded.err; }
+  D = loaded.ok;
   // an earlier version of the preset gave Dark Cleave a DEX +4 it does not have (its bonus is LUK): drop that leftover
   if (S.equips.gloves?.override?.base?.dex === 4) { delete S.equips.gloves.override; save(); }
-  if (!D.kb) { fresh(tileView("Cannot start", html`<p class="empty">The knowledge file is missing: ${D.notes.join("; ")}</p>`), $("#view-build")); return; }
+  if (!D.kb) { load0.done(); fresh(tileView("Cannot start", html`<p class="empty">The knowledge file is missing: ${D.notes.join("; ")}</p>`), $("#view-build")); return; }
   D.starsBase = JSON.parse(JSON.stringify(D.kb.stars));
   status(D.hub.online ? "Hub connected." : "Hub is off: showing workbook data only.");
   // "Items to scan" (under the builder, open unless you close it): only what this character can wear now (Thief or all-class, up to
@@ -723,5 +739,6 @@ async function main() {
   switchView(renderers[start] ? start : "build");
   addMathPanel({ render: sinMath });
   setTimeout(() => loading.done(), 80);
+  load0.done();
 }
 main().catch((e) => { loading.done(); console.error(e); status("Error: " + e.message); });
