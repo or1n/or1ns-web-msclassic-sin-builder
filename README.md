@@ -125,3 +125,8 @@ Edits (add, change, remove, reload) are wrapped in `keepPosition` from `shared/j
 ## Load speed
 
 index.html lists the whole static module graph as `modulepreload` links (plain URLs, `data-type="module"` on /shared/js ones so the server does not add ?v=). Without them the 66 modules loaded one import level at a time (DOM ready about 940 ms); with them they load in parallel (about 540 ms). When main.mjs gains or loses a static import, update the list. The live-reload build check now starts after the page has loaded, so it no longer competes with the first requests.
+
+## Security and licence
+
+- Your data stays on your computer: the data folder, databases, logs, tokens and exports are git-ignored and never committed. Report a problem privately through GitHub security advisories.
+- Code is (c) or1n under the Attribution License in [LICENSE](LICENSE). MapleStory names and artwork belong to Nexon and Wizet; they appear here only as screenshots and credit.
