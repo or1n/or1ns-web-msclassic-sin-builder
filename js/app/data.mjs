@@ -1,7 +1,7 @@
 // Loads everything the Sin Builder shows: the knowledge file, the workbook, the hub's items, prices and scans.
 // Each loader fails softly: a missing hub or workbook leaves that part empty and says why, the rest still works.
 import { loadCraft, applyCraft } from "./craft.mjs";
-import { npcPricesFor, getCitizen } from "../../../hub/formulas/npc.mjs";
+import { npcPricesFor, getCitizen } from "/formulas/npc.mjs";
 import { buildScrollCatalog, addVariants } from "./catalog.mjs";
 import { hubOnline, hubOverview, hubEquip, hubSources, hub, hubAll, hubGameItems, hubUrl } from "../../../../../shared/js/hub.mjs";
 import { statChips } from "./ui.mjs";
