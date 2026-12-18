@@ -1,5 +1,4 @@
 // Sin Builder: one app. Sections: Build, Budget plan, Items & prices, Scroll routes, Stars, Market, Sources & data.
-import "/shared/js/central-store.mjs";   // settings follow the hub (before anything reads them)
 import { keepPosition } from "/shared/js/keep-position.mjs";
 import { initShell } from "../../../../../shared/js/shell.mjs";
 import { addMathPanel } from "/shared/js/math-logic.mjs";
@@ -36,14 +35,14 @@ import { tileView } from "/shared/js/parts.mjs";
 import { appPrefs } from "/shared/js/app-prefs.mjs";
 import { loadAll, equipChoices, repriceScrolls } from "./data.mjs";
 import { loadCraft } from "./craft.mjs";
-import { bindCitizenBox } from "../../../../../formulas/npc.mjs";
+import { bindCitizenBox } from "../../../hub/formulas/npc.mjs";
 import { citizenBoxView } from "/shared/js/citizen-box.mjs";
 import { enhanceInputs } from "../../../../../shared/js/inputs.mjs";
 import { holdLayout } from "../../../../../shared/js/hold-layout.mjs";
 import { listingInfoView } from "../../../../../shared/js/listing-info.mjs";
 import { loading } from "../../../../../shared/js/loading.mjs";
 import { startLoad } from "../../../../../shared/js/loader.mjs";
-import { totalAccuracy } from "../../../../../formulas/game-formulas.mjs";
+import { totalAccuracy } from "../../../hub/formulas/game-formulas.mjs";
 import { getGender, setGender, genderOk, genderOf } from "../../../../../shared/js/gender.mjs";
 
 /** @param {string} s @param {ParentNode} [r] @returns {any} */
@@ -51,7 +50,7 @@ const $ = (s, r = document) => r.querySelector(s);
 const KEY = "sin-builder.state.v3";
 const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || null; } catch { return null; } };
 let planTimer = null;
-const prefs = appPrefs({ app: "sin-builder", readLocal: load, writeLocal: (d) => { try { localStorage.setItem(KEY, JSON.stringify(d)); } catch { /* storage blocked */ } } });
+const prefs = appPrefs({ app: "sin-builder", onStatus: (_s, t) => { try { status(t); } catch { /* page not ready */ } }, readLocal: load, writeLocal: (d) => { try { localStorage.setItem(KEY, JSON.stringify(d)); } catch { /* storage blocked */ } } });
 addEventListener("pagehide", () => { prefs.flush(); });
 const PLAN = { sig: "", nodes: null, io: null };
 // Everything is kept in this browser AND in the local hub (so it survives clearing the browser and follows you between browsers).
@@ -378,6 +377,7 @@ function renderBuildNow() {
   // Equipment: every piece on the left, what you wear on the right (Overall and Top+Bottom exclude each other)
   $("#preset")?.addEventListener("click", () => {
     const find = (slot, ...names) => D.kb.items.find((i) => i.slot === slot && !i.variantOf && genderOk(i.gender) && names.some((n) => i.name.toLowerCase().includes(n)));
+    /** @type {[string, string[], ({ base: Record<string, number>, slots?: number } | null)][]} */
     const want = [
       ["hat", ["dark pilfer"], { base: { luk: 4, wdef: 34, acc: 7 }, slots: 0 }],
       ["top", ["marine shadow"], { base: { dex: 4 } }],
@@ -600,10 +600,11 @@ async function renderMarket() {
     const first = HF.filter.rules[0];
     S.hunt = { slots: Number($("#h-slots").value) || 0, clean: $("#h-clean").checked, category: $("#h-cat").value, stat: first?.stat || "", min: first?.value ?? 0, maxLevel: Number($("#h-lvl").value), within: Number($("#h-win").value) }; save();
     const hubRules = toHubRules(HF.filter);
-    const q = (within) => new URLSearchParams({ ...(S.hunt.slots ? { slots: S.hunt.slots } : {}), ...(S.hunt.clean ? { clean: 1 } : {}), category: S.hunt.category, ...(hubRules.stats ? hubRules : {}), ...(within ? { within } : {}), maxLevel: S.hunt.maxLevel, job: "Thief", limit: 5000 });   // thief and all-class gear only
+    const q = (within) => new URLSearchParams(Object.fromEntries(Object.entries({ ...(S.hunt.slots ? { slots: S.hunt.slots } : {}), ...(S.hunt.clean ? { clean: 1 } : {}), category: S.hunt.category, ...(hubRules.stats ? hubRules : {}), ...(within ? { within } : {}), maxLevel: S.hunt.maxLevel, job: "Thief", limit: 5000 }).map(([k, v]) => [k, String(v)])));   // thief and all-class gear only
     const out = $("#hunt-out");
     try {
       let r = await hub(`/api/hunt?${q(S.hunt.within * 60)}`, { ttl: 0 });   // the hub counts minutes; the box says hours
+      /** @type {import("lit-html").TemplateResult | typeof nothing} */
       let note = nothing;
       // Only what was listed inside the window: older saved listings are not shown as bargains.
       // nothing inside the window: show the newest older listings (marked by age) instead of an empty table
