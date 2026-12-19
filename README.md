@@ -23,26 +23,44 @@
 
 ### Screenshots
 
-| Screenshot | File | What it shows |
-| --- | --- | --- |
-| 01-builder | `docs/screenshots/01-builder.png` | Character builder: equips, inventory, stats |
-| 02-bargains | `docs/screenshots/02-bargains.png` | Bargain finder |
-| 03-budget | `docs/screenshots/03-budget.png` | Budget and builder |
-| 04-damage-per-slot | `docs/screenshots/04-damage-per-slot.png` | Every way to add damage, slot by slot |
-| 99-light | `docs/screenshots/99-light.png` | Light theme |
+**Stack.** Front end: plain ES modules drawn with lit-html (Trusted Types and a strict CSP). Back end: the MSClassic hub (Node 26, `node:http`, `node:sqlite`) on port 8770, which owns the data and the maths; the page only sorts, filters and draws. The character preview comes from maplestory.io.
+
+#### Character builder: equips, inventory, stats
+
+Equipment slots, inventory and stats, with the character preview drawn from the equipped items.
+
+<img src="docs/screenshots/01-builder.png" width="900" alt="Character builder: equips, inventory, stats">
+
+#### Bargain finder
+
+Items that give the most damage per meso at today's prices.
+
+<img src="docs/screenshots/02-bargains.png" width="900" alt="Bargain finder">
+
+#### Budget and builder
+
+The cheapest gear that reaches a damage target within a budget.
+
+<img src="docs/screenshots/03-budget.png" width="900" alt="Budget and builder">
+
+#### Every way to add damage, slot by slot
+
+Every upgrade for every slot, ranked by damage gained.
+
+<img src="docs/screenshots/04-damage-per-slot.png" width="900" alt="Every way to add damage, slot by slot">
+
+#### Light theme
+
+The same page in the light theme.
+
+<img src="docs/screenshots/99-light.png" width="900" alt="Light theme">
 
 Dark theme, transparent PNG, one isolated element, rounded corners, tight crop; one light-theme shot per repo.
-
-![01-builder.png](docs/screenshots/01-builder.png)
-![02-bargains.png](docs/screenshots/02-bargains.png)
-![03-budget.png](docs/screenshots/03-budget.png)
-![04-damage-per-slot.png](docs/screenshots/04-damage-per-slot.png)
-![99-light.png](docs/screenshots/99-light.png)
-
 
 <!-- showcase:end -->
 
 <!-- credits:begin -->
+
 ## Thanks and credits
 
 MapleStory and all its art, sprites, icons and game data are by Nexon (originally Wizet). The game art and data used here were extracted from the MapleStory Classic client at `C:/Nexon/Library/maplestorycw` (client version 779, extracted 13 Dec 2026), with our own extractor, `msclassic/apps/hub/tools/wz` (a PKG1 `.wz` reader and an encrypted `.ms` pack reader; `ms-file.mjs` is ported from [WzComparerR2](https://github.com/Kagamia/WzComparerR2), MIT), by or1n. Used non-commercially; all rights belong to Nexon.
@@ -109,7 +127,6 @@ flowchart LR
 - **Hub** (`msclassic/apps/hub`, port 8770): owns the database, the API and all game maths. Sin Builder only asks for field groups, paged and capped, and draws the answers.
 - **Chrome extension** (`msclassic-market`): reads market pages in the user's own browser and posts what it saw to the hub; the apps then show the fresh data.
 - **Shared** (`shared/`): one design system (tokens, tables, charts, steppers, loader, menu), the lit-html view helper and the server guard, imported by path so every app changes together.
-
 
 > Plans an Assassin's gear, scrolls and stars for a budget: damage per throw, what each upgrade adds per million meso, and the cheapest next buy.
 
