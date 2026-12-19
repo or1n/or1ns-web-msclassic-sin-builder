@@ -15,134 +15,115 @@
 **Monoframe:** [Monoframe site](https://github.com/or1n/or1ns-web-monoframe)  
 **Shared base:** [Shared UI/UX library](https://github.com/or1n/or1ns-web-shared)
 
-**Theme.** The pixel-art MapleStory style, used only by the MapleStory Classic web apps, MWatch and the Chrome extension. It has a pixel loading bar with percent and time left.
+<img src="docs/screenshots/00-app.png" width="900" alt="Sin Builder: the whole page">
 
-### How Sin Builder works
+Plan Assassin gear, damage and budget: equip a character, see real stats and damage, pick skills and buffs, and find upgrades by price. The page is shown with a demo character.
 
-![How Sin Builder works](docs/diagrams/how-it-works.svg)
-
-### Screenshots
-
-**Stack.** Front end: plain ES modules drawn with lit-html (Trusted Types and a strict CSP). Back end: the MSClassic hub (Node 26, `node:http`, `node:sqlite`) on port 8770, which owns the data and the maths; the page only sorts, filters and draws. The character preview comes from maplestory.io.
-
-#### Character builder: equips, inventory, stats
-
-Equipment slots, inventory and stats, with the character preview drawn from the equipped items.
-
-<img src="docs/screenshots/01-builder.png" width="900" alt="Character builder: equips, inventory, stats">
-
-#### Bargain finder
-
-Items that give the most damage per meso at today's prices.
-
-<img src="docs/screenshots/02-bargains.png" width="900" alt="Bargain finder">
-
-#### Budget and builder
-
-The cheapest gear that reaches a damage target within a budget.
-
-<img src="docs/screenshots/03-budget.png" width="900" alt="Budget and builder">
-
-#### Every way to add damage, slot by slot
-
-Every upgrade for every slot, ranked by damage gained.
-
-<img src="docs/screenshots/04-damage-per-slot.png" width="900" alt="Every way to add damage, slot by slot">
-
-#### Light theme
-
-The same page in the light theme.
-
-<img src="docs/screenshots/99-light.png" width="900" alt="Light theme">
-
-Dark theme, transparent PNG, one isolated element, rounded corners, tight crop; one light-theme shot per repo.
-
-<!-- showcase:end -->
-
-<!-- credits:begin -->
-
-## Thanks and credits
-
-MapleStory and all its art, sprites, icons and game data are by Nexon (originally Wizet). The game art and data used here were extracted from the MapleStory Classic client at `C:/Nexon/Library/maplestorycw` (client version 779, extracted 13 Dec 2026), with our own extractor, `msclassic/apps/hub/tools/wz` (a PKG1 `.wz` reader and an encrypted `.ms` pack reader; `ms-file.mjs` is ported from [WzComparerR2](https://github.com/Kagamia/WzComparerR2), MIT), by or1n. Used non-commercially; all rights belong to Nexon.
-
-Open source, and no credit is taken for any dataset. Only what the game client does not hold comes from players' sites, which belong to their makers: prices, price history, sold lists, player-gathered drops and formulas from [cozy.markets](https://cozy.markets/), [meso.watch](https://meso.watch/), [meowdb](https://meowdb.com/msclassic), [ClassicRank](https://classicrank.com/), [g2g.com](https://www.g2g.com/) and [henesys.gg](https://henesys.gg/) (a guide used in the Sin workbook). Thank you.
-<!-- credits:end -->
-
-Plan Assassin gear, damage and budget: equip a character, see real stats and damage, pick skills and buffs, and find upgrades by price. Shown with an empty demo character.
-
-![Sin Builder](docs/screenshots/01-hero.webp)
+**Stack.** Front end: plain ES modules drawn with lit-html (Trusted Types, strict CSP) and the shared design system. Back end: the MSClassic hub (Node 26, `node:http`, `node:sqlite`, port 8770), which owns the data and all damage maths; this app only asks and draws.
 
 ## Features
 
-### Character builder
+### Equips
 
-![Character builder](docs/screenshots/01-hero.webp)
+Every thief piece that can be worn, filtered by job, level range and slot, searched by name and sorted by level, name or price. The hub supplies the items, their stats and the newest saved price.
 
-Equip list, equip inventory and a live character preview with stats.
+<img src="docs/screenshots/f1-equips.png" width="382" alt="Equips">
 
-### Stats and damage
+### Equip inventory
 
-![Stats and damage](docs/screenshots/02-character-stats.webp)
+The pieces you own. Replacing a piece adds its sale price to the budget, kept apart from gear you already have.
 
-Base stats, gear totals, Lucky Seven damage, crit and citizenship, all computed by the hub.
+<img src="docs/screenshots/f2-equip-inventory.png" width="318" alt="Equip inventory">
 
-### Skills and buffs
+### Item stats
 
-![Skills and buffs](docs/screenshots/03-skills-and-buffs.webp)
+The selected piece with its needs, and its stats clean, scrolled and at the maximum, with the upgrade slots left.
 
-Skill points per job with their effects, and one buff per kind to include in the maths.
+<img src="docs/screenshots/f3-item-stats.png" width="382" alt="Item stats">
+
+### Clean variants
+
+Clean listings of the selected piece, compared against the average of what has been listed.
+
+<img src="docs/screenshots/f4-clean-variants.png" width="382" alt="Clean variants">
+
+### Character and stats
+
+Level, AP, base stats, gear totals, speed and jump, average damage, Lucky Seven range, crit rate and crit damage, with the mob level, defence and HP you train against. The hub does all the maths; the page only draws the answers.
+
+<img src="docs/screenshots/f5-character-stats.png" width="300" alt="Character and stats">
+
+### Citizenship and crafting
+
+Citizenship town, grade and discount, and the crafting levels that change what a plan costs.
+
+<img src="docs/screenshots/f6-citizenship.png" width="300" alt="Citizenship and crafting">
+
+### Skills
+
+Skill points per job at your level, with each skill's effect, maximum level and buff length. The skill pages come from meowdb through the hub.
+
+<img src="docs/screenshots/f7-skills.png" width="900" alt="Skills">
+
+### Buffs
+
+One buff per kind (attack, crit, accuracy, avoid, speed, jump, defence) to include in the damage maths. A clash between two buffs of one kind is shown.
+
+<img src="docs/screenshots/f8-buffs.png" width="900" alt="Buffs">
+
+### Bargain finder
+
+The cheapest thief gear by one stat in the hub's saved listings, with what each piece would do to your damage. It filters the scan already saved: it loads no new pages.
+
+<img src="docs/screenshots/f9-bargains.png" width="900" alt="Bargain finder">
+
+### Budget and builder
+
+Set a budget in meso (1K to 100M) and the planner works out the whole build for it: pieces, scrolls and stars, what is spent and what is left.
+
+<img src="docs/screenshots/f10-budget.png" width="900" alt="Budget and builder">
+
+### Every way to add damage
+
+Every upgrade for every slot, worked out for your character from the last 6 hours of the market and ranked by damage gained per meso.
+
+<img src="docs/screenshots/f11-damage-ways.png" width="900" alt="Every way to add damage">
 
 ### Items to scan
 
-![Items to scan](docs/screenshots/04-items-to-scan.webp)
+Pick the items whose prices the extension should read next; filter by type, class, stats and level.
 
-Pick which items to read prices for; filter by type, class, stats and level.
+<img src="docs/screenshots/f12-items-to-scan.png" width="900" alt="Items to scan">
+
+### Where you train
+
+Choose the map and monster you train against; the damage maths uses its level, defence and HP.
+
+<img src="docs/screenshots/f13-where-you-train.png" width="900" alt="Where you train">
+
+### Math and logic
+
+The equations behind every number, written out so each result can be checked by hand.
+
+<img src="docs/screenshots/f14-math.png" width="900" alt="Math and logic">
 
 ### Loader
 
-![Loader](docs/screenshots/05-loader.webp)
+A ring with the percent, the time left, the page title and what is being read while the page starts.
 
-A staged progress loader shows each request while the page starts.
+<img src="docs/screenshots/f15-loader.png" width="218" alt="Loader">
 
-## How it is built
+## How it works
 
-- **Stack**: vanilla JavaScript drawn with lit-html, the shared design system, and the MSClassic hub (Node 26, built-ins only, `node:sqlite`) for data and maths.
-- **Data flow**: the extension and the game extract feed the hub; the app only asks and draws.
+![How Sin Builder works](docs/diagrams/how-it-works.svg)
 
-```mermaid
-flowchart LR
-  X[Chrome extension] -->|captures| H[(Hub: node:sqlite)]
-  G[Game extract] --> H
-  H -->|memoised JSON, ETag| A[Sin Builder]
-  A -->|lit-html + shared design| U[You]
-```
-
-- **Security**: answers only on this PC and to its own pages; the shared guard adds rate limits and blocking, a strict Content-Security-Policy with Trusted Types (pages draw only through lit-html), and no secrets in code. Personal data stays in the user's data folder and is never committed.
-- **Caching and speed**: app files are fingerprinted (`?v=`) and cached for a year, pages revalidate with ETag and answer 304; responses are gzip/brotli compressed; the hub memoises heavy endpoints.
-- **Testing**: unit tests sit next to the code; `node scripts/check.mjs` runs tests, types, lint, raw-HTML, secret and docs checks.
-- **Performance (measured)**: DOM ready in about 0.5 s (measured).
-
-## How it works with the rest
-
-- **Hub** (`msclassic/apps/hub`, port 8770): owns the database, the API and all game maths. Sin Builder only asks for field groups, paged and capped, and draws the answers.
-- **Chrome extension** (`msclassic-market`): reads market pages in the user's own browser and posts what it saw to the hub; the apps then show the fresh data.
-- **Shared** (`shared/`): one design system (tokens, tables, charts, steppers, loader, menu), the lit-html view helper and the server guard, imported by path so every app changes together.
-
-> Plans an Assassin's gear, scrolls and stars for a budget: damage per throw, what each upgrade adds per million meso, and the cheapest next buy.
-
-Part of [or1n's web apps](https://github.com/or1n/or1ns-web-apps) · repo `or1ns-web-msclassic-sin-builder` · app
-
-## What it does
-
-- Character builder: equips, item stats (clean against scrolled and the maximum), look picker (skin, hair, face), buffs, presets that follow your changes.
-- Budget kept separate from gear you already own; selling replaced gear adds to the budget.
-- Planner with expected costs, NPC shop prices against market prices, and the numbers behind every plan: what +1 of each stat adds to damage for your character (LUK, DEX, STR, W.ATK, crit rate, crit damage).
-- Best build for your budget: the whole build searched at once (`apps/hub/formulas/sin/optimize.mjs`): every listed piece with scrolls of the best types, an overall or a top and a bottom, star sets, gear you own and replace sold at the market price less the fee. Gives the most damage for any budget (3 to 6% more than taking the best next step again and again), the damage you can count on 9 times in 10, and the cheapest build for each damage level.
-- Every way to add damage, worked out for your character from the market of the last 6 hours: swap to any listed piece (clean, pre-scrolled, finished), one more scroll, use up all open slots, buy a piece and scroll it to the end, and star sets. Each way shows its cost, the damage it adds, damage per meso and exactly which stats change.
+- **Hub** (`msclassic/apps/hub`, port 8770): owns the database, the API and all game maths. Sin Builder asks for field groups, paged and capped, and draws the answers.
+- **Chrome extension** (`msclassic-market`): reads market pages in your own browser and posts what it saw to the hub; the page then shows the fresh data.
+- **Shared** (`shared/`): the design system, the lit-html view helper and the server guard, imported by path so every app changes together.
 
 ## Run
 
-Served by the hub: start the hub, open http://127.0.0.1:8770/sin-builder/
+Served by the hub: start the hub, then open http://127.0.0.1:8770/sin-builder/
 
 ## Built with
 
@@ -156,32 +137,16 @@ Vanilla JavaScript drawn with lit-html (`js/app/`: `main`, `planner-view`, `ways
 | [or1ns-web-shared](https://github.com/or1n/or1ns-web-shared) | used by this repo |
 | [or1ns-web-msclassic-hub](https://github.com/or1n/or1ns-web-msclassic-hub) | used by this repo |
 
-## Data and privacy
-
-This repo holds methods (code, algorithms, parsers, tests). Personal data (saved profiles, holdings, databases, downloaded copies of other sites) stays on the PC and is never committed.
-
-## Saving changes
-
-From the umbrella repo: `node scripts/sync.mjs "what changed"` checks only the changed files, runs the tests (`node scripts/check.mjs`), refuses private-looking files, commits and pushes.
-
-## What changed (December 2026)
-- Build: the view no longer redraws whole on a stat change; only the stat window, item stats and the plan's "out of date" note are redrawn. An out-of-date plan stays on screen under a notice (Build again).
-- Stars: "Stars wanted in total" (2000 by default); the plan picks the star type by cost per star (Wooden Top and Mokbi before Icicle).
-- A "What changes: gear set" table after clicking a plan cell: old vs new piece with its own icon, key stats, and the whole plan's damage per 1M meso.
-- Bargain finder and planner: scrolls only for gear a Sin wears (no two-handed blunt weapons).
-- Presets and characters kept by the hub are added back if this browser lacks them.
-- "Unavailable" marks a listing gone for good (kept out of the plan).
-- Listings show "Ch X · Room Y" (the "Free Market <n>" place is dropped).
-
-## Staying in place
-
-Edits (add, change, remove, reload) are wrapped in `keepPosition` from `shared/js/keep-position.mjs`, so the row or box you worked on stays at the same spot in the window: no scroll jump, focus and caret kept. See `shared/UI-DATABASE.md`.
-
-## Load speed
-
-index.html lists the whole static module graph as `modulepreload` links (plain URLs, `data-type="module"` on /shared/js ones so the server does not add ?v=). Without them the 66 modules loaded one import level at a time (DOM ready about 940 ms); with them they load in parallel (about 540 ms). When main.mjs gains or loses a static import, update the list. The live-reload build check now starts after the page has loaded, so it no longer competes with the first requests.
-
 ## Security and licence
 
 - Your data stays on your computer: the data folder, databases, logs, tokens and exports are git-ignored and never committed. Report a problem privately through GitHub security advisories.
 - Code is (c) or1n under the Attribution License in [LICENSE](LICENSE). MapleStory names and artwork belong to Nexon and Wizet; they appear here only as screenshots and credit.
+
+<!-- credits:begin -->
+
+## Thanks and credits
+
+MapleStory and all its art, sprites, icons and game data are by Nexon (originally Wizet). The game art and data used here were extracted from the MapleStory Classic client at `C:/Nexon/Library/maplestorycw` (client version 779, extracted 13 Dec 2026), with our own extractor, `msclassic/apps/hub/tools/wz` (a PKG1 `.wz` reader and an encrypted `.ms` pack reader; `ms-file.mjs` is ported from [WzComparerR2](https://github.com/Kagamia/WzComparerR2), MIT), by or1n. Used non-commercially; all rights belong to Nexon.
+
+Open source, and no credit is taken for any dataset. What the game client does not hold comes from players' sites, which belong to their makers. Item prices come from [cozy.markets](https://cozy.markets/) and [meso.watch](https://meso.watch/), skill pages from [meowdb](https://meowdb.com/msclassic), looks from [msclassicfashion.com](https://msclassicfashion.com/), and the Sin workbook guide from [henesys.gg](https://henesys.gg/), all through the hub. Thank you.
+<!-- credits:end -->
