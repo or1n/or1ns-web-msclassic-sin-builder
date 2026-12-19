@@ -1,9 +1,8 @@
 // Sin Builder: one app. Sections: Build, Budget plan, Items & prices, Scroll routes, Stars, Market, Sources & data.
 import { keepPosition } from "/shared/js/keep-position.mjs";
 import { initShell } from "../../../../../shared/js/shell.mjs";
-import { addMathPanel } from "/shared/js/math-logic.mjs";
+import { addMathPanel, mathPanelView } from "/shared/js/math-logic.mjs";
 import { skeletonTable, emptyState, errorBanner } from "/shared/js/data-states.mjs";
-import { sinMath } from "/formulas/math/sin.mjs";
 import { mountSourceBar } from "../../../../../shared/js/source-bar.mjs";
 import { mountItemPool } from "../../../../../shared/js/item-pool.mjs";
 import { renderPiecePicker } from "../../../../../shared/js/piece-picker.mjs";
@@ -749,7 +748,7 @@ async function main() {
   const start = (location.hash || "").slice(1);
   loading.step("Drawing the builder", 0.9);
   switchView(renderers[start] ? start : "build");
-  addMathPanel({ render: sinMath });
+  addMathPanel({ render: () => mathPanelView("sin") });
   setTimeout(() => loading.done(), 80);
   load0.done();
 }
