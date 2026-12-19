@@ -1,7 +1,7 @@
 // The builder: for a budget (and 0.5x, 2x, 3x, 5x of it) which pieces to change, in which order, and how to get each one.
 // Greedy by damage per meso from your current build; every step is a real item swap or scroll with its price and source.
 import { fmt, meso, pct } from "./ui.mjs";
-import { html, svg, draw, fresh } from "../../../../../shared/js/view.mjs";
+import { html, svg, draw, fresh, sty } from "../../../../../shared/js/view.mjs";
 import { tileView } from "../../../../../shared/js/parts.mjs";
 import { suggestUpgradesAsync, cloneState, RESALE, scrollEffect, slotsLeft } from "/formulas/sin/build.mjs";
 import { optimizeBuild, cheapestFor } from "/formulas/sin/optimize.mjs";
@@ -150,7 +150,7 @@ export async function renderPlanner(host, ctx) {
   const budgets = sweep ? SWEEP.map((b) => ({ m: b / (S.budget || 1), label: meso(b), budget: b })) : [0.5, 1, 2, 3, 5].map((m) => ({ m, label: m + "×", budget: S.budget * m }));
   const N = sweep ? 0 : 8, total = budgets.length + N;
   let done = 0;
-  const progress = () => { fresh(bare("", html`<p class="empty">Calculating plans… ${done} of ${total}</p><progress max=${total} .value=${done} style="width:100%"></progress>`), host); };
+  const progress = () => { fresh(bare("", html`<p class="empty">Calculating plans… ${done} of ${total}</p><progress max=${total} .value=${done} ${sty("width:100%")}></progress>`), host); };
   progress();
   const plans = [{ m: 0, label: "Now", budget: base.cost.total, end: base, state: S, steps: [], spent: base.cost.total }];
   const pts = [];
@@ -188,7 +188,7 @@ export async function renderPlanner(host, ctx) {
   // the page grows part by part (each tile is added when its numbers are ready); draw() keeps what is already there
   const parts = [bare("", html`${modeBar}<p class="small muted">From your character, the best next step again and again (most extra damage per meso), only pieces you can wear. Highlighted cells changed from the row above. <b>Click a cell</b> for the steps to get that piece. ${sweep ? "Every budget from 1M to 100M is worked out at once: no need to set one." : "Budget is set just above."} W.ATK: your weapon attack at that budget and what it adds; meso per +1 W.ATK is what was spent divided by the attack gained.</p>
       <div class="plan-chart-wrap">${chartSvg(pts, base.avg)}</div>
-      <div class="table-wrap builder-wrap" style="--table-max:26rem"><table class="builder-grid"><thead><tr><th scope="col">Budget</th><th scope="col">Avg dmg</th><th scope="col" class="num">W.ATK</th><th scope="col" class="num">+% W.ATK</th><th scope="col" class="num" title="Mesos spent for each +1 W.ATK gained">🪙 / +1 W.ATK</th>${head}</tr></thead><tbody>${rows}</tbody></table></div>
+      <div class="table-wrap builder-wrap" ${sty("--table-max:26rem")}><table class="builder-grid"><thead><tr><th scope="col">Budget</th><th scope="col">Avg dmg</th><th scope="col" class="num">W.ATK</th><th scope="col" class="num">+% W.ATK</th><th scope="col" class="num" title="Mesos spent for each +1 W.ATK gained">🪙 / +1 W.ATK</th>${head}</tr></thead><tbody>${rows}</tbody></table></div>
       <div id="bdetail" class="bdetail"><p class="empty">Pick a cell to see how to get that piece.</p></div><div id="bdiff" class="bdiff"></div>`, { sub: `Now: ${fmt(base.avg, 1)} average damage, ${meso(base.cost.total)} worth of gear.` })];
   const show = () => draw(pageView(parts), host);
   fresh(pageView(parts), host);

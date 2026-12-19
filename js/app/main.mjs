@@ -28,7 +28,7 @@ import { hubPost } from "../../../../../shared/js/hub.mjs";
 import { wornPieces } from "./wear.mjs";
 import { avatarSrc,suggestNames, SKINS, lookPieces, fetchLookNames, lookColor, lookName, lookIcon, hairBase, hairColor, faceBase, faceColor } from "./avatar.mjs";
 import { fmt, meso, pct, ago, bindSort, statChips } from "./ui.mjs";
-import { html, nothing, draw, fresh, render } from "/shared/js/view.mjs";
+import { html, nothing, draw, fresh, render, sty } from "/shared/js/view.mjs";
 import { tableView } from "/shared/js/table-view.mjs";
 import { tileView } from "/shared/js/parts.mjs";
 import { appPrefs } from "/shared/js/app-prefs.mjs";
@@ -332,7 +332,7 @@ function renderBuildNow() {
     <section class="tile-surface" id="bargains-tile" aria-labelledby="bargains-h"><header class="tile__head"><h2 class="tile__title" id="bargains-h">Bargain finder</h2><p class="tile__sub">The cheapest thief gear by one stat in the hub's saved listings, with what each would do to your damage</p></header><div id="bargains" class="tile__body"></div></section>
     ${tileView("Budget and builder", budgetBody, { sub: `items ${meso(b.cost.items)} · scrolls ${meso(b.cost.scrolls)} · stars ${meso(b.cost.stars)}. The plan below spends it.` })}
 
-    <details id="ways-box" class="more tile-surface pad" ?open=${!!S.waysOpen}><summary><h2 class="tile__title" style="display:inline;font:inherit">Every way to add damage, slot by slot (market prices)</h2></summary><div id="ways"></div></details>
+    <details id="ways-box" class="more tile-surface pad" ?open=${!!S.waysOpen}><summary><h2 class="tile__title" ${sty("display:inline;font:inherit")}>Every way to add damage, slot by slot (market prices)</h2></summary><div id="ways"></div></details>
 `, host);
   { const m = $("#split-msg"); if (m) m.textContent = SPLIT_MSG; }   // set by hand later: a plain text box, not a lit part
   host.querySelector(".build-top")?.after(POOL_PANEL); POOL_PANEL.after(MOB_PANEL); MOBPICK.refresh();
@@ -569,7 +569,7 @@ async function renderMarket() {
   const opt = (list, cur) => list.map((c) => html`<option ?selected=${c === cur}>${c}</option>`);
   fresh(html`<p class="small muted">Re-filters the scan already saved in the hub: no new page loads. To refresh the scan, use “Get new prices” in the bar above, or the scan buttons in Scroll Lab.</p><div class="form-row">
       <label class="field"><span class="field__label">Category</span><select id="h-cat">${opt(["Earring", "Cape", "Gloves", "Claw", "Hat", "Top", "Bottom", "Overall", "Shoes"], S.hunt?.category || "Earring")}</select></label>
-      <div id="h-sf" style="flex-basis:100%"></div>
+      <div id="h-sf" ${sty("flex-basis:100%")}></div>
       <label class="field"><span class="field__label" title="Listings with at least this many upgrade slots left">Slots left (at least)</span><input id="h-slots" type="number" min="0" max="10" .value=${String(S.hunt?.slots ?? 0)}></label>
       <label class="view-menu__check" title="Only listings with every slot of the item still free"><input type="checkbox" id="h-clean" .checked=${!!S.hunt?.clean}> Clean only</label>
       <label class="field"><span class="field__label">Max level</span><input id="h-lvl" type="number" min="0" .value=${String(S.hunt?.maxLevel ?? 50)}></label>
