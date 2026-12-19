@@ -4,6 +4,7 @@ import { hub, hubPost } from "/shared/js/hub.mjs";
 import { fmt, meso } from "/shared/js/bento.mjs";
 import { html, nothing, repeat, draw } from "/shared/js/view.mjs";
 import { tableView } from "/shared/js/table-view.mjs";
+import { errorBanner } from "/shared/js/data-states.mjs";
 import { TIERS as CAT_TIERS } from "/shared/js/scrolls-catalog.mjs";
 import { slotWays, fillBudget, gearTotals, damageModel } from "/formulas/sin/ranking.mjs";
 import { computeBuild, SLOT_ORDER, TIERS, itemById, scrollFor, slotsLeft, resaleOf } from "/formulas/sin/build.mjs";
@@ -77,5 +78,5 @@ async function showAsks(btn) {
     const match = (r.listings || []).filter((l) => { const st = l.stats?.st || l.stats || {}, v = Number(st[key] ?? st[stat] ?? 0), sl = l.slots ?? l.stats?.sl; return Math.abs(v - Number(value)) < 0.01 && (slots === "" || sl == null || Number(sl) === Number(slots)); }).sort((a, b) => a.price - b.price).slice(0, 8);
     ASKS.set(out, { match, scanAt: r.scan?.captured_at, id });
     drawAsks(out);
-  } catch (e) { draw(html`<span class="small neg">Could not read the listings: ${e.message}</span>`, out); }
+  } catch (e) { draw(errorBanner({ message: "Could not read the listings", error: e }), out); }
 }

@@ -631,7 +631,7 @@ async function renderMarket() {
       out._redraw = drawT;   // the sort buttons redraw the latest result
       if (!out.dataset.sortBound) bindSort(out, sorts.hunt, () => out._redraw?.());
       drawT();
-    } catch (e) { draw(errorBanner({ message: `Could not read the hunt from the hub: ${e.message}` }), out); }
+    } catch (e) { draw(errorBanner({ message: "Could not read the hunt from the hub", error: e }), out); }
   };
   $("#hunt-out").addEventListener("click", async (e) => { const b = /** @type {any} */ (e.target).closest("[data-gone]"); if (!b) return; await hubPost("/api/listing-flags", { item_id: Number(b.dataset.item), sig: b.dataset.gone, price: Number(b.dataset.price), reason: "unavailable" }); run(); });
   $("#h-go").addEventListener("click", run);
