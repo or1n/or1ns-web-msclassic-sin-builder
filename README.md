@@ -23,18 +23,22 @@
 
 ### Screenshots
 
-| Screenshot (planned) | File | What it shows |
+| Screenshot | File | What it shows |
 | --- | --- | --- |
-| 01-hero | `docs/screenshots/01-hero.png` | Build summary and budget |
-| 02-upgrades | `docs/screenshots/02-upgrades.png` | Upgrade ranking |
+| 01-builder | `docs/screenshots/01-builder.png` | Character builder: equips, inventory, stats |
+| 02-bargains | `docs/screenshots/02-bargains.png` | Bargain finder |
+| 03-budget | `docs/screenshots/03-budget.png` | Budget and builder |
+| 04-damage-per-slot | `docs/screenshots/04-damage-per-slot.png` | Every way to add damage, slot by slot |
 | 99-light | `docs/screenshots/99-light.png` | Light theme |
 
 Dark theme, transparent PNG, one isolated element, rounded corners, tight crop; one light-theme shot per repo.
-<!-- screenshot slot: uncomment when the files exist
-![01-hero.png](docs/screenshots/01-hero.png)
-![02-upgrades.png](docs/screenshots/02-upgrades.png)
+
+![01-builder.png](docs/screenshots/01-builder.png)
+![02-bargains.png](docs/screenshots/02-bargains.png)
+![03-budget.png](docs/screenshots/03-budget.png)
+![04-damage-per-slot.png](docs/screenshots/04-damage-per-slot.png)
 ![99-light.png](docs/screenshots/99-light.png)
--->
+
 
 <!-- showcase:end -->
 
