@@ -45,7 +45,7 @@ export async function renderMarket() {
   ];
   // The stat rules are the shared filter (shared/js/stat-filter*.mjs): several stats, operators, all or any, saved filters. They go to the hub as rule text and the hub's one
   // hunt engine runs them. A hunt saved before this (one stat, one minimum) becomes the first rule.
-  const SK = "sin-builder.hunt.filter.v1", HF = loadStatFilter(SK);
+  const SK = "sin-builder.hunt.filter.v1", HF = loadStatFilter(SK, (s) => { HF.saved = s.saved; drawSF(); });
   if (!HF.filter.rules.length && !localStorage.getItem(SK)) HF.filter = normalizeFilter({ join: "all", rules: [{ stat: S.hunt?.stat || "luk", op: ">=", value: S.hunt?.min ?? 1 }] });
   const drawSF = () => render(statFilterView({ filter: HF.filter, perPoint: HF.perPoint, saved: HF.saved, onFilter: (f) => { HF.filter = f; storeStatFilter(SK, HF); drawSF(); run(); }, onPerPoint: (s) => { HF.perPoint = s; storeStatFilter(SK, HF); drawSF(); }, onSaved: (l) => { HF.saved = l; storeStatFilter(SK, HF); drawSF(); } }), $("#h-sf"));
   const run = async () => {
