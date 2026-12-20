@@ -9,8 +9,9 @@ import { hubPost } from "../../../../../shared/js/hub.mjs";
 import { fmt, meso, ago, bindSort } from "./ui.mjs";
 import { html, nothing, draw, fresh, render, sty } from "/shared/js/view.mjs";
 import { tableView } from "/shared/js/table-view.mjs";
+import { itemIcon } from "/shared/js/item-icon.mjs";
 import { tileView } from "/shared/js/parts.mjs";
-import { $, D, HFC, S, imported, save, sorts } from "./state.mjs";
+import { $, D, HFC, S, save, sorts } from "./state.mjs";
 import { applyBuffs } from "./stat-view.mjs";
 import { stateBody } from "./preset-view.mjs";
 import { renderBuild } from "./build-view.mjs";
@@ -28,11 +29,11 @@ export async function renderMarket() {
       <label class="field"><span class="field__label">Max level</span><input id="h-lvl" type="number" min="0" .value=${String(S.hunt?.maxLevel ?? 50)}></label>
       <label class="field"><span class="field__label">Listed within (h)</span><input id="h-win" type="number" min="0" .value=${String(S.hunt?.within ?? 1)}></label>
       <button id="h-go" class="btn btn--primary" type="button">Filter</button></div><div id="hunt-out">${skeletonTable({ rows: 5, cols: 4 })}</div>
-    ${imported ? tileView("Imported market export", html`<p class="small">${imported.name}: ${fmt(imported.count)} listings. Imported into this session; the hub keeps its own copy when the extension saves it.</p>`) : nothing}`, host);
+    `, host);
   const L = { str: "STR", dex: "DEX", int: "INT", luk: "LUK", watk: "W.ATK", matk: "M.ATK", acc: "ACC", avoid: "AVOID", critRate: "Crit rate", critDamage: "Crit DMG", wdef: "W.DEF", mdef: "M.DEF", speed: "Speed", jump: "Jump" };
   const statsCell = (x) => { const st = x.stats || {}; const s = Object.keys(L).filter((k) => Number.isFinite(st[k]) && st[k] !== 0).map((k) => `${L[k]} ${st[k]}`); if (x.slots != null) s.unshift(`Slots ${x.slots}`); if (!s.length) return "—"; const h = Math.ceil(s.length / 2); return html`<small>${s.slice(0, h).join(" · ")}</small>${s.length > 1 ? html`<br><small>${s.slice(h).join(" · ")}</small>` : nothing}`; };
   const cols = () => [
-    { key: "name", label: "Item", cell: (x) => html`<span class="tt-row-icon">${x.icon_url ? html`<img class="item-icon" src=${hubUrl(x.icon_url)} alt="">` : nothing}<b>${x.name}</b></span>`, value: (x) => x.name },
+    { key: "name", label: "Item", cell: (x) => html`<span class="tt-row-icon">${itemIcon(x, { size: 28 })}<b>${x.name}</b></span>`, value: (x) => x.name },
     { key: "level", label: "Lv", num: true }, { key: "value", label: (FILTER_STATS.find(([k]) => k === S.hunt.stat)?.[1] || "Stat"), num: true, cell: (x) => fmt(x.value ?? x.stat_value) },
     { key: "stats", label: "Stats", title: "Every stat of this listing: slots left, attack, magic attack, accuracy, crit rate and damage", cell: statsCell, value: () => 0 },
     { key: "delta", label: "DMG +", num: true, title: "Average damage change if you swapped it in, counting every stat you would gain or lose", cell: (x) => (x.delta == null ? "—" : html`<b class=${x.delta >= 0 ? "pos" : "neg"}>${x.delta >= 0 ? "+" : ""}${fmt(x.delta, 1)}</b>`) },

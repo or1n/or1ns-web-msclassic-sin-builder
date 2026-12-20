@@ -38,7 +38,6 @@ export let LOOKS = null;      // every skin, hair and face id the msclassicfashi
 export let D = null;          // everything loaded (knowledge, workbook, hub)
 /** @type {any} */ (window).__sin = { S, get D() { return D; }, latency };
 export const sorts = { items: { key: "slot", dir: 1 }, plan: { key: "A", dir: 1 }, hunt: { key: "price", dir: 1 } };
-export let imported = null;
 
 export const status = (t) => { $("#status").textContent = t; };
 
@@ -150,11 +149,6 @@ export async function main() {
       return { capturedAt: eq.map((h) => h.last_scanned).filter(Boolean).sort().pop() || null, count: eq.length }; }, getLabel: "Get new prices",
     onUpdated: () => { EQ = null; bar.refresh(); } });   /* after a scan: the new scan times */
   $("#tabs")?.addEventListener("click", (e) => { const b = /** @type {any} */ (e.target).closest(".tab"); if (b) switchView(b.dataset.view); });
-  $("#import-file").addEventListener("change", async (e) => {
-    const f = /** @type {any} */ (e.target).files[0]; if (!f) return;
-    try { const j = await sinCalc({ market: await f.text() }).then((r) => { if (r.market?.error) throw new Error(r.market.error); return r; }); imported = { name: f.name, count: j.market.length }; status(`Imported ${f.name}.`); switchView("market"); }
-    catch (err) { status("Import failed: " + err.message); }
-  });
   const start = (location.hash || "").slice(1);
   loading.step("Drawing the builder", 0.9);
   switchView(renderers[start] ? start : "build");
