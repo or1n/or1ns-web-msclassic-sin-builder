@@ -23,8 +23,6 @@
 @media (max-width: 1150px) { .build3 { grid-template-columns: minmax(0, 1fr); } }
 .ov-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(5.5rem, 1fr)); gap: var(--space-2); }
 .slot-hero { display: flex; gap: var(--space-3); align-items: center; }
-.item-icon--lg { width: 64px; height: 64px; image-rendering: pixelated; object-fit: contain; }
-.item-icon { image-rendering: pixelated; }
 
 /* builder: plan cards and chart */
 .planner { margin-top: var(--space-3); }
@@ -50,7 +48,7 @@
 .builder-grid th { text-align: left; font-weight: 600; color: var(--muted); white-space: nowrap; } .builder-grid th small { display: block; font-weight: 400; }
 .bcell { vertical-align: top; min-width: 4.6rem; max-width: 7.5rem; padding: 4px 5px; border: var(--border-w) solid var(--border); border-radius: 6px; background: var(--panel-2); cursor: pointer; }
 .bcell b { display: block; font-size: .72rem; line-height: 1.15; overflow-wrap: anywhere; } .bcell small { color: var(--muted); }
-.bcell .item-icon { width: 22px; height: 22px; display: block; margin-bottom: 2px; }
+.bcell .item-icon { --icon-size: 22px; display: block; margin-bottom: 2px; }
 .bcell:hover { border-color: var(--accent); } .bcell.is-changed { background: var(--accent-bg, rgba(240,149,46,.16)); border-color: var(--accent); }
 .bcell.is-sel { outline: 2px solid var(--accent); outline-offset: 1px; } .bcell.is-empty { opacity: .45; text-align: center; }
 .bdmg b { font-size: 1.05rem; display: block; } .brow--now th, .brow--now td.bdmg { color: var(--fg); }
@@ -68,7 +66,7 @@
 .bt--char > .tile-surface { height: 100%; box-sizing: border-box; align-content: start; }
 .bt--eq .pp__worn { display: flex; flex-direction: column; } .bt--eq .pp__worn .pp__rows { overflow: auto; flex: 1; min-height: 0; }
 .bt--eq .pp__all { display: flex; flex-direction: column; }
-.st-compact .item-icon { width: 24px; height: 24px; } .st-compact table { font-size: .8rem; }   /* bento: 3 columns, 2 rows; Equipment spans both rows */
+.st-compact .item-icon { --icon-size: 24px; } .st-compact table { font-size: .8rem; }   /* bento: 3 columns, 2 rows; Equipment spans both rows */
 .build-top__grid > .bt { min-width: 0; }
 .bt--eq { display: contents; }                  /* the picker's two lists become cells of this grid */
 .bt--eq .pp { display: contents; }
