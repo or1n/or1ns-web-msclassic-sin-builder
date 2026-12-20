@@ -6,6 +6,7 @@ import { SKINS, fetchLookNames, lookColor, lookName, lookIcon, hairBase, faceBas
 import { fmt, meso, pct } from "./ui.mjs";
 import { html, nothing, fresh } from "/shared/js/view.mjs";
 import { tileView } from "/shared/js/parts.mjs";
+import { itemLink } from "/shared/js/item-link.mjs";
 import { itemById } from "./data.mjs";
 import { enhanceInputs } from "../../../../../shared/js/inputs.mjs";
 import { listingInfoView } from "../../../../../shared/js/listing-info.mjs";
@@ -86,7 +87,7 @@ export function renderSlotDetail(b) {
   const pctK = (k) => k === "critDmg" || k === "critRate";
   fresh(html`<section class="pp__col"><header class="pp__head"><span>Item stats</span><span class="pp__count">${UI_LABEL[slot] || slot}</span></header>
     <div class="item-stats">
-      <div class="slot-hero">${it.icon_url ? html`<img class="item-icon item-icon--lg" src=${iconUrl(it.icon_url)} alt="">` : nothing}<div><b>${it.name}</b><div class="muted small">${it.level != null ? "Lv " + it.level : ""}${it.level != null && price != null ? " · " : ""}${price != null ? meso(price) : ""}</div></div></div>
+      <div class="slot-hero">${it.icon_url ? html`<img class="item-icon item-icon--lg" src=${iconUrl(it.icon_url)} alt="">` : nothing}<div><b>${itemLink({ name: it.name })}</b><div class="muted small">${it.level != null ? "Lv " + it.level : ""}${it.level != null && price != null ? " · " : ""}${price != null ? meso(price) : ""}</div></div></div>
       ${it.listing ? html`${listingInfoView(it.listing)}${it.listing.sig && it.listing.hubId ? html`<button type="button" class="btn btn--sm btn--ghost" id="gone-listing" title="Sold or gone: leave this listing out of the plan for good">Unavailable</button>` : nothing}` : nothing}
       ${reqLine(it)}
       ${scrollRangeTable(stats, it, base, e)}
