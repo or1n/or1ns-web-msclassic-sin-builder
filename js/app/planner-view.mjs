@@ -4,8 +4,7 @@ import { fmt, meso, pct } from "./ui.mjs";
 import { html, svg, draw, fresh, sty } from "../../../../../shared/js/view.mjs";
 import { skeletonTable, errorBanner } from "../../../../../shared/js/data-states.mjs";
 import { tileView } from "../../../../../shared/js/parts.mjs";
-import { scrollEffect, slotsLeft } from "/formulas/sin/build.mjs";
-import { hubUrl } from "../../../../../shared/js/hub.mjs";
+import { sinLatest } from "./sin-api.mjs";
 import { listingInfoView } from "../../../../../shared/js/listing-info.mjs";
 
 const bare = (_title, body, o = {}) => html`${o.sub ? html`<p class="small muted">${o.sub}</p>` : ""}${body}`;   // inside the "Budget and builder" tile: no tile of its own
@@ -16,17 +15,8 @@ async function loadResaleShare() {
   if (SHARE_LOADED) return; SHARE_LOADED = true;
   try { const r = await fetch("/api/market-calibration"); if (r.ok) { const c = await r.json(); const v = c?.priors?._all; if (v > 0.3 && v <= 1) SHARE = v; } } catch { /* hub off: resale stays at the asked price less the fee */ }
 }
-let ABORT = null;
-/** The whole planner search is one request to the hub (POST /api/sin/plan); a newer run aborts the one in flight. */
-async function askHub(body) {
-  ABORT?.abort(); const ctl = ABORT = new AbortController();
-  const timer = setTimeout(() => ctl.abort(), 60000);
-  try {
-    const r = await fetch(hubUrl("/api/sin/plan"), { method: "POST", signal: ctl.signal, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-    if (!r.ok) { let d = ""; try { d = (await r.json()).error || ""; } catch { /* no body */ } throw new Error("the hub planner answered " + r.status + (d ? ": " + d : "")); }
-    return await r.json();
-  } finally { clearTimeout(timer); }
-}
+/** The whole planner search is one request to the hub (POST /api/sin/plan); a newer run replaces the one in flight (null). The hub keeps the knowledge base by hash. */
+const askHub = (body) => sinLatest("/api/sin/plan", { kbHash: "", ...body }, { key: "plan", memo: false });
 /** The cheapest build that reaches an average damage (a presentation lookup on the frontier the hub sent). */
 const cheapestFor = (frontier, targetAvg) => frontier.find((f) => f.avg >= targetAvg) || null;
 const scrollText = (p) => { const parts = Object.entries(p.scrolls || {}).filter(([, n]) => n > 0).map(([t, n]) => `${n}× ${t}${p.scrollStat ? " " + p.scrollStat : ""}`); return parts.join(", "); };
@@ -77,60 +67,32 @@ const SLOTS = [["hat", "Hat"], ["earring", "Earring"], ["overall", "Overall"], [
 const GRID = [["hat", "Hat"], ["earring", "Earring"], ["body", "Top + Bottom / Overall"], ["cape", "Cape"], ["gloves", "Gloves"], ["shoes", "Shoes"], ["claw", "Claw"], ["stars", "Stars"]];
 
 /** Render the builder: columns = pieces, rows = budgets, click a cell for the steps to get that piece. */
-/**
- * The numbers behind every suggestion: what +1 of each stat is worth in damage for THIS character, and the cheapest way the market sells that
- * point (expected scroll cost per point = price / (chance x gain), the cheapest scroll on any slot that can take it).
- */
-export function pointValues(kb, S, computeBuild) {
-  const base = computeBuild(kb, S), c = { ...kb.character, ...(S.character || {}) };
-  const withChar = (patch) => computeBuild(kb, { ...S, character: { ...(S.character || {}), ...patch } }).avg - base.avg;
-  const claw = S.equips?.claw;
-  const clawWatk = claw ? computeBuild(kb, { ...S, equips: { ...S.equips, claw: { ...claw, override: { ...(claw.override || {}), base: { ...(itemOf(kb, claw)?.base || {}), ...(claw.override?.base || {}), watk: ((claw.override?.base?.watk ?? itemOf(kb, claw)?.base?.watk) || 0) + 1 } } } } }).avg - base.avg : null;
-  const rows = [
-    { stat: "luk", label: "LUK", gain: withChar({ manual: true, baseLuk: base.baseLuk + 1, baseDex: base.baseDex }) },
-    { stat: "dex", label: "DEX", gain: withChar({ manual: true, baseLuk: base.baseLuk, baseDex: base.baseDex + 1 }) },
-    { stat: "watk", label: "W.ATK", gain: clawWatk },
-    { stat: "critRate", label: "Crit rate (+1%)", gain: withChar({ critRate: num0(c.critRate ?? c.base_crit_rate) + 0.01 }) },
-    { stat: "critDmg", label: "Crit DMG (+1%)", gain: withChar({ critDmg: num0(c.critDmg ?? c.base_crit_dmg) + 0.01 }) },   // the character's own base, not the total with gear (gear is added on top)
-  ];
-  for (const r of rows) {
-    let best = null;
-    // only scrolls for gear a Sin wears: a claw, never a two-handed blunt weapon
-    // only a slot you can still scroll: you wear a piece there and it has a slot left (a finished claw cannot take a claw scroll)
-    const open = (slot) => { const e = S.equips?.[slot]; return !!e && (slotsLeft(kb, slot, e) ?? 0) > 0; };
-    for (const sc of kb.scrolls.filter((x) => x.stat === r.stat && x.price != null && x.gain > 0 && SIN_SLOTS.has(x.slot) && open(x.slot))) {
-      const unit = r.stat === "critDmg" || r.stat === "critRate" ? 0.01 : 1;
-      const cost = sc.price / (sc.success * (sc.gain / unit));
-      if (!best || cost < best.cost) best = { cost, slot: kb.slot_labels[sc.slot] || sc.slot, tier: sc.tier, price: sc.price, success: sc.success };
-    }
-    r.best = best;
-    r.perMeso = best && r.gain > 0 ? r.gain / (best.cost / 1e6) : null;
-  }
-  return rows;
-}
-const SIN_SLOTS = new Set(["claw", "gloves", "cape", "earring", "hat", "top", "bottom", "overall", "shoes", "pet"]);
+
 const num0 = (v) => (Number.isFinite(v) ? v : 0);
-const itemOf = (kb, e) => kb.items.find((i) => i.id === e?.item);
 
 export async function renderPlanner(host, ctx) {
-  const { kb, S, computeBuild, itemById, iconUrl } = ctx;
+  const { kb, S, itemById, iconUrl } = ctx;
   const my = ++RUN;
   await loadResaleShare();
-  const base = computeBuild(kb, S);
+  // the build now and the value of one more point of each stat (the hub works them out)
+  let M0;
+  try { M0 = await ctx.askState({ points: true }); } catch (e) { fresh(bare("", errorBanner({ message: "The hub could not work out your build", error: e })), host); return; }
+  if (my !== RUN || !M0) return;
+  const base = M0.build;
   // Two ways to pick the budgets: every budget from 1M to 100M at once (no need to set one), or 0.5x to 5x of the budget you set.
   const sweep = (S.planMode || "sweep") === "sweep";
   const SWEEP = [1, 2, 3, 4, 5, 7.5, 10, 15, 20, 25, 30, 40, 50, 60, 75, 100].map((m) => m * 1e6);
   const budgets = sweep ? SWEEP.map((b) => ({ m: b / (S.budget || 1), label: meso(b), budget: b })) : [0.5, 1, 2, 3, 5].map((m) => ({ m, label: m + "×", budget: S.budget * m }));
   const N = sweep ? 0 : 8;
   fresh(bare("", html`<p class="empty">The hub is working out every plan for this character…</p>${skeletonTable({ rows: 6, cols: 5, label: "Calculating plans" })}`), host);
-  const plans = [{ m: 0, label: "Now", budget: base.cost.total, end: base, state: S, steps: [], spent: base.cost.total }];
+  const plans = [{ m: 0, label: "Now", budget: base.cost.total, end: base, state: S, steps: [], spent: base.cost.total, slots: M0.slots }];
   const pts = [];
   const optBudget = S.budget > 0 ? S.budget : Math.max(base.cost.total, 1e6);
   let R;
   try {
-    R = await askHub({ kb, state: S, char: ctx.char, gender: ctx.gender, pieceJob: S.pieceJob || "usable", resaleShare: SHARE ?? undefined, budgets: budgets.map((x) => x.budget), extra: Array.from({ length: N }, (_, i) => (S.budget * 5 * (i + 1)) / N), ways: true, optimizeBudget: optBudget });
-  } catch (e) { if (e.name === "AbortError" && my !== RUN) return; fresh(bare("", errorBanner({ message: "The hub could not work out the plans", error: e })), host); return; }
-  if (my !== RUN) return;
+    R = await askHub({ state: S, char: ctx.char, skillLevels: ctx.skillLevels, gender: ctx.gender, pieceJob: S.pieceJob || "usable", resaleShare: SHARE ?? undefined, budgets: budgets.map((x) => x.budget), extra: Array.from({ length: N }, (_, i) => (S.budget * 5 * (i + 1)) / N), ways: true, optimizeBudget: optBudget });
+  } catch (e) { if (my !== RUN) return; fresh(bare("", errorBanner({ message: "The hub could not work out the plans", error: e })), host); return; }
+  if (my !== RUN || !R) return;
   budgets.forEach((bd, i) => { const p = R.plans[i]; plans.push({ ...bd, ...p }); if (sweep) pts.push({ budget: bd.budget, avg: p.end.avg }); });
   for (const p of R.points) pts.push(p);
   // attack: what each budget adds to your weapon attack, as a number, as a percentage, and what one point of it costs
@@ -175,7 +137,7 @@ export async function renderPlanner(host, ctx) {
     for (const [slot, label] of SLOTS) { if (slot === "overall" && !S.equips?.overall) continue; if ((slot === "top" || slot === "bottom") && S.equips?.overall) continue; const mine = all.filter((x) => (x.kind === "stars" ? "stars" : x.slot) === slot); const swap = mine.find((x) => x.kind === "item" || x.kind === "stars"), scr = mine.find((x) => x.kind === "scroll"), combo = mine.find((x) => x.kind === "combo"); bySlot.push({ label, swap, scr, combo, none: !(swap || scr || combo) }); }
     ALLWAYS = all;
   } catch (e) { if (e.message === "replaced") return; }
-  const pv = pointValues(kb, S, computeBuild);
+  const pv = M0.points;
   parts.push(tileView("The numbers behind the plan", html`<p class="small muted">What +1 of each stat adds to your average damage right now, and the cheapest way the market sells that point (expected cost of one point = scroll price / (success chance x gain); a failed scroll still burns its slot). The builder always takes the step with the most extra damage per meso, one step at a time, so a point that is cheap but adds little is skipped for a dearer point that adds more.</p><div class="table-wrap"><table class="builder-grid"><thead><tr><th>Stat</th><th>Damage per +1</th><th>Cheapest scroll route</th><th>Meso per point</th><th>Damage per 1M meso</th></tr></thead><tbody>${pv.map((r) => html`<tr><th scope="row">${r.label}</th><td>${r.gain == null ? "—" : "+" + fmt(r.gain, 2)}</td><td>${r.best ? `${r.best.slot}: ${r.best.tier} ${Math.round(r.best.success * 100)}% (${meso(r.best.price)})` : "no worn piece with a free slot takes it: replace a piece instead"}</td><td>${r.best ? meso(r.best.cost) : "—"}</td><td>${r.perMeso != null ? fmt(r.perMeso, 2) : "—"}</td></tr>`)}</tbody></table></div>`));
   show();
   const cellS = (x) => (x ? html`${x.label.replace(/^(Swap|Add) [^:]+: /, "").slice(0, 46)}<br><small class="muted">${meso(x.cost)} · +${fmt(x.gain, 2)} dmg · ${fmt(x.perMillion, 1)} per 1M</small>${x.deltas ? html`<br><small class="muted">${deltaText(x.deltas)}</small>` : ""}` : "—");
@@ -221,7 +183,7 @@ export async function renderPlanner(host, ctx) {
     const it = slot !== "stars" ? itemById(kb, p.state.equips?.[slot]?.item) : null;
     const lines = mine.length ? mine.map((s) => html`<li class="pstep"><span class="pstep__ico">${c?.icon ? html`<img class="item-icon" src=${c.icon} alt="">` : ""}</span><div class="pstep__main"><b>${s.label}</b><small>${howTo(kb, s, itemById)}</small></div><div class="pstep__nums"><span>${meso(s.cost)}</span><span class="pos">+${fmt(s.gain, 1)}</span></div></li>`) : html`<li class="small muted">${c ? "You already wear this piece: nothing to do for it at this budget." : "Nothing at this budget."}</li>`;
     $d(host.querySelector("#bdetail"), html`<h3>${c ? c.name : slot} · ${p.label} (${meso(p.budget)})</h3>${it ? html`<p class="small muted">${it.level != null ? "Level " + it.level + ". " : ""}${it.slots ? it.slots + " slots. " : ""}Price about ${meso(it.live?.usual ?? it.price)} (${it.live?.usual != null ? "cozy.markets usual price" : it.source || "workbook"}).</p>` : ""}${it?.listing ? html`<h4 class="small">Where to find it</h4>${listingInfoView(it.listing)}` : ""}<ol class="psteps">${lines}</ol>`);
-    $d(host.querySelector("#bdiff"), gearDiffView(kb, S, p, { itemById, iconUrl }));
+    $d(host.querySelector("#bdiff"), gearDiffView(kb, S, p, { itemById, iconUrl, baseSlots: M0.slots }));
   };
 }
 const pageView = (parts) => html`${parts}`;
@@ -230,13 +192,13 @@ const $d = (el, t) => { if (el) draw(t, el); };
 // Gear-set diff: for a plan at one budget, every slot that changes, what you had vs the change, the key stats, and the damage per 1M meso of the whole plan.
 // Old and new pieces each show their own icon (a swapped piece never shows the other piece's picture).
 const DIFF_STATS = [["watk", "W.ATK"], ["luk", "LUK"], ["dex", "DEX"], ["acc", "ACC"], ["critRate", "Crit rate"], ["critDmg", "Crit DMG"], ["slots", "Slots"]];
-export function gearDiffView(kb, S0, p, { itemById, iconUrl }) {
+export function gearDiffView(kb, S0, p, { itemById, iconUrl, baseSlots }) {
   // the stats AFTER the planned scrolls (not the clean piece): base, your edits, plus what the scrolls add; slots = what is left
-  const eff = (e, slot) => { const it = e?.item ? itemById(kb, e.item) : null; const base = { ...(it?.base || {}), ...(e?.override?.base || {}) }; if (it && e) { const fx = scrollEffect(kb, slot, e); if (fx.stat && fx.gain) base[fx.stat] = Math.round(((Number(base[fx.stat]) || 0) + fx.gain) * 1000) / 1000; } return { it, stats: { ...base, slots: it && e ? slotsLeft(kb, slot, e) ?? e?.override?.slots ?? it?.slots ?? null : null } }; };
+  const eff = (e, slot, slots) => { const it = e?.item ? itemById(kb, e.item) : null; const base = { ...(it?.base || {}), ...(e?.override?.base || {}) }; if (it && e) { const fx = slots?.[slot]?.fx || {}; if (fx.stat && fx.gain) base[fx.stat] = Math.round(((Number(base[fx.stat]) || 0) + fx.gain) * 1000) / 1000; } return { it, stats: { ...base, slots: it && e ? slots?.[slot]?.left ?? e?.override?.slots ?? it?.slots ?? null : null } }; };
   const rows = [];
   const slots = new Set([...Object.keys(S0.equips || {}), ...Object.keys(p.state?.equips || {})]);
   for (const slot of slots) {
-    const a = eff(S0.equips?.[slot], slot), b = eff(p.state?.equips?.[slot], slot);
+    const a = eff(S0.equips?.[slot], slot, baseSlots), b = eff(p.state?.equips?.[slot], slot, p.slots);
     if ((S0.equips?.[slot]?.item) === (p.state?.equips?.[slot]?.item) && JSON.stringify(S0.equips?.[slot]?.override || null) === JSON.stringify(p.state?.equips?.[slot]?.override || null) && JSON.stringify(S0.equips?.[slot]?.scrolls || {}) === JSON.stringify(p.state?.equips?.[slot]?.scrolls || {})) continue;
     const ico = (x) => (x.it?.icon_url ? html`<img class="item-icon" src=${iconUrl ? iconUrl(x.it.icon_url) : x.it.icon_url} alt="">` : "");
     const keys = DIFF_STATS.filter(([k]) => (a.stats[k] ?? 0) !== (b.stats[k] ?? 0) || a.stats[k] != null || b.stats[k] != null);

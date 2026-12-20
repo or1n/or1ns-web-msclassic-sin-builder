@@ -11,20 +11,13 @@ import { normalizeFilter, toHubRules, STATS as FILTER_STATS } from "../../../../
 import { renderStatWindow } from "../../../../../shared/js/stat-window.mjs";
 import { hub, hubAll, hubUrl, getNewData, GAME_SOURCE } from "../../../../../shared/js/hub.mjs";
 import { STAT_LABEL, FAMILY, TIERS as CAT_TIERS, norm } from "../../../../../shared/js/scrolls-catalog.mjs";
-import { computeBuild, scrollEffect, suggestUpgrades, slotsLeft, itemById, scrollFor, TIERS, pricePerStar, setsFor } from "/formulas/sin/build.mjs";
-import { comparePaths } from "/formulas/sin/math.mjs";
-import { makeCanWear as makeWear } from "/formulas/sin/wear.mjs";
+import { sinLatest, sinCall, sinCalc, kbChanged, loadSkills, latency } from "./sin-api.mjs";
 import { mountVariantPanel } from "/shared/js/variant-panel.mjs";
-import { weaponHit, againstMob, hitsToKill, levelScale } from "/formulas/damage.mjs";
-import { playerHitChance, killOdds } from "/formulas/kill-odds.mjs";
 import { mountMapMobPicker } from "../../../../../shared/js/map-mob-picker.mjs";
-import { parseMarketExport } from "/formulas/sin/math.mjs";
 import { renderPlanner } from "./planner-view.mjs";
 import { renderWays } from "./ways.mjs";
-import { SKILLS, skillEffects } from "/formulas/sin/skills.mjs";
 import { loadForecast, forecastCell, forecastView, forecastSortValue, FORECAST_TITLE } from "/shared/js/forecast.mjs";
 import { loadSkillBuild, skillBuildView, bindSkillBuild, fitLevels } from "/shared/js/skill-build.mjs";
-import { avoidFromStats } from "/formulas/game-formulas.mjs";
 import { hubPost } from "../../../../../shared/js/hub.mjs";
 import { wornPieces } from "./wear.mjs";
 import { avatarSrc,suggestNames, SKINS, lookPieces, fetchLookNames, lookColor, lookName, lookIcon, hairBase, hairColor, faceBase, faceColor } from "./avatar.mjs";
@@ -33,16 +26,15 @@ import { html, nothing, draw, fresh, render, sty } from "/shared/js/view.mjs";
 import { tableView } from "/shared/js/table-view.mjs";
 import { tileView } from "/shared/js/parts.mjs";
 import { appPrefs } from "/shared/js/app-prefs.mjs";
-import { loadAll, equipChoices, repriceScrolls } from "./data.mjs";
+import { loadAll, equipChoices, repriceScrolls, itemById } from "./data.mjs";
 import { loadCraft } from "./craft.mjs";
-import { bindCitizenBox } from "/formulas/npc.mjs";
+import { bindCitizenBox } from "../../../../../shared/js/citizen.mjs";
 import { citizenBoxView } from "/shared/js/citizen-box.mjs";
 import { enhanceInputs } from "../../../../../shared/js/inputs.mjs";
 import { holdLayout } from "../../../../../shared/js/hold-layout.mjs";
 import { listingInfoView } from "../../../../../shared/js/listing-info.mjs";
 import { loading } from "../../../../../shared/js/loading.mjs";
 import { startLoad } from "../../../../../shared/js/loader.mjs";
-import { totalAccuracy } from "/formulas/game-formulas.mjs";
 import { getGender, setGender, genderOk, genderOf } from "../../../../../shared/js/gender.mjs";
 
 /** @param {string} s @param {ParentNode} [r] @returns {any} */
@@ -65,7 +57,7 @@ let MOUNT_POOL = null, BUFFS = [], SKB = null, HFC = new Map();   // HFC: look-a
 let CATALOG = null;     // faces and hairs of the appearance catalogue (msclassicfashion.com, via the hub)
 let LOOKS = null;      // every skin, hair and face id the msclassicfashion.com index can draw (data/knowledge/looks.json)
 let D = null;          // everything loaded (knowledge, workbook, hub)
-/** @type {any} */ (window).__sin = { S, get D() { return D; } };
+/** @type {any} */ (window).__sin = { S, get D() { return D; }, latency };
 const sorts = { items: { key: "slot", dir: 1 }, plan: { key: "A", dir: 1 }, hunt: { key: "price", dir: 1 } };
 let imported = null;
 
@@ -108,11 +100,11 @@ function statRows(b) {
     { kind: "sep" },
     { kind: "blue", label: "STR", value: fmt(b.str), note: "total" },
     { kind: "blue", label: "DEX", value: fmt(b.dex), note: "total" },
-    { kind: "blue", label: "INT", value: fmt(c.baseInt + g.int), note: "total" },
+    { kind: "blue", label: "INT", value: fmt(MODEL.stats.int), note: "total" },
     { kind: "blue", label: "LUK", value: fmt(b.luk, 1), note: "total" },
-    { kind: "blue", label: "ACC", value: fmt(LAST.acc = totalAccuracy({ dex: b.dex, level: c.level, luk: b.luk, direct: (g.acc || 0) + buffVal("acc"), nimbleBody: c.skillFx?.acc ?? 0 })), note: `Nimble Body +${c.skillFx?.acc ?? 0}${buffVal("acc") ? `, buff +${buffVal("acc")}` : ""}` },
-    { kind: "blue", label: "AVOID", value: fmt(avoidFromStats(b.luk, b.dex) + (c.skillFx?.avoid ?? 0) + buffVal("avoid")), note: "stats, Nimble Body and buff" },
-    { kind: "blue", label: "SPEED / JUMP", value: `+${(c.skillFx?.hasteSpeed ?? 0) + buffVal("speed")} / +${(c.skillFx?.hasteJump ?? 0) + buffVal("jump")}`, note: "Haste and buffs" },
+    { kind: "blue", label: "ACC", value: fmt(MODEL.stats.acc), note: `Nimble Body +${MODEL.skillFx?.acc ?? 0}${buffVal("acc") ? `, buff +${buffVal("acc")}` : ""}` },
+    { kind: "blue", label: "AVOID", value: fmt(MODEL.stats.avoid), note: "stats, Nimble Body and buff" },
+    { kind: "blue", label: "SPEED / JUMP", value: `+${MODEL.stats.speed} / +${MODEL.stats.jump}`, note: "Haste and buffs" },
     { kind: "pink", label: "AVG / THROW", value: fmt(b.avg, 1), note: `${fmt(b.min, 0)} – ${fmt(b.max, 0)}, crit-weighted` },
     ...damageTiles(b, c),
     { kind: "blue", label: "W.ATK", value: fmt(b.watk, 1), note: b.starWatk ? `${b.starWatk} from stars` : "" },
@@ -136,7 +128,6 @@ function reqLine(it) {
   return html`<p class=${"small " + (known ? "muted" : "neg")} title=${known ? "Requirements from the hub (meowdb card / cozy.markets)" : "The hub has not read this item's requirements yet: scan its card from the Wiki Data page"}>Needs: ${[cell("level", "Lv"), cell("str", "STR"), cell("dex", "DEX"), cell("int", "INT"), cell("luk", "LUK"), cell("fame", "Fame")].join(" · ")}</p>`;
 }
 let SPLIT_MSG = "", SPLIT_T = 0;   // the split button's answer, kept while the page redraws
-function makeCanWear() { return makeWear(D.kb, { char: charOf(), pieceJob: S.pieceJob || "usable", gender: getGender() }, S); }
 function starPiece(s) {
   return { id: s.id, slot: "stars", name: s.name + " stars", level: null, job: "Any", always: true, pin: true, rank: s.watk ?? 0, price: starPrice(s), icon: iconUrl(s.icon_url), stats: [s.watk != null ? { label: "W.ATK", value: "+" + s.watk, tone: "good" } : { label: "W.ATK", value: "?" }, ...(s.per_set ? [{ label: "per set", value: String(s.per_set) }] : []), ...(s.per_set && starPrice(s) ? [{ label: "meso per star", value: meso(Math.round(starPrice(s) / s.per_set)) }] : []), ...(starPrice(s) ? [{ label: "per set price", value: meso(starPrice(s)) }] : [])] };
 }
@@ -144,6 +135,7 @@ function starPiece(s) {
 // ---------- buffs: one dropdown per effect; buffs that share a slot cannot be used together ----------
 const BUFF_GROUPS = [["ap", "Attack"], ["critRate", "Crit rate"], ["critDmg", "Crit damage"], ["acc", "Accuracy"], ["avoid", "Avoid"], ["speed", "Speed"], ["jump", "Jump"], ["wdef", "Defense"]];   // magic attack is in the data, not here: a Sin does not use it
 const buffEffect = (bf, stat) => bf.effects.find((e) => e.stat === stat);
+let SKILLS = {};   // the skill table from the hub (/api/sin/skills): names, maximum levels and what each level does, as text
 const SKILL_DEFAULT = { nimbleBody: 0, keenEyes: 0, luckySeven: 0, clawMastery: 20, criticalThrow: 30, haste: 0 };
 const idOfName = (name) => Object.entries(SKILLS).find(([, k]) => k.name === name)?.[0];
 // levels by name; an old save (levels by id) is read once into names
@@ -159,15 +151,12 @@ function applyBuffs() {
   c.apBuff = val("ap") ?? 0;
   c.buffCritRate = (val("critRate") ?? 0) / 100; c.buffCritDmg = (val("critDmg") ?? 0) / 100;
   // skills: Claw Mastery gives the attack power and the mastery, Critical Throw the crit; the rest is shown with the stats
-  const fx = skillEffects(skillLevels());
-  c.mastery = fx.attackPower; c.clawMasteryFactor = fx.masteryFactor; c.critSkill = true; c.critRate = fx.critRate; c.critDmg = fx.critDmg;
-  c.apPerLevel = 5; c.skillFx = fx;
+  c.apPerLevel = 5;   // the skills' own effects are worked out on the hub (POST /api/sin/state, skillLevels)
 }
 // What a skill does to this build (the six the damage maths knows); the shared table shows it under the skill's name.
 function skillEffectText(s, v) {
   const id = idOfName(s.name); if (!id) return "";
-  const fx = skillEffects({ [id]: v });
-  return { nimbleBody: `ACC +${fx.acc}, avoid +${fx.avoid}`, keenEyes: `range +${fx.range} px`, luckySeven: `${fx.luckySevenPct}% a star`, clawMastery: `attack +${fx.attackPower}, mastery ${fx.masteryLevel}, retrieve ${Math.round(fx.retrieval * 100)}%`, criticalThrow: `crit ${Math.round(fx.critRate * 100)}%, +${Math.round(fx.critDmg * 100)}% damage`, haste: `speed +${fx.hasteSpeed}, jump +${fx.hasteJump}` }[id] || "";
+  return SKILLS[id].text[Math.max(0, Math.min(SKILLS[id].max, Number(v) || 0))] || "";
 }
 // the build for the character's job and level; a new level means new SP, so it is fetched again (cached by the shared module)
 async function ensureSkillBuild() {
@@ -199,18 +188,13 @@ function presetBar() {
 }
 // Lucky Seven against the monster you train on (the suite's damage model, /formulas/damage.mjs): per hit, per cast and casts to kill.
 // Monster level, W.DEF and HP are typed in (0 = no monster: no defence, no level gap).
-/** The newest build numbers, kept so the monster picker can work out hit chance and casts to kill for every monster it lists. */
-const LAST = { b: /** @type {any} */ (null), c: /** @type {any} */ (null), raw: /** @type {any} */ (null), acc: 0 };
 function damageTiles(b, c) {
-  const raw = weaponHit({ weapon: "claw", stats: { luk: b.luk, str: b.str, dex: b.dex }, watk: b.watk, attackPower: b.attackPower, skillPct: 150, attack: "luckySeven" });
-  LAST.b = b; LAST.c = c; LAST.raw = raw;
-  const r = againstMob(raw, { level: c.level, mob: { level: c.mobLevel, def: c.mobDef }, crit: { rate: b.critRate || 0, damage: b.critDmg || 0 } });
-  const k = c.mobHp > 0 ? hitsToKill(c.mobHp, r) : null;
+  const t = MODEL.tiles;
   return [
-    { kind: "pink", label: "LUCKY SEVEN", value: `${fmt(r.hit.min, 0)} – ${fmt(r.crit.max, 0)}`, note: `${fmt(r.perCast.avg, 0)} a cast (2 stars)`, title: "Per star at Lv 20 (150%): multiplier 3.0, mastery 0.5, then the monster's W.DEF and level and your crits" },
-    { kind: "pink", label: "MOB LV", input: { id: "mobLevel", value: c.mobLevel, min: 0, max: 200 }, note: !c.mobLevel ? "0 = none" : c.mobLevel > c.level ? `${Math.round((1 - levelScale(c.mobLevel, c.level)) * 100)}% less: ${c.mobLevel - c.level} levels above you` : "no level penalty" },
-    { kind: "pink", label: "MOB W.DEF", input: { id: "mobDef", value: c.mobDef, min: 0, max: 9999 }, note: c.mobDef ? `x ${fmt(100 / (c.mobDef + 100), 2)}` : "" },
-    { kind: "pink", label: "MOB HP", input: { id: "mobHp", value: c.mobHp, min: 0, max: 99999999 }, note: k ? `${k.average} casts (${k.best}–${k.worst})` : "for casts to kill" },
+    { kind: "pink", label: "LUCKY SEVEN", value: `${fmt(t.hitMin, 0)} – ${fmt(t.critMax, 0)}`, note: `${fmt(t.perCastAvg, 0)} a cast (2 stars)`, title: "Per star at Lv 20 (150%): multiplier 3.0, mastery 0.5, then the monster's W.DEF and level and your crits" },
+    { kind: "pink", label: "MOB LV", input: { id: "mobLevel", value: c.mobLevel, min: 0, max: 200 }, note: !c.mobLevel ? "0 = none" : t.levelLessPct != null ? `${t.levelLessPct}% less: ${c.mobLevel - c.level} levels above you` : "no level penalty" },
+    { kind: "pink", label: "MOB W.DEF", input: { id: "mobDef", value: c.mobDef, min: 0, max: 9999 }, note: t.defMult != null ? `x ${fmt(t.defMult, 2)}` : "" },
+    { kind: "pink", label: "MOB HP", input: { id: "mobHp", value: c.mobHp, min: 0, max: 99999999 }, note: t.kill ? `${t.kill.average} casts (${t.kill.best}–${t.kill.worst})` : "for casts to kill" },
   ];
 }
 
@@ -223,16 +207,43 @@ const poolEl = (sel) => POOL_PANEL.querySelector(sel);
 // "Where you train": pick the map, then the monster; its level, W.DEF, HP and avoid fill the damage tiles, and every monster on the map shows your hit chance and how many casts it takes
 const MOB_PANEL = Object.assign(document.createElement("details"), { id: "mob-panel", className: "tile-surface", open: false });
 render(html`<summary class="tile__head"><div><h2 class="tile__title">Where you train</h2><p class="tile__sub" id="mob-sum">choose the map and the monster: hit chance, defence and casts to kill</p></div></summary><div class="tile__body" id="mob-pick"></div>`, MOB_PANEL);
-const oddsMemo = new Map();
-/** Hit chance and casts-to-kill for one monster against the current build (estimate: the hit chance rule is the common MapleStory one, see formulas/kill-odds.mjs). */
+/** The newest answer of POST /api/sin/state: every number the build view draws (the maths runs on the hub). */
+let MODEL = /** @type {any} */ (null);
+/** The state the hub works from (declared parts only); want asks for the extra parts of the answer. */
+function stateBody(want) {
+  const { equips, stars, character, budget } = S;
+  return { kbHash: "", state: { equips, stars, character, budget }, char: charOf(), gender: getGender(), pieceJob: S.pieceJob || "usable", skillLevels: skillLevels(), buffs: { acc: buffVal("acc"), avoid: buffVal("avoid"), speed: buffVal("speed"), jump: buffVal("jump") }, ...(want ? { want } : {}) };
+}
+/** Settle the state the way the page always did, then ask the hub for the numbers. null: a newer call replaced this one. */
+async function model(key) {
+  applyBuffs(); applyStarsCustom();
+  S.character = { ...CHAR0, ...S.character };
+  const M = await sinLatest("/api/sin/state", stateBody(), { key });
+  if (!M) return null;
+  MODEL = M;
+  oddsSig = JSON.stringify([M.stats.acc, M.build.avg, M.build.critRate, M.build.critDmg, S.character.level]);
+  return M;
+}
+// Hit chance and casts to kill for the monsters the picker lists: asked of the hub in one batch, shown when they arrive (the hub remembers each answer)
+const ODDS = new Map();
+let oddsSig = "", oddsWant = new Map(), oddsTimer = 0;
 function mobMath(mob) {
-  const { b, c, raw } = LAST; if (!b || !c || !raw) return null;
-  const key = [mob.id, c.level, LAST.acc, raw.avg, raw.min, raw.max, b.critRate, b.critDmg].join("|");
-  let v = oddsMemo.get(key); if (v) return v;
-  const r = againstMob(raw, { level: c.level, mob: { level: mob.level, def: mob.defense }, crit: { rate: b.critRate || 0, damage: b.critDmg || 0 } });
-  const hc = playerHitChance({ accuracy: LAST.acc, level: c.level, mobLevel: mob.level, mobAvoid: mob.avoid || 0 });
-  const odds = killOdds({ hit: { min: r.hit.min, max: r.hit.max }, critMult: r.hit.max ? r.crit.max / r.hit.max : 1, critRate: b.critRate || 0, hits: r.hits || 1, hitChance: hc, hp: mob.hp });
-  v = { r, hc, odds }; if (oddsMemo.size > 400) oddsMemo.clear(); oddsMemo.set(key, v); return v;
+  if (!MODEL) return null;
+  const v = ODDS.get(oddsSig + "|" + mob.id); if (v) return v;
+  oddsWant.set(mob.id, mob);
+  if (!oddsTimer) oddsTimer = /** @type {any} */ (setTimeout)(fetchOdds, 30);
+  return null;
+}
+async function fetchOdds() {
+  oddsTimer = 0;
+  const mobs = [...oddsWant.values()]; oddsWant = new Map();
+  if (!mobs.length || !MODEL) return;
+  const sig = oddsSig;
+  const M = await sinLatest("/api/sin/state", stateBody({ mobs: mobs.slice(0, 200).map((m) => ({ id: m.id, level: m.level || 0, defense: m.defense || 0, avoid: m.avoid || 0, hp: m.hp || 0 })) }), { key: "odds" }).catch(() => null);
+  if (!M?.mobs || sig !== oddsSig) return;
+  if (ODDS.size > 600) ODDS.clear();
+  for (const o of M.mobs) ODDS.set(sig + "|" + o.id, o);
+  MOBPICK.refresh();
 }
 const oddsPct = (x) => (x >= 0.995 ? "100%" : x < 0.005 ? "0%" : Math.round(x * 100) + "%");
 const MOBPICK = mountMapMobPicker(MOB_PANEL.querySelector("#mob-pick"), {
@@ -242,27 +253,24 @@ const MOBPICK = mountMapMobPicker(MOB_PANEL.querySelector("#mob-pick"), {
   columns: (mob) => {
     const m = mobMath(mob);
     if (!m) return [{ label: "Hit chance", cell: "–" }, { label: "Damage a hit", cell: "–" }, { label: "Casts to kill", cell: "–" }, { label: "1 / 2 / 3 / 4+ casts", cell: "–" }];
-    const o = m.odds;
     return [
       { label: "Hit chance", cell: html`<span title="Estimate from your ACC against the monster's avoid">${oddsPct(m.hc)}</span>` },
-      { label: "Damage a hit", cell: `${fmt(m.r.hit.min, 0)} – ${fmt(m.r.crit.max, 0)}` },
-      { label: "Casts to kill", cell: Number.isFinite(o.average) ? o.average.toFixed(1) : "never" },
-      { label: "1 / 2 / 3 / 4+ casts", cell: o.casts.map(oddsPct).join(" · ") },
+      { label: "Damage a hit", cell: `${fmt(m.hitMin, 0)} – ${fmt(m.critMax, 0)}` },
+      { label: "Casts to kill", cell: Number.isFinite(m.avg) ? m.avg.toFixed(1) : "never" },
+      { label: "1 / 2 / 3 / 4+ casts", cell: m.casts.map(oddsPct).join(" · ") },
     ];
   },
 });
-function renderBuild() { if (rbFrame) return; rbFrame = 1; queueMicrotask(() => { rbFrame = 0; keepPosition(document.body, renderBuildNow); }); }
+function renderBuild() { if (rbFrame) return; rbFrame = 1; queueMicrotask(async () => { rbFrame = 0; if (!MODEL) fresh(skeletonTable({ rows: 8, cols: 4, label: "Working out your build" }), $("#view-build")); const M = await model("build").catch((e) => { status("The hub could not work out the build: " + e.message); return null; }); if (M) keepPosition(document.body, renderBuildNow); }); }
 // A stat typed in the character's stat window: only the stat window, the item stats and the plan's "out of date" note are redrawn, never the whole view.
 function statInput(id, v) {
   const c = charOf(); const base = ["baseStr", "baseDex", "baseInt", "baseLuk"];
   if (base.includes(id)) { const total = c.startPoints + c.apPerLevel * (c.level - 1); const others = base.filter((k) => k !== id).reduce((a, k) => a + c[k], 0); v = Math.max(4, Math.min(v, total - others)); }   // you cannot spend more AP than you have
   S.character[id] = v; save(); renderStatsOnly();
 }
-function renderStatsOnly() { return keepPosition(document.body, renderStatsOnlyNow); }
+async function renderStatsOnly() { const M = await model("stats"); if (M) return keepPosition(document.body, renderStatsOnlyNow); }
 function renderStatsOnlyNow() {
-  applyBuffs(); applyStarsCustom();
-  S.character = { ...CHAR0, ...S.character };
-  const b = computeBuild(D.kb, S);
+  const b = MODEL.build;
   if ($("#statw")) {
     renderStatWindow($("#statw"), { title: "", rows: statRows(b), onInput: statInput });
     // the redraw drops the − / + wrappers the first draw had, which made the boxes jump wider; put them back and keep focus
@@ -280,13 +288,9 @@ function renderStatsOnlyNow() {
 function renderBuildNow() {
   // keep the page the same size while the view is redrawn (a preset or a gear change no longer makes it jump)
   const pin = holdLayout(document.querySelector("#view-build"));
-  applyBuffs();
-  applyStarsCustom();
   const host = $("#view-build");
-  S.character = { ...CHAR0, ...S.character };
-  const b = computeBuild(D.kb, S);
+  const b = MODEL.build;
   const left = Math.max(0, S.budget + (S.credit || 0) - b.cost.total);
-  const canWear = makeCanWear();
   const budgetK = Math.round(S.budget / 1000);
   const bc = buffCols();
   const budgetBody = html`<div class="budget-row"><div class="kpis"><div class="kpi"><b>${meso(b.cost.total)}</b><small>spent</small></div><div class="kpi"><b>${meso(left)}</b><small>left</small></div>${S.credit ? html`<div class="kpi"><b>+${meso(S.credit)}</b><small>from selling old gear</small></div>` : nothing}</div>
@@ -318,7 +322,7 @@ function renderBuildNow() {
   { const m = $("#split-msg"); if (m) m.textContent = SPLIT_MSG; }   // set by hand later: a plain text box, not a lit part
   host.querySelector(".build-top")?.after(POOL_PANEL); POOL_PANEL.after(MOB_PANEL); MOBPICK.refresh();
   pin();
-  const ch = $("#citizen-host"); if (ch) { fresh(citizenBoxView(), ch); bindCitizenBox(ch, () => { repriceScrolls(D); PLAN.sig = ""; renderBuild(); }); }
+  const ch = $("#citizen-host"); if (ch) { fresh(citizenBoxView(), ch); bindCitizenBox(ch, async () => { await repriceScrolls(D); kbChanged(D.kb); PLAN.sig = ""; renderBuild(); }); }
   renderStatWindow($("#statw"), { title: "", rows: statRows(b), onInput: statInput });
   host.querySelectorAll("[data-c]").forEach((i) => i.addEventListener("change", () => { S.character[i.dataset.c] = Number(i.value) || 0; save(); renderStatsOnly(); }));
   host.querySelectorAll(".icon-toggle[data-buff]").forEach((bt) => bt.addEventListener("click", () => { const k = bt.dataset.buff; S.buffs = { ...(S.buffs || {}), [k]: String((S.buffs || {})[k]) === bt.dataset.id ? null : bt.dataset.id }; applyBuffs(); save(); renderBuild(); }));
@@ -340,7 +344,7 @@ function renderBuildNow() {
   refreshAvatar();
   $("#avatar").addEventListener("error", (e) => { e.target.style.opacity = ".25"; });
   $("#auto-split").addEventListener("click", () => {
-    const c = charOf(); const auto = computeBuild(D.kb, { ...S, character: { ...c, manual: false } });
+    const c = charOf(); const auto = MODEL.build;   // the DEX the gear needs does not depend on manual or auto stats
     const total = c.startPoints + c.apPerLevel * (c.level - 1), baseDex = Math.max(4, auto.autoBaseDex);
     const luk = Math.max(4, total - baseDex - c.baseStr - c.baseInt), was = { dex: c.baseDex, luk: c.baseLuk };
     /* advice only: your stats stay as they are (moving points needs AP Resets, one per point) */
@@ -350,7 +354,7 @@ function renderBuildNow() {
     SPLIT_MSG = msg; const m = $("#split-msg"); if (m) m.textContent = msg; clearTimeout(SPLIT_T); SPLIT_T = /** @type {any} */ (setTimeout)(() => { SPLIT_MSG = ""; const x = $("#split-msg"); if (x) x.textContent = ""; }, 15000);
   });
   $("#budget-range")?.addEventListener("input", (e) => { const k = Math.round(Math.pow(10, Number(/** @type {any} */ (e.target).value) / 100 * 5)); $("#budget").value = k; }); $("#budget-range")?.addEventListener("change", (e) => { S.budget = Math.round(Math.pow(10, Number(/** @type {any} */ (e.target).value) / 100 * 5)) * 1000; save(); renderBuild(); });
-  { const box = $("#ways-box"), draw = () => renderWays($("#ways"), { kb: D.kb, S, canWear, budgetLeft: left }); box?.addEventListener("toggle", () => { S.waysOpen = box.open; save(); if (box.open) draw(); }); if (box?.open) draw(); }
+  { const box = $("#ways-box"), draw = () => renderWays($("#ways"), { budgetLeft: left, ask: (want) => sinCall("/api/sin/state", stateBody(want), { key: "ways", memo: false }) }); box?.addEventListener("toggle", () => { S.waysOpen = box.open; save(); if (box.open) draw(); }); if (box?.open) draw(); }
   $("#budget").addEventListener("change", (e) => { S.budget = Math.max(1, Number(/** @type {any} */ (e.target).value) || 1) * 1000; save(); renderBuild(); });
   host.querySelectorAll(".bud-q").forEach((bt) => bt.addEventListener("click", () => { S.budget = Number(bt.dataset.k) * 1000; save(); renderBuild(); }));
 
@@ -389,7 +393,7 @@ function renderBuildNow() {
   for (const [slot, e] of Object.entries(S.equips)) {
     const it = itemById(D.kb, e.item); if (!it) continue;
     // what the piece has right now: its base (and your edits), the stat the planned scrolls add, the slots left and how many scrolls are on it
-    const fx = scrollEffect(D.kb, slot, e), left = slotsLeft(D.kb, slot, e), base = { ...(it.base || {}), ...(e.override?.base || {}) };
+    const fx = MODEL.slots[slot].fx, left = MODEL.slots[slot].left, base = { ...(it.base || {}), ...(e.override?.base || {}) };
     if (fx.stat) base[fx.stat] = (Number(base[fx.stat]) || 0) + fx.gain;
     const w = pieceOf(it, e.override);
     w.stats = [...statChips(base, { slots: left ?? undefined }), ...(fx.count ? [{ label: "Scrolls", value: "+" + fx.count, tone: "good" }] : [])];
@@ -419,10 +423,10 @@ function renderBuildNow() {
       S.selected = slot; save(); renderBuild();
     },
     onClear: (slot) => { if (slot === "stars") S.stars = { id: null, sets: 0 }; else { sellOwned(slot); delete S.equips[slot]; if (slot === "overall" && S.stash) for (const k of ["top", "bottom"]) if (S.stash[k] && !S.equips[k]) { S.equips[k] = S.stash[k]; delete S.stash[k]; } } save(); renderBuild(); },
-    onCategory: (c) => { if (c === "hair" || c === "face") fetchLookNames([...new Set((LOOKS?.[c] || []).map(c === "hair" ? hairBase : faceBase))], () => draw()); S.pieceCat = c; if (c !== "all") S.selected = c; save(); draw(); renderSlotDetail(computeBuild(D.kb, S)); },
+    onCategory: (c) => { if (c === "hair" || c === "face") fetchLookNames([...new Set((LOOKS?.[c] || []).map(c === "hair" ? hairBase : faceBase))], () => draw()); S.pieceCat = c; if (c !== "all") S.selected = c; save(); draw(); renderSlotDetail(MODEL.build); },
     onQuery: (t) => { S.pieceQ = t; draw(true); },
     onFilter: (f) => { S.pieceJob = f.job; S.pieceSort = f.sort; S.pieceLvMin = f.lvMin; S.pieceLvMax = f.lvMax; setGender(f.gender); save(); },
-    onSelect: (slot) => { S.selected = slot; save(); renderSlotDetail(computeBuild(D.kb, S)); },
+    onSelect: (slot) => { S.selected = slot; save(); renderSlotDetail(MODEL.build); },
     onEnable: () => { S.stash = S.stash || {}; if (S.equips.overall) { S.stash.overall = S.equips.overall; delete S.equips.overall; } for (const k of ["top", "bottom"]) if (S.stash[k] && !S.equips[k]) { S.equips[k] = S.stash[k]; delete S.stash[k]; } save(); renderBuild(); },
   });
   draw();
@@ -446,7 +450,7 @@ function renderBuildNow() {
       const run = () => {
         if (!$("#planner")) return;
         loading.start("Working out the plans"); loading.step("Comparing upgrades", 0.3);
-        planTimer = setTimeout(() => renderPlanner($("#planner"), { kb: D.kb, S, char: charOf(), gender: getGender(), suggestUpgrades, computeBuild, canWear, itemById, iconUrl, save, after: () => { PLAN.nodes = [...($("#planner")?.childNodes || [])]; PLAN.onclick = $("#planner")?.onclick; } })
+        planTimer = setTimeout(() => renderPlanner($("#planner"), { kb: D.kb, S, char: charOf(), gender: getGender(), skillLevels: skillLevels(), askState: (want) => sinLatest("/api/sin/state", stateBody(want), { key: "points" }), itemById, iconUrl, save, after: () => { PLAN.nodes = [...($("#planner")?.childNodes || [])]; PLAN.onclick = $("#planner")?.onclick; } })
           .then(() => { PLAN.sig = sig; PLAN.nodes = [...($("#planner")?.childNodes || [])]; PLAN.onclick = $("#planner")?.onclick; }).catch((e) => console.error(e)).finally(() => loading.done()), 60);
       };
       $("#plan-go")?.addEventListener("click", () => { $("#plan-go").disabled = true; $("#plan-go").textContent = "Building…"; run(); });
@@ -499,7 +503,7 @@ function renderLookEditor(host, kind) {
 function scrollRangeTable(stats, it, base, e) {
   const n = Number(it.slots) || 0;
   if (!stats.length || !n) return nothing;
-  const fx = scrollEffect(D.kb, S.selected, e);
+  const fx = MODEL.slots[S.selected]?.fx;
   const pctStat = (k) => k === "critDmg" || k === "critRate";
   const f = (k, v) => (pctStat(k) ? pct(v, 0) : fmt(v, 0));
   const gain = (k, tier) => { const hp = k === "hp" || k === "mp"; const g = hp ? { lesser: 10, intermediate: 15, greater: 20 }[tier] : { lesser: 1, intermediate: 2, greater: 3 }[tier]; return pctStat(k) ? g / 100 : g; };
@@ -593,18 +597,21 @@ async function renderMarket() {
       const NOT_THIEF = { claw: /^reef claw$/i };   // Reef Claw is not a thief claw: never a claw bargain
       const rows = (r.rows || r.items || []).map((x) => ({ ...x, price: x.price ?? x.unit_price })).filter((x) => !NOT_THIEF[S.hunt.category.toLowerCase()]?.test(String(x.name).trim()));
       const slotKey = S.hunt.category.toLowerCase();
-      const cur = computeBuild(D.kb, S).avg;
-      const dmgDelta = (x) => {
+      // what each listing would do to your average damage (every stat it shows counts, not only the hunted ones): worked out on the hub
+      const asks = [];
+      for (const x of rows) {
+        x.delta = null;
         const it = D.kb.items.find((i) => i.slot === slotKey && (i.hubId === x.item_id || i.live?.hubId === x.item_id));
-        if (!it) return null;
-        // every stat the listing shows counts (the hunted ones and the rest), not only the first rule's
+        if (!it) continue;
         const over = {};
         for (const [k, v] of Object.entries(x.stats || {})) { if (!Number.isFinite(v) || k === "slots" || k === "level") continue; if (k === "critDamage") over.critDmg = v / 100; else if (k === "critRate") over.critRate = v / 100; else over[k] = v; }
-        const next = JSON.parse(JSON.stringify(S));
-        next.equips[slotKey] = { item: it.id, scrolls: {}, override: { base: { ...(it.base || {}), ...over } } };
-        return computeBuild(D.kb, next).avg - cur;      // every stat counts: a +LUK piece can lose crit damage or accuracy and end up worse
-      };
-      rows.forEach((x) => { x.delta = dmgDelta(x); });
+        asks.push({ x, ask: { slot: slotKey, item: it.id, over } });
+      }
+      if (asks.length) {
+        applyBuffs();
+        const M = await sinLatest("/api/sin/state", stateBody({ deltas: asks.slice(0, 3000).map((a) => a.ask) }), { key: "hunt", memo: false });
+        if (M?.deltas) asks.forEach((a, k) => { a.x.delta = M.deltas[k] ?? null; });
+      }
       const columns = cols();
       const drawT = () => draw(html`${note}${rows.length ? tableView({ columns, rows, sort: sorts.hunt, rowKey: (x) => x.sig || `${x.item_id}-${x.price}` }) : emptyState({ kind: "filtered", what: "saved listings with that stat", hint: "Scan this category first (Scroll Lab: “Scan the shown …”)." })}`, out);
       { const ids = [...new Set(rows.map((x) => Number(x.item_id)).filter((id) => id && !HFC.has(id)))]; if (ids.length) loadForecast({ ids }).then((m) => { for (const [k, v] of m) if (typeof k === "number") HFC.set(k, v); if (out.isConnected) drawT(); }); }
@@ -654,7 +661,8 @@ async function main() {
   }
   loading.step("Loading buffs and looks", 0.6);
   // everything the first screen needs runs side by side
-  const [buffs, , catalog, looks, loaded] = await Promise.all([
+  const [, buffs, , catalog, looks, loaded] = await Promise.all([
+    track("skill table", loadSkills().then((t) => { SKILLS = t; }, () => null)),
     track("buffs", hub("/api/buffs", { ttl: 60000 }).catch(() => null)),
     track("skill build", ensureSkillBuild()),
     track("looks catalogue", hub("/api/looks-catalog", { ttl: 300000 }).catch(() => null)),
@@ -670,6 +678,7 @@ async function main() {
   if (S.equips.gloves?.override?.base?.dex === 4) { delete S.equips.gloves.override; save(); }
   if (!D.kb) { load0.done(); fresh(tileView("Cannot start", html`<p class="empty">The knowledge file is missing: ${D.notes.join("; ")}</p>`), $("#view-build")); return; }
   D.starsBase = JSON.parse(JSON.stringify(D.kb.stars));
+  kbChanged(D.kb);
   status(D.hub.online ? "Hub connected." : "Hub is off: showing workbook data only.");
   // "Items to scan" (under the builder, open unless you close it): only what this character can wear now (Thief or all-class, up to
   // its level, its gender or either, and on the market). "Get new prices" reads exactly the picked items, with their scrolls.
@@ -723,7 +732,7 @@ async function main() {
   $("#tabs")?.addEventListener("click", (e) => { const b = /** @type {any} */ (e.target).closest(".tab"); if (b) switchView(b.dataset.view); });
   $("#import-file").addEventListener("change", async (e) => {
     const f = /** @type {any} */ (e.target).files[0]; if (!f) return;
-    try { const j = parseMarketExport(JSON.parse(await f.text())); imported = { name: f.name, count: j.listings?.length ?? j.rows?.length ?? 0 }; status(`Imported ${f.name}.`); switchView("market"); }
+    try { const j = await sinCalc({ market: await f.text() }).then((r) => { if (r.market?.error) throw new Error(r.market.error); return r; }); imported = { name: f.name, count: j.market.length }; status(`Imported ${f.name}.`); switchView("market"); }
     catch (err) { status("Import failed: " + err.message); }
   });
   const start = (location.hash || "").slice(1);

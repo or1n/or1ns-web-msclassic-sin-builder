@@ -1,7 +1,6 @@
 // Assassin workbook page: shows the imported workbook (data/assassin-workbook.json) and re-checks its damage numbers
 // with js/planner/damage.mjs. Column letters are the workbook's own cell columns, so any number can be traced back.
-import { starDamage } from "/formulas/sin/damage.mjs";
-import { freshness } from "/formulas/sin/freshness.mjs";
+import { sinCalc } from "../app/sin-api.mjs";
 import { renderFooter } from "../../../../../shared/js/footer.mjs";
 import { html, fresh } from "../../../../../shared/js/view.mjs";
 import { cleanRows, summarize } from "../market/analyze.mjs";
@@ -33,12 +32,18 @@ async function main() {
     $("status").textContent = "Could not load data/assassin-workbook.json.";
     return;
   }
-  const f = freshness(wb.imported_at);
+  // the maths (age of the import, the damage re-check of every plan row) runs on the hub: POST /api/sin/calc
+  const planRows = [];
+  const calc = await sinCalc({ freshnessOf: wb.imported_at, checks: [] }).catch(() => null);
+  const f = calc?.freshness || { label: "age unknown (hub off)", level: "stale" };
   fresh(html`<p><b>Source:</b> ${wb.source}</p>
     <p><b>Imported:</b> ${new Date(wb.imported_at).toLocaleString("en-GB")} · <span class=${`fresh fresh--${f.level}`}>${f.label}</span></p>
     <p class="tile__sub">Update rule: the market prices in the Prices tab are dated 26 Nov 2026 in the workbook. Refresh them from the sources in the table below (your own Chrome export or your own look at the page). Anything older than 7 days is marked aging, older than 30 is stale.</p>`, $("fresh"));
 
   const plan = table(wb, "Plan", 4, "A", "W");
+  const numbered = plan.filter((p) => typeof p.A === "number");
+  const checks = (await sinCalc({ checks: numbered.map((p) => ({ wAtk: p.D, luk: p.E, strDex: p.F, attackPower: 30, crit: p.G, critDmg: p.H })) }).catch(() => ({ checks: [] }))).checks;
+  numbered.forEach((p, i) => { planRows[i] = checks[i] ?? null; });
   const builds = table(wb, "Builds", 4, "A", "L");
   const selfBuy = table(wb, "Self vs buy", 6, "B", "O");
   const prices = table(wb, "Prices", 4, "B", "E");
@@ -55,9 +60,9 @@ async function main() {
   fresh(html`<table class="sort-table"><thead><tr>
     <th>Budget (M)</th><th>Spent</th><th>W.ATK</th><th>LUK</th><th>STR+DEX</th><th>Crit</th><th>Crit dmg</th>
     <th>Avg dmg (workbook)</th><th>Avg dmg (re-checked)</th><th>Check</th><th>Index</th></tr></thead><tbody>${
-    plan.filter((p) => typeof p.A === "number").map((p) => {
-      const re = starDamage({ wAtk: p.D, luk: p.E, strDex: p.F, attackPower: 30, crit: p.G, critDmg: p.H }).avg;
-      const ok = Math.abs(re - p.K) < 1e-3;
+    numbered.map((p, i) => {
+      const re = planRows[i];
+      const ok = re != null && Math.abs(re - p.K) < 1e-3;
       return html`<tr><td>${p.A}</td><td>${fmt(p.B)}</td><td>${p.D}</td><td>${p.E}</td><td>${p.F}</td><td>${fmt(p.G * 100)}%</td><td>${fmt(p.H * 100)}%</td>
         <td>${fmt(p.K, 1)}</td><td>${fmt(re, 1)}</td><td>${ok ? "matches" : "differs"}</td><td>${fmt(p.L * 100, 1)}</td></tr>`;
     })}</tbody></table>`, $("plan"));
