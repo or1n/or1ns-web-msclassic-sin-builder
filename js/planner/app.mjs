@@ -6,6 +6,7 @@ import { hubItems, hubOnline } from "../../../../../shared/js/hub.mjs";
 import { sinCalc } from "../app/sin-api.mjs";
 import { renderEquipWindow } from "../../../../../shared/js/equip-window.mjs";
 import { html, fresh } from "../../../../../shared/js/view.mjs";
+import { tableView } from "../../../../../shared/js/table-view.mjs";
 
 /** @param {string} id @returns {any} */
 const $ = (id) => document.getElementById(id);
@@ -170,11 +171,17 @@ $("market-file").addEventListener("change", async (e) => {
   }
 });
 function renderMarket() {
-  fresh(cozy.items.length
-    ? html`<table class="sort-table"><thead><tr><th>Item</th><th>Lowest listed</th><th>Listings</th><th>Captured</th><th></th></tr></thead><tbody>${
-        cozy.items.map((it) => html`<tr><td>${it.name || String(it.id)}</td><td>${fmt(it.lowest ?? NaN)}</td><td>${it.listings}</td><td>${it.capturedAt}</td><td><a class="btn" target="_blank" rel="noopener" href=${it.url}>Open on cozy.markets</a></td></tr>`)
-      }</tbody></table>`
-    : html`<p class="small muted">No market file imported.</p>`, $("market-list"));
+  // C5: a captured market file can hold thousands of items: the shared table draws only the rows in view
+  fresh(tableView({
+    columns: [
+      { key: "name", label: "Item", cell: (it) => it.name || String(it.id) },
+      { key: "lowest", label: "Lowest listed", num: true, cell: (it) => fmt(it.lowest ?? NaN) },
+      { key: "listings", label: "Listings", num: true },
+      { key: "capturedAt", label: "Captured" },
+      { key: "url", label: "", cell: (it) => html`<a class="btn" target="_blank" rel="noopener" href=${it.url}>Open on cozy.markets</a>` },
+    ],
+    rows: cozy.items, sort: null, filters: false, rowId: (it) => it.id ?? it.url, label: "Captured market items", empty: "No market file imported.",
+  }), $("market-list"));
 }
 
 // ---------- Reference ----------
