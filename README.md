@@ -21,6 +21,8 @@ Plan Assassin gear, damage and budget: equip a character, see real stats and dam
 
 **Stack.** Front end: plain ES modules drawn with lit-html (Trusted Types, strict CSP) and the shared design system. Back end: the MSClassic hub (Node 26, `node:http`, `node:sqlite`, port 8770), which owns the data and all damage maths; this app only asks and draws.
 
+**Coding methods.** Every number comes from hub routes (`POST /api/sin/state`, a knowledge base cached by SHA-256 so it is uploaded once); in-flight calls are aborted when a newer one replaces them; one suite loader shows progress, time left and the back-end step.
+
 ## Features
 
 ### Equips
