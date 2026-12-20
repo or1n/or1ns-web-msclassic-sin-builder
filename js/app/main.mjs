@@ -13,6 +13,7 @@ import { hub, hubAll, hubUrl, getNewData, GAME_SOURCE } from "../../../../../sha
 import { STAT_LABEL, FAMILY, TIERS as CAT_TIERS, norm } from "../../../../../shared/js/scrolls-catalog.mjs";
 import { computeBuild, scrollEffect, suggestUpgrades, slotsLeft, itemById, scrollFor, TIERS, pricePerStar, setsFor } from "/formulas/sin/build.mjs";
 import { comparePaths } from "/formulas/sin/math.mjs";
+import { makeCanWear as makeWear } from "/formulas/sin/wear.mjs";
 import { mountVariantPanel } from "/shared/js/variant-panel.mjs";
 import { weaponHit, againstMob, hitsToKill, levelScale } from "/formulas/damage.mjs";
 import { playerHitChance, killOdds } from "/formulas/kill-odds.mjs";
@@ -135,27 +136,7 @@ function reqLine(it) {
   return html`<p class=${"small " + (known ? "muted" : "neg")} title=${known ? "Requirements from the hub (meowdb card / cozy.markets)" : "The hub has not read this item's requirements yet: scan its card from the Wiki Data page"}>Needs: ${[cell("level", "Lv"), cell("str", "STR"), cell("dex", "DEX"), cell("int", "INT"), cell("luk", "LUK"), cell("fame", "Fame")].join(" · ")}</p>`;
 }
 let SPLIT_MSG = "", SPLIT_T = 0;   // the split button's answer, kept while the page redraws
-function makeCanWear() {
-  const c = charOf();
-  const cache = new WeakMap();    // totals of one state (the planner asks about hundreds of pieces for the same state)
-  const totalsOf = (st) => { let t = cache.get(st); if (!t) { const b = computeBuild(D.kb, st); t = { str: b.str, dex: b.dex, luk: b.luk, int: c.baseInt + b.gear.int }; cache.set(st, t); } return t; };
-  return (it, slot, st = S) => {
-    if (it.level != null && it.level > c.level) return false;
-    // class: gear for your own class or for any class (a hat, a work glove); never another class's (a Warrior's gloves)
-    { const j = String(it.job ?? "").toLowerCase(), pj = S.pieceJob || "usable"; if (j && pj !== "all") { const mine = String(D.kb.character.job || "Thief").toLowerCase(), ok = pj === "usable" ? (j === "any" || j === "all" || j.includes(mine)) : (j === "any" || j.includes(String(pj).toLowerCase())); if (!ok) return false; } }
-    if (!genderOk(it.gender)) return false;          // a female-only top is never suggested to a male character
-    const totals = totalsOf(st), eq = st.equips || {};
-    const baseOf = (sl, k) => { const w = itemById(D.kb, eq[sl]?.item); return eq[sl]?.item ? (eq[sl].override?.base?.[k] ?? w?.base?.[k] ?? 0) : 0; };
-    // pieces that come off when this one goes on: an overall replaces top and bottom, a top or bottom replaces the overall
-    const off = slot === "overall" ? ["top", "bottom"] : slot === "top" || slot === "bottom" ? ["overall"] : [];
-    const t = Object.fromEntries(Object.keys(totals).map((k) => [k, totals[k] - baseOf(slot, k) - off.reduce((a, o) => a + baseOf(o, k), 0)]));   // gear without this slot and what it replaces
-    const need = it.req || {};
-    for (const k of ["str", "dex", "luk", "int"]) if ((need[k] || 0) > t[k]) return false;
-    const after = Object.fromEntries(Object.keys(t).map((k) => [k, t[k] + (it.base?.[k] || 0)]));
-    for (const [sl, e] of Object.entries(eq)) { if (sl === slot || off.includes(sl)) continue; const w = itemById(D.kb, e.item); const r = w?.req || {}; for (const k of ["str", "dex", "luk", "int"]) if ((r[k] || 0) > after[k] - baseOf(sl, k)) return false; }
-    return true;
-  };
-}
+function makeCanWear() { return makeWear(D.kb, { char: charOf(), pieceJob: S.pieceJob || "usable", gender: getGender() }, S); }
 function starPiece(s) {
   return { id: s.id, slot: "stars", name: s.name + " stars", level: null, job: "Any", always: true, pin: true, rank: s.watk ?? 0, price: starPrice(s), icon: iconUrl(s.icon_url), stats: [s.watk != null ? { label: "W.ATK", value: "+" + s.watk, tone: "good" } : { label: "W.ATK", value: "?" }, ...(s.per_set ? [{ label: "per set", value: String(s.per_set) }] : []), ...(s.per_set && starPrice(s) ? [{ label: "meso per star", value: meso(Math.round(starPrice(s) / s.per_set)) }] : []), ...(starPrice(s) ? [{ label: "per set price", value: meso(starPrice(s)) }] : [])] };
 }
@@ -465,7 +446,7 @@ function renderBuildNow() {
       const run = () => {
         if (!$("#planner")) return;
         loading.start("Working out the plans"); loading.step("Comparing upgrades", 0.3);
-        planTimer = setTimeout(() => renderPlanner($("#planner"), { kb: D.kb, S, suggestUpgrades, computeBuild, canWear, itemById, iconUrl, save, after: () => { PLAN.nodes = [...($("#planner")?.childNodes || [])]; PLAN.onclick = $("#planner")?.onclick; } })
+        planTimer = setTimeout(() => renderPlanner($("#planner"), { kb: D.kb, S, char: charOf(), gender: getGender(), suggestUpgrades, computeBuild, canWear, itemById, iconUrl, save, after: () => { PLAN.nodes = [...($("#planner")?.childNodes || [])]; PLAN.onclick = $("#planner")?.onclick; } })
           .then(() => { PLAN.sig = sig; PLAN.nodes = [...($("#planner")?.childNodes || [])]; PLAN.onclick = $("#planner")?.onclick; }).catch((e) => console.error(e)).finally(() => loading.done()), 60);
       };
       $("#plan-go")?.addEventListener("click", () => { $("#plan-go").disabled = true; $("#plan-go").textContent = "Building…"; run(); });
@@ -678,7 +659,7 @@ async function main() {
     track("skill build", ensureSkillBuild()),
     track("looks catalogue", hub("/api/looks-catalog", { ttl: 300000 }).catch(() => null)),
     track("looks list", fetch("/data/knowledge/looks.json").then((r) => r.json()).catch(() => null)),
-    track("items and prices", loading.track(loadAll(), "Reading items and prices").then((v) => ({ ok: v }), (e) => ({ err: e }))),
+    track("items and prices", loadAll().then((v) => ({ ok: v }), (e) => ({ err: e }))),
   ]);
   if (buffs) BUFFS = buffs.buffs || [];
   if (catalog) CATALOG = catalog;
@@ -729,7 +710,7 @@ async function main() {
   const SCROLL_STATS = ["watk", "luk", "dex", "critRate", "critDmg", "speed", "jump", "acc"];
   const scrollIdsFor = async (itemIds) => {
     const set = new Set(itemIds), slots = new Set((await equipList()).filter((h) => set.has(h.id)).map((h) => String(h.site_sub || h.category || "").toLowerCase()));
-    const sc = (await hub("/api/items?category=Scrolls&limit=500", { ttl: 60000 })).items || [], byName = new Map(sc.map((h) => [norm(h.name), h.id])), out = Object.assign([], { names: [] });
+    const sc = (await hub("/api/items?category=Scrolls&limit=500&fields=id,name,usual", { ttl: 60000 })).items || [], byName = new Map(sc.map((h) => [norm(h.name), h.id])), out = Object.assign([], { names: [] });
     for (const slot of slots) for (const [stat, fam] of Object.entries(FAMILY[slot] || {})) if (SCROLL_STATS.includes(stat)) for (const t of CAT_TIERS) { const nm = `${fam} Scroll: ${t.label}`, id = byName.get(norm(nm)); if (id) out.push(id); else out.names.push(nm); }
     return out;
   };

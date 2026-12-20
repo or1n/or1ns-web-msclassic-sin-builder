@@ -2,66 +2,39 @@
 // Greedy by damage per meso from your current build; every step is a real item swap or scroll with its price and source.
 import { fmt, meso, pct } from "./ui.mjs";
 import { html, svg, draw, fresh, sty } from "../../../../../shared/js/view.mjs";
+import { skeletonTable, errorBanner } from "../../../../../shared/js/data-states.mjs";
 import { tileView } from "../../../../../shared/js/parts.mjs";
-import { suggestUpgradesAsync, cloneState, RESALE, scrollEffect, slotsLeft } from "/formulas/sin/build.mjs";
-import { optimizeBuild, cheapestFor } from "/formulas/sin/optimize.mjs";
+import { scrollEffect, slotsLeft } from "/formulas/sin/build.mjs";
+import { hubUrl } from "../../../../../shared/js/hub.mjs";
 import { listingInfoView } from "../../../../../shared/js/listing-info.mjs";
 
-const clone = cloneState;
-const yieldMain = () => (globalThis.scheduler?.yield ? globalThis.scheduler.yield() : new Promise((r) => setTimeout(r, 0)));
-/** Gives the page back to the browser about every 8 ms of work, and stops a run that a newer one has replaced. */
-function pacer(isStale) { let last = performance.now(); return () => { if (isStale()) throw new Error("replaced"); if (performance.now() - last > 8) { return yieldMain().then(() => { last = performance.now(); if (isStale()) throw new Error("replaced"); }); } return null; }; }
-
-/** planFor, but it never holds the page for long. */
 const bare = (_title, body, o = {}) => html`${o.sub ? html`<p class="small muted">${o.sub}</p>` : ""}${body}`;   // inside the "Budget and builder" tile: no tile of its own
-export async function planForAsync({ kb, state, budget, computeBuild, canWear, maxSteps = 30, pace }) {
-  const start = computeBuild(kb, state);
-  let cur = clone(state), spent = start.cost.total;
-  const steps = [];
-  for (let i = 0; i < maxSteps; i++) {
-    const left = budget - spent;
-    if (left <= 0) break;
-    const { suggestions } = await suggestUpgradesAsync(kb, cur, { budgetLeft: left, limit: 1, canWear }, pace);
-    const top = suggestions[0];
-    if (!top) break;
-    steps.push({ label: top.label, cost: top.cost, gain: top.gain, kind: top.kind, slot: top.slot, item: top.item, star: top.star, stat: top.stat, tier: top.tier, count: top.count, scrollName: top.scrollName, buys: top.buys, deltas: top.deltas });
-    spent += top.cost;
-    cur = top.next;
-  }
-  const end = computeBuild(kb, cur);
-  return { budget, start, end, steps, spent, state: cur };
-}
 let RUN = 0;
 /** What the hub measured from real sales: a sale pays about this share of the asked price. Used when you sell gear you replace. */
-let SHARE_LOADED = false;
+let SHARE = null, SHARE_LOADED = false;
 async function loadResaleShare() {
   if (SHARE_LOADED) return; SHARE_LOADED = true;
-  try { const r = await fetch("/api/market-calibration"); if (r.ok) { const c = await r.json(); const v = c?.priors?._all; if (v > 0.3 && v <= 1) RESALE.share = v; } } catch { /* hub off: resale stays at the asked price less the fee */ }
+  try { const r = await fetch("/api/market-calibration"); if (r.ok) { const c = await r.json(); const v = c?.priors?._all; if (v > 0.3 && v <= 1) SHARE = v; } } catch { /* hub off: resale stays at the asked price less the fee */ }
 }
+let ABORT = null;
+/** The whole planner search is one request to the hub (POST /api/sin/plan); a newer run aborts the one in flight. */
+async function askHub(body) {
+  ABORT?.abort(); const ctl = ABORT = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), 60000);
+  try {
+    const r = await fetch(hubUrl("/api/sin/plan"), { method: "POST", signal: ctl.signal, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    if (!r.ok) { let d = ""; try { d = (await r.json()).error || ""; } catch { /* no body */ } throw new Error("the hub planner answered " + r.status + (d ? ": " + d : "")); }
+    return await r.json();
+  } finally { clearTimeout(timer); }
+}
+/** The cheapest build that reaches an average damage (a presentation lookup on the frontier the hub sent). */
+const cheapestFor = (frontier, targetAvg) => frontier.find((f) => f.avg >= targetAvg) || null;
 const scrollText = (p) => { const parts = Object.entries(p.scrolls || {}).filter(([, n]) => n > 0).map(([t, n]) => `${n}× ${t}${p.scrollStat ? " " + p.scrollStat : ""}`); return parts.join(", "); };
 let ALLWAYS = [];
 const DELTA_LABELS = [["watk", "W.ATK", 0], ["luk", "LUK", 0], ["dex", "DEX", 0], ["str", "STR", 0], ["critRate", "crit", 1], ["critDmg", "crit DMG", 1]];
 /** What a step changes: +12 W.ATK, +3 LUK, +4% crit ... */
 export const deltaText = (d) => (d ? DELTA_LABELS.filter(([k]) => Math.abs(d[k] || 0) > 1e-9).map(([k, l, pc]) => `${d[k] > 0 ? "+" : ""}${pc ? Math.round(d[k] * 1000) / 10 + "%" : Math.round(d[k] * 10) / 10} ${l}`).join(", ") : "");
 
-/** Plan: keep taking the best affordable upgrade until the budget is spent. */
-export function planFor({ kb, state, budget, suggestUpgrades, computeBuild, canWear, maxSteps = 30 }) {
-  const start = computeBuild(kb, state);
-  let cur = clone(state), spent = start.cost.total;
-  const steps = [];
-  for (let i = 0; i < maxSteps; i++) {
-    const left = budget - spent;
-    if (left <= 0) break;
-    const { suggestions } = suggestUpgrades(kb, cur, { budgetLeft: left, limit: 1, canWear });
-    const top = suggestions[0];
-    if (!top) break;
-    steps.push({ label: top.label, cost: top.cost, gain: top.gain, kind: top.kind, slot: top.slot, item: top.item, star: top.star, stat: top.stat, tier: top.tier, count: top.count, scrollName: top.scrollName, buys: top.buys, deltas: top.deltas });
-    spent += top.cost;
-    cur = top.next;
-  }
-  const end = computeBuild(kb, cur);
-  return { budget, start, end, steps, spent, state: cur };
-}
 
 /** "How to get it" for one step, with the real price and where it comes from. */
 export function howTo(kb, step, itemById) {
@@ -140,24 +113,26 @@ const num0 = (v) => (Number.isFinite(v) ? v : 0);
 const itemOf = (kb, e) => kb.items.find((i) => i.id === e?.item);
 
 export async function renderPlanner(host, ctx) {
-  const { kb, S, computeBuild, canWear, itemById, iconUrl } = ctx;
-  const my = ++RUN, pace = pacer(() => my !== RUN);
+  const { kb, S, computeBuild, itemById, iconUrl } = ctx;
+  const my = ++RUN;
   await loadResaleShare();
   const base = computeBuild(kb, S);
   // Two ways to pick the budgets: every budget from 1M to 100M at once (no need to set one), or 0.5x to 5x of the budget you set.
   const sweep = (S.planMode || "sweep") === "sweep";
   const SWEEP = [1, 2, 3, 4, 5, 7.5, 10, 15, 20, 25, 30, 40, 50, 60, 75, 100].map((m) => m * 1e6);
   const budgets = sweep ? SWEEP.map((b) => ({ m: b / (S.budget || 1), label: meso(b), budget: b })) : [0.5, 1, 2, 3, 5].map((m) => ({ m, label: m + "×", budget: S.budget * m }));
-  const N = sweep ? 0 : 8, total = budgets.length + N;
-  let done = 0;
-  const progress = () => { fresh(bare("", html`<p class="empty">Calculating plans… ${done} of ${total}</p><progress max=${total} .value=${done} ${sty("width:100%")}></progress>`), host); };
-  progress();
+  const N = sweep ? 0 : 8;
+  fresh(bare("", html`<p class="empty">The hub is working out every plan for this character…</p>${skeletonTable({ rows: 6, cols: 5, label: "Calculating plans" })}`), host);
   const plans = [{ m: 0, label: "Now", budget: base.cost.total, end: base, state: S, steps: [], spent: base.cost.total }];
   const pts = [];
+  const optBudget = S.budget > 0 ? S.budget : Math.max(base.cost.total, 1e6);
+  let R;
   try {
-    for (const b of budgets) { const p = await planForAsync({ kb, state: S, budget: b.budget, computeBuild, canWear, pace }); plans.push({ ...b, ...p }); if (sweep) pts.push({ budget: b.budget, avg: p.end.avg }); done++; progress(); }
-    for (let i = 1; i <= N; i++) { const bud = (S.budget * 5 * i) / N; const p = await planForAsync({ kb, state: S, budget: bud, computeBuild, canWear, maxSteps: 40, pace }); pts.push({ budget: bud, avg: p.end.avg }); done++; progress(); }
-  } catch (e) { if (e.message === "replaced") return; throw e; }
+    R = await askHub({ kb, state: S, char: ctx.char, gender: ctx.gender, pieceJob: S.pieceJob || "usable", resaleShare: SHARE ?? undefined, budgets: budgets.map((x) => x.budget), extra: Array.from({ length: N }, (_, i) => (S.budget * 5 * (i + 1)) / N), ways: true, optimizeBudget: optBudget });
+  } catch (e) { if (e.name === "AbortError" && my !== RUN) return; fresh(bare("", errorBanner({ message: "The hub could not work out the plans", error: e })), host); return; }
+  if (my !== RUN) return;
+  budgets.forEach((bd, i) => { const p = R.plans[i]; plans.push({ ...bd, ...p }); if (sweep) pts.push({ budget: bd.budget, avg: p.end.avg }); });
+  for (const p of R.points) pts.push(p);
   // attack: what each budget adds to your weapon attack, as a number, as a percentage, and what one point of it costs
   const atk = (p) => { const gain = num0(p.end.watk) - num0(base.watk), spent = Math.max(0, num0(p.spent ?? p.end.cost?.total) - num0(base.cost.total)); return { gain, pct: base.watk ? gain / base.watk : null, per: gain > 0 ? spent / gain : null }; };
   const cellOf = (p, slot) => {
@@ -195,7 +170,7 @@ export async function renderPlanner(host, ctx) {
   // replace or scroll, slot by slot: the best swap and the best extra scroll for each slot within your budget, side by side
   let bySlot = [];
   try {
-    const all = (await suggestUpgradesAsync(kb, S, { budgetLeft: Math.max(0, S.budget - base.cost.total) || S.budget, limit: 2000, canWear: ctx.canWear }, pace)).suggestions;
+    const all = R.ways;
     // every slot gets a row, also when nothing fits the budget there (so you see why it is missing)
     for (const [slot, label] of SLOTS) { if (slot === "overall" && !S.equips?.overall) continue; if ((slot === "top" || slot === "bottom") && S.equips?.overall) continue; const mine = all.filter((x) => (x.kind === "stars" ? "stars" : x.slot) === slot); const swap = mine.find((x) => x.kind === "item" || x.kind === "stars"), scr = mine.find((x) => x.kind === "scroll"), combo = mine.find((x) => x.kind === "combo"); bySlot.push({ label, swap, scr, combo, none: !(swap || scr || combo) }); }
     ALLWAYS = all;
@@ -210,9 +185,9 @@ export async function renderPlanner(host, ctx) {
   }
   // the whole build searched at once: the most damage for your budget, and the cheapest way to each damage level
   try {
-    await new Promise((r) => setTimeout(r, 0));
-    const budget = S.budget > 0 ? S.budget : Math.max(base.cost.total, 1e6);
-    const res = optimizeBuild(kb, S, { budget, canWear: ctx.canWear });
+
+    const budget = optBudget;
+    const res = R.optimize;
     if (res.best) {
       const b = res.best, gainPct = res.current.avg ? b.avg / res.current.avg - 1 : null;
       const slotName = (p) => SLOTS.find(([k]) => k === p.slot)?.[1] || p.slot;
