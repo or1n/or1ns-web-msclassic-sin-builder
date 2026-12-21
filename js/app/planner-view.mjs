@@ -170,7 +170,7 @@ export async function renderPlanner(host, ctx) {
     const byValue = [...ALLWAYS].sort((a, b) => b.perMillion - a.perMillion).slice(0, 25), byGain = [...ALLWAYS].sort((a, b) => b.gain - a.gain).slice(0, 25);
     parts.push(tileView("Every way to add damage", html`<p class="small muted">${ALLWAYS.length} ways checked for this character: swapping every piece the market lists (clean, pre-scrolled and finished, from the last 6 hours), one more scroll, using up all open slots, buying a piece and scrolling it to the end, and star sets. Costs are expected values: a failed scroll still costs its price and burns its slot. Every row is worked out with the character you filled in (W.ATK, LUK, DEX, STR, crit rate, crit damage, attack power).</p>
       <h4>Most damage per meso</h4><div class="table-wrap"><table class="sort-table">${head}<tbody>${rankRows(byValue)}</tbody></table></div>
-      <h4>Most damage in total (within your budget)</h4><div class="table-wrap"><table class="sort-table">${head}<tbody>${rankRows(byGain)}</tbody></table></div>`));
+      <h4>Most damage in total (within your budget)</h4><div class="table-wrap"><table class="sort-table">${head}<tbody>${rankRows(byGain)}</tbody></table></div>`, { sub: "Slot by slot, at market prices" }));
     show();
   }
   host.onclick = (e) => {

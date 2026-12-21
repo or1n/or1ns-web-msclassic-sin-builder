@@ -84,7 +84,7 @@ function renderBuildNow() {
     <section class="tile-surface" id="bargains-tile" aria-labelledby="bargains-h"><header class="tile__head"><h2 class="tile__title" id="bargains-h">Bargain finder</h2><p class="tile__sub">The cheapest thief gear by one stat in the hub's saved listings, with what each would do to your damage</p></header><div id="bargains" class="tile__body"></div></section>
     ${tileView("Budget and builder", budgetBody, { sub: `items ${meso(b.cost.items)} · scrolls ${meso(b.cost.scrolls)} · stars ${meso(b.cost.stars)}. The plan below spends it.` })}
 
-    <details id="ways-box" class="more tile-surface pad" ?open=${!!S.waysOpen}><summary><h2 class="tile__title" ${sty("display:inline;font:inherit")}>Every way to add damage, slot by slot (market prices)</h2></summary><div id="ways"></div></details>
+    <details id="ways-box" class="more tile-surface pad" data-title="Every way to add damage" data-sub="Slot by slot, at market prices" ?open=${!!S.waysOpen}><summary><h2 class="tile__title" ${sty("display:inline;font:inherit")}>Every way to add damage</h2></summary><div id="ways"></div></details>
 `, host);
   { const m = $("#split-msg"); if (m) m.textContent = SPLIT_MSG; }   // set by hand later: a plain text box, not a lit part
   host.querySelector(".build-top")?.after(POOL_PANEL); POOL_PANEL.after(MOB_PANEL); MOBPICK.refresh();
