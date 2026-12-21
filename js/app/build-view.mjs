@@ -65,6 +65,7 @@ function renderBuildNow() {
         <div class="cluster">${[1000, 5000, 10000, 25000, 50000, 100000].map((k) => html`<button type="button" class="btn btn--sm bud-q" data-k=${k}>${k >= 1000 ? k / 1000 + "M" : k + "K"}</button>`)}</div></div><div id="planner" class="planner"></div>`;
   fresh(html`<section class="tile-surface build-top" aria-label="Pieces, equipment, character and stats">
       <header class="tile__head"><h2 class="tile__title">Character builder</h2><p class="tile__sub">Equips, item stats, equip inventory and character</p></header>
+      <div class="tile__body build-top__body">
       <div class="build-top__tools">${presetBar()}</div>
 
       <div class="build-top__grid">
@@ -79,7 +80,7 @@ function renderBuildNow() {
         <div class="cols-4 cols-4--buffs"><div id="buff-col-a" class="buff-col">${bc.a}</div><div id="buff-col-b" class="buff-col">${bc.b}</div></div>
         <div id="buff-clash" class="small text-warn">${bc.clash}</div>
         <button id="auto-split" class="btn btn--sm" type="button" title="Advice only, nothing is changed: the DEX needed to wear the claw and clothes, every other point in LUK, and how many AP Resets moving there takes">Best LUK / DEX split (advice)</button><span id="split-msg" class="small" role="status" aria-live="polite"></span>
-      </div></section>
+      </div></div></section>
     <section class="tile-surface" id="bargains-tile" aria-labelledby="bargains-h"><header class="tile__head"><h2 class="tile__title" id="bargains-h">Bargain finder</h2><p class="tile__sub">The cheapest thief gear by one stat in the hub's saved listings, with what each would do to your damage</p></header><div id="bargains" class="tile__body"></div></section>
     ${tileView("Budget and builder", budgetBody, { sub: `items ${meso(b.cost.items)} · scrolls ${meso(b.cost.scrolls)} · stars ${meso(b.cost.stars)}. The plan below spends it.` })}
 

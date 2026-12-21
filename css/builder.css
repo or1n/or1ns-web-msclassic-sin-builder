@@ -56,7 +56,8 @@
 .bdetail { margin-top: var(--space-3); padding: var(--space-3); border: var(--border-w) dashed var(--border); border-radius: var(--radius, 8px); }
 
 /* Build, top to bottom: one rectangle (all pieces · equipment · selected piece · character · stats), then buffs + damage in two columns, then the budget, then the builder. */
-.build-top { display: grid; gap: var(--space-3); padding: var(--space-3); }
+.build-top { min-width: 0; }   /* the frame and the orange head are the section's own, like every other section; the content sits in the body */
+.build-top__body { display: grid; gap: var(--space-3); min-width: 0; }
 .build-top__grid { display: grid; gap: var(--space-3); align-items: start;
   grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1fr);   /* columns never depend on what is inside */
   grid-template-areas: "all worn char" "edit worn char";
