@@ -32,12 +32,13 @@ export function damageTiles(b, c) {
 
 // Many handlers call save(); renderBuild() in one go: draw once per frame instead of once per call.
 // "Items to scan": its own block, kept across redraws and placed right under the Character builder (movable like every block)
-export const POOL_PANEL = Object.assign(document.createElement("details"), { id: "scan-pool-panel", className: "tile-surface", open: true });
-render(html`<summary class="tile__head"><div><h2 class="tile__title">Items to scan</h2><p class="tile__sub" id="scan-pool-sum">pick the items "Get new prices" reads</p></div></summary><div class="tile__body" id="scan-pool"></div>`, POOL_PANEL);
+export const POOL_PANEL = Object.assign(document.createElement("details"), { id: "scan-pool-panel", className: "tile-surface", open: true });   // open natively always: the shared chevron (collapse.mjs) owns open/closed and remembers it
+render(html`<summary class="tile__head"><div><h2 class="tile__title">Items to scan</h2><p class="tile__sub" id="scan-pool-sum">pick the items "Get new prices" reads</p></div></summary><div class="tile__body" id="scan-pool"><p class="small muted" role="status">Reading the item list from the hub...</p></div>`, POOL_PANEL);
 export const poolEl = (sel) => POOL_PANEL.querySelector(sel);
 // "Where you train": pick the map, then the monster; its level, W.DEF, HP and avoid fill the damage tiles, and every monster on the map shows your hit chance and how many casts it takes
-export const MOB_PANEL = Object.assign(document.createElement("details"), { id: "mob-panel", className: "tile-surface", open: false });
-render(html`<summary class="tile__head"><div><h2 class="tile__title">Where you train</h2><p class="tile__sub" id="mob-sum">choose the map and the monster: hit chance, defence and casts to kill</p></div></summary><div class="tile__body" id="mob-pick"></div>`, MOB_PANEL);
+export const MOB_PANEL = Object.assign(document.createElement("details"), { id: "mob-panel", className: "tile-surface", open: true });
+MOB_PANEL.setAttribute("data-closed", "");   // closed until the user opens it (the shared chevron keeps the choice); natively open so the content is never stuck hidden
+render(html`<summary class="tile__head"><div><h2 class="tile__title">Where you train</h2><p class="tile__sub" id="mob-sum">choose the map and the monster: hit chance, defence and casts to kill</p></div></summary><div class="tile__body" id="mob-pick"><p class="small muted" role="status">Reading the maps and monsters...</p></div>`, MOB_PANEL);
 /** The newest answer of POST /api/sin/state: every number the build view draws (the maths runs on the hub). */
 export let MODEL = /** @type {any} */ (null);
 /** The state the hub works from (declared parts only); want asks for the extra parts of the answer. */

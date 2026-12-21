@@ -112,9 +112,6 @@ export async function main() {
     let stars = []; try { stars = ((await hubAll("/api/items?site_sub=Throwing%20Star&limit=500", { ttl: 60000 })).items || []).filter((h) => h.site_sub === "Throwing Star" && !have.has(h.id)); } catch { /* hub older */ }
     return [...eq.map((h) => (h.site_sub === "Throwing Star" ? { ...h, category: "Throwing Star" } : h)), ...stars.map((h) => ({ ...h, category: "Throwing Star" }))]; })());
   const poolSum = (ids) => { const el = poolEl("#scan-pool-sum"); if (el) el.textContent = ids.length ? `${ids.length} picked: "Get new prices" reads these and their scrolls` : `nothing picked: click items below, "Get new prices" reads only those`; };
-  const panel = POOL_PANEL;
-  try { if (localStorage.getItem("sin-builder.scanPoolOpen") === "0") panel?.removeAttribute("open"); } catch { /* blocked */ }
-  panel?.addEventListener("toggle", () => { try { localStorage.setItem("sin-builder.scanPoolOpen", panel.open ? "1" : "0"); } catch { /* blocked */ } });
   // the item's default stats in one line (cozy.markets' numbers first, else meowdb's): "7 slots · W.ATK 29 · Crit 1"
   const STAT_KEYS = [["Slots", "slots", "upgrade_slots"], ["W.ATK", "watk", "w_atk"], ["M.ATK", "matk", "m_atk"], ["STR", "str"], ["DEX", "dex"], ["INT", "int"], ["LUK", "luk"],
     ["Crit", "critRate", "crit"], ["Crit dmg", "critDamage", "cdmg"], ["ACC", "acc"], ["AVOID", "avoid"], ["Speed", "speed"], ["Jump", "jump"], ["HP", "hp"], ["MP", "mp"], ["W.DEF", "wdef", "w_def"], ["M.DEF", "mdef", "m_def"]];
@@ -143,7 +140,7 @@ export async function main() {
     return out;
   };
   const bar = mountSourceBar($("#source-bar"), { label: "Prices", source: { name: "cozy.markets", url: "https://cozy.markets/items?cat=Equip" },
-    job: async () => { const ids = await scanIds(); if (!ids.length) { POOL_PANEL.open = true; POOL_PANEL.scrollIntoView({ behavior: "smooth" }); throw new Error("Nothing picked: click the items to scan in \"Items to scan\" first."); } const sc = await scrollIdsFor(ids); return { kind: "items-scan", params: { ids: [...new Set([...ids, ...sc])], names: [...new Set(sc.names)], url: "https://cozy.markets/items?cat=Equip" } }; },   /* names: scrolls the hub does not know yet; the extension finds them with the site search */
+    job: async () => { const ids = await scanIds(); if (!ids.length) { if (POOL_PANEL.classList.contains("is-collapsed")) /** @type {HTMLElement|null} */ (POOL_PANEL.querySelector(".tile__toggle"))?.click(); POOL_PANEL.scrollIntoView({ behavior: "smooth" }); throw new Error("Nothing picked: click the items to scan in \"Items to scan\" first."); } const sc = await scrollIdsFor(ids); return { kind: "items-scan", params: { ids: [...new Set([...ids, ...sc])], names: [...new Set(sc.names)], url: "https://cozy.markets/items?cat=Equip" } }; },   /* names: scrolls the hub does not know yet; the extension finds them with the site search */
     // the count and time: the items "Get new prices" will read (the picked ones, else the default set), their newest scan
     load: async () => { const ids = new Set(await scanIds()), eq = (await equipList()).filter((h) => ids.has(h.id));
       return { capturedAt: eq.map((h) => h.last_scanned).filter(Boolean).sort().pop() || null, count: eq.length }; }, getLabel: "Get new prices",

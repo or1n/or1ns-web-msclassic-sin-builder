@@ -1,6 +1,5 @@
 /* Thief Planner: only planner-specific rules. Tiles, form grids, editable rows, slot grids, tables, tabs,
    buttons and the MapleStory theme come from ../../shared (see shared/UI-DATABASE.md). */
-:root { --frame-max: 1280px; }
 body { margin: 0; padding: var(--space-3); }
 
 /* wide workbook tables scroll inside their tile, never the whole page (phone width) */
