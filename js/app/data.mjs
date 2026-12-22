@@ -118,14 +118,19 @@ export async function loadAll(log = () => {}) {
     const f = await getJson("/data/knowledge/stars.json");
     for (const x of f.stars) { const k = out.kb.stars.find((s) => s.id === x.id); if (!k) continue; if (x.watk != null && k.watk == null) { k.watk = x.watk; k.watk_source = "henesys.gg"; } if (x.per_set != null && !k.per_set) { k.per_set = x.per_set; k.per_set_source = "henesys.gg"; } }
   } catch { /* optional */ }
+  // the item-stat chunks do not depend on the scroll reads below: ask for them now, read the answers where they are used (side by side with the scroll reads)
+  const statChunks = []; { const its = out.kb.items.filter((i) => i.slot !== "pet" && i.name); for (let i = 0; i < its.length; i += 40) statChunks.push(its.slice(i, i + 40)); }
+  const statsP = Promise.all(statChunks.map((chunk) => hub(`/api/item-stats?names=${encodeURIComponent(chunk.map((x) => x.hubName || x.name).join("|"))}`, { ttl: 60000 }))); statsP.catch(() => null);
   // every scroll worth using (henesys.gg numbers, cozy.markets prices) and pre-scrolled variants of the items
   try {
     const facts = await getJson("/data/knowledge/scrolls.json").catch(() => null);
     const hubScrolls = (await hub("/api/items?category=Scrolls&limit=500&fields=id,name,usual", { ttl: 60000 })).items;
     performance.mark("sin:sc-list");
-    let market = null; try { market = await scrollMarket(hubScrolls); } catch { /* usual prices then */ }
+    // the market read and the NPC read are independent: side by side
+    const [marketR, npcR] = await Promise.allSettled([scrollMarket(hubScrolls), loadNpcPrices(getCitizen())]);
+    const market = marketR.status === "fulfilled" ? marketR.value : null;   /* usual prices then */
     performance.mark("sin:sc-market");
-    let npc = {}; try { npc = await loadNpcPrices(getCitizen()); } catch { /* no NPC shop data yet */ }
+    const npc = npcR.status === "fulfilled" ? npcR.value : {};   /* no NPC shop data yet */
     performance.mark("sin:sc-npc");
     out.scrollInputs = { hubScrolls, facts, market };
     buildScrollCatalog(out.kb, hubScrolls, facts, market, npc);
@@ -135,9 +140,9 @@ export async function loadAll(log = () => {}) {
   performance.mark("sin:scrolls");
   // every item shows every stat the hub knows for it (W.DEF, M.DEF, accuracy, avoid, speed, jump, HP, MP ...): the hub's clean stats win over the workbook's short list
   try {
-    const items = out.kb.items.filter((i) => i.slot !== "pet" && i.name), keys = ["watk", "matk", "luk", "dex", "str", "int", "wdef", "mdef", "acc", "avoid", "speed", "jump", "hp", "mp"];
-    const chunks = []; for (let i = 0; i < items.length; i += 40) chunks.push(items.slice(i, i + 40));
-    const answers = await Promise.all(chunks.map((chunk) => hub(`/api/item-stats?names=${encodeURIComponent(chunk.map((x) => x.hubName || x.name).join("|"))}`, { ttl: 60000 })));   // all chunks side by side
+    const keys = ["watk", "matk", "luk", "dex", "str", "int", "wdef", "mdef", "acc", "avoid", "speed", "jump", "hp", "mp"];
+    const chunks = statChunks;
+    const answers = await statsP;   // all chunks were asked side by side before the scroll reads
     for (const [ci, chunk] of chunks.entries()) {
       const r = answers[ci];
       for (const it of chunk) {
