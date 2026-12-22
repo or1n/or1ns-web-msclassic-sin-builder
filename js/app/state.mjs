@@ -9,6 +9,7 @@ import { hub, hubAll, GAME_SOURCE } from "../../../../../shared/js/hub.mjs";
 import { FAMILY, TIERS as CAT_TIERS, norm } from "../../../../../shared/js/scrolls-catalog.mjs";
 import { sinCalc, kbChanged, loadSkills, latency } from "./sin-api.mjs";
 import { html, fresh } from "/shared/js/view.mjs";
+import { errorBanner } from "/shared/js/data-states.mjs";
 import { tileView } from "/shared/js/parts.mjs";
 import { appPrefs } from "/shared/js/app-prefs.mjs";
 import { loadAll, itemById } from "./data.mjs";
@@ -100,7 +101,7 @@ export async function main() {
   D = loaded.ok;
   // an earlier version of the preset gave Dark Cleave a DEX +4 it does not have (its bonus is LUK): drop that leftover
   if (S.equips.gloves?.override?.base?.dex === 4) { delete S.equips.gloves.override; save(); }
-  if (!D.kb) { load0.done(); fresh(tileView("Cannot start", html`<p class="empty">The knowledge file is missing: ${D.notes.join("; ")}</p>`), $("#view-build")); return; }
+  if (!D.kb) { load0.done(); status("Could not start: the knowledge file is missing"); fresh(tileView("Cannot start", errorBanner({ message: "The knowledge file is missing", error: { message: D.notes.join("; ") }, onRetry: () => location.reload() })), $("#view-build")); return; }
   D.starsBase = JSON.parse(JSON.stringify(D.kb.stars));
   kbChanged(D.kb);
   status(D.hub.online ? "Hub connected." : "Hub is off: showing workbook data only.");

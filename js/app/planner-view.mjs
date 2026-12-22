@@ -2,6 +2,7 @@
 // Greedy by damage per meso from your current build; every step is a real item swap or scroll with its price and source.
 import { fmt, meso, pct } from "./ui.mjs";
 import { html, svg, draw, fresh, sty } from "../../../../../shared/js/view.mjs";
+import { itemIcon } from "../../../../../shared/js/item-icon.mjs";
 import { skeletonTable, errorBanner } from "../../../../../shared/js/data-states.mjs";
 import { tileView } from "../../../../../shared/js/parts.mjs";
 import { sinLatest } from "./sin-api.mjs";
@@ -110,7 +111,7 @@ export async function renderPlanner(host, ctx) {
     const one = (slot, tag) => {
       const c = cellOf(p, slot), was = cellOf(prev, slot), changed = ri > 0 && (c?.key !== was?.key);
       const cls = `bcell${changed ? " is-changed" : ""}${c ? "" : " is-empty"}`, label = `${p.label} ${slot}: ${c ? c.name : "nothing"}`;
-      const inner = c ? html`${c.icon ? html`<img class="item-icon" src=${c.icon} alt="">` : ""}<b>${c.name}</b>${c.extra ? html`<small>${c.extra}</small>` : ""}` : "—";
+      const inner = c ? html`${itemIcon({ icon_url: c.icon, name: c.name })}<b>${c.name}</b>${c.extra ? html`<small>${c.extra}</small>` : ""}` : "—";
       return tag === "td"
         ? html`<td class=${cls} data-row=${ri} data-slot=${slot} tabindex="0" role="button" aria-label=${label}>${inner}</td>`
         : html`<div class=${cls} data-row=${ri} data-slot=${slot} tabindex="0" role="button" aria-label=${label}>${inner}</div>`;
@@ -181,7 +182,7 @@ export async function renderPlanner(host, ctx) {
     const p = plans[Number(td.dataset.row)], slot = td.dataset.slot, c = cellOf(p, slot);
     const mine = p.steps.filter((s) => (s.kind === "stars" ? "stars" : s.slot) === slot);
     const it = slot !== "stars" ? itemById(kb, p.state.equips?.[slot]?.item) : null;
-    const lines = mine.length ? mine.map((s) => html`<li class="pstep"><span class="pstep__ico">${c?.icon ? html`<img class="item-icon" src=${c.icon} alt="">` : ""}</span><div class="pstep__main"><b>${s.label}</b><small>${howTo(kb, s, itemById)}</small></div><div class="pstep__nums"><span>${meso(s.cost)}</span><span class="pos">+${fmt(s.gain, 1)}</span></div></li>`) : html`<li class="small muted">${c ? "You already wear this piece: nothing to do for it at this budget." : "Nothing at this budget."}</li>`;
+    const lines = mine.length ? mine.map((s) => html`<li class="pstep"><span class="pstep__ico">${c ? itemIcon({ icon_url: c.icon, name: c.name }) : ""}</span><div class="pstep__main"><b>${s.label}</b><small>${howTo(kb, s, itemById)}</small></div><div class="pstep__nums"><span>${meso(s.cost)}</span><span class="pos">+${fmt(s.gain, 1)}</span></div></li>`) : html`<li class="small muted">${c ? "You already wear this piece: nothing to do for it at this budget." : "Nothing at this budget."}</li>`;
     $d(host.querySelector("#bdetail"), html`<h3>${c ? c.name : slot} · ${p.label} (${meso(p.budget)})</h3>${it ? html`<p class="small muted">${it.level != null ? "Level " + it.level + ". " : ""}${it.slots ? it.slots + " slots. " : ""}Price about ${meso(it.live?.usual ?? it.price)} (${it.live?.usual != null ? "cozy.markets usual price" : it.source || "workbook"}).</p>` : ""}${it?.listing ? html`<h4 class="small">Where to find it</h4>${listingInfoView(it.listing)}` : ""}<ol class="psteps">${lines}</ol>`);
     $d(host.querySelector("#bdiff"), gearDiffView(kb, S, p, { itemById, iconUrl, baseSlots: M0.slots }));
   };
@@ -200,7 +201,7 @@ export function gearDiffView(kb, S0, p, { itemById, iconUrl, baseSlots }) {
   for (const slot of slots) {
     const a = eff(S0.equips?.[slot], slot, baseSlots), b = eff(p.state?.equips?.[slot], slot, p.slots);
     if ((S0.equips?.[slot]?.item) === (p.state?.equips?.[slot]?.item) && JSON.stringify(S0.equips?.[slot]?.override || null) === JSON.stringify(p.state?.equips?.[slot]?.override || null) && JSON.stringify(S0.equips?.[slot]?.scrolls || {}) === JSON.stringify(p.state?.equips?.[slot]?.scrolls || {})) continue;
-    const ico = (x) => (x.it?.icon_url ? html`<img class="item-icon" src=${iconUrl ? iconUrl(x.it.icon_url) : x.it.icon_url} alt="">` : "");
+    const ico = (x) => (x.it ? itemIcon(x.it) : "");
     const keys = DIFF_STATS.filter(([k]) => (a.stats[k] ?? 0) !== (b.stats[k] ?? 0) || a.stats[k] != null || b.stats[k] != null);
     rows.push(html`<tr><th>${kb.slot_labels?.[slot] || slot}</th><td>${ico(a)} ${a.it?.name || "nothing"}</td><td>${ico(b)} ${b.it?.name || "nothing"}</td><td>${keys.map(([k, l], i) => { const x = a.stats[k] ?? 0, y = b.stats[k] ?? 0; const d = y - x; return html`${i ? html`<br>` : ""}${l} ${x}→${y}${d ? html` <b class=${d > 0 ? "pos" : "neg"}>${d > 0 ? "+" : ""}${fmt(d, 2)}</b>` : ""}`; })}</td></tr>`);
   }

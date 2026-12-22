@@ -2,6 +2,7 @@
 import { loadSkillBuild, skillBuildView } from "/shared/js/skill-build.mjs";
 import { fmt, meso, pct, statChips } from "./ui.mjs";
 import { html, nothing } from "/shared/js/view.mjs";
+import { itemIcon } from "/shared/js/item-icon.mjs";
 import { getGender } from "../../../../../shared/js/gender.mjs";
 import { BUFFS, D, S, SKILLS, charOf, iconUrl, starPrice } from "./state.mjs";
 import { MODEL, damageTiles } from "./preset-view.mjs";
@@ -100,7 +101,7 @@ export function buffCols() {
   const sel = S.buffs || {};
   const chosen = BUFF_GROUPS.map(([k]) => BUFFS.find((x) => String(x.id) === String(sel[k]))).filter(Boolean);
   const clash = []; for (const a of chosen) for (const b of chosen) if (a.id < b.id && (a.conflicts_with || []).some((n) => n.toLowerCase() === b.name.toLowerCase())) clash.push(`${a.name} and ${b.name}`);
-  const groups = BUFF_GROUPS.map(([k, label]) => { const opts = BUFFS.filter((x) => buffEffect(x, k)); if (!opts.length) return null; return html`<div class="field"><span class="field__label">${label}</span><div class="icon-toggles">${opts.map((x) => html`<button type="button" class="icon-toggle" data-buff=${k} data-id=${x.id} aria-pressed=${String(String(sel[k]) === String(x.id))} title=${`${x.name}: ${k === "wdef" ? "DEF" : label} +${buffEffect(x, k).value}${k === "critRate" || k === "critDmg" ? "%" : ""}${x.duration_min ? `, ${x.duration_min} min` : ""}`}>${x.icon_url ? html`<img src=${x.icon_url} alt=${x.name}>` : x.name.slice(0, 2)}</button>`)}</div></div>`; }).filter(Boolean);
+  const groups = BUFF_GROUPS.map(([k, label]) => { const opts = BUFFS.filter((x) => buffEffect(x, k)); if (!opts.length) return null; return html`<div class="field"><span class="field__label">${label}</span><div class="icon-toggles">${opts.map((x) => html`<button type="button" class="icon-toggle" data-buff=${k} data-id=${x.id} aria-pressed=${String(String(sel[k]) === String(x.id))} title=${`${x.name}: ${k === "wdef" ? "DEF" : label} +${buffEffect(x, k).value}${k === "critRate" || k === "critDmg" ? "%" : ""}${x.duration_min ? `, ${x.duration_min} min` : ""}`}>${x.icon_url ? itemIcon(x, { size: 28, alt: x.name }) : x.name.slice(0, 2)}</button>`)}</div></div>`; }).filter(Boolean);
   const half = Math.ceil(groups.length / 2);
   return { a: groups.slice(0, half), b: groups.slice(half), clash: clash.length ? `Cannot be used together: ${clash.join("; ")}.` : "" };
 }

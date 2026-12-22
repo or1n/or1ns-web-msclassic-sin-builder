@@ -15,6 +15,7 @@ import { $, D, HFC, S, save, sorts } from "./state.mjs";
 import { applyBuffs } from "./stat-view.mjs";
 import { stateBody } from "./preset-view.mjs";
 import { renderBuild } from "./build-view.mjs";
+import { getGender, genderOf, wearableRows } from "/shared/js/gender.mjs";
 
 // ---------- Market ----------
 export async function renderMarket() {
@@ -64,7 +65,8 @@ export async function renderMarket() {
       if (!(r.rows || []).length && S.hunt.within) { const old = await hub(`/api/hunt?${q(0)}`, { ttl: 0 }); if ((old.rows || []).length) { r = old; note = html`<p class="small text-warn">Nothing matching was listed in the last ${S.hunt.within} h. Showing the newest older listings instead (see “Listed”); “Get new prices” scans again.</p>`; } }
       if (!(r.rows || []).length) note = html`<p class="small neg">No saved listing matches at all. Scan the category first (“Get new prices”).</p>`;
       const NOT_THIEF = { claw: /^reef claw$/i };   // Reef Claw is not a thief claw: never a claw bargain
-      const rows = (r.rows || r.items || []).map((x) => ({ ...x, price: x.price ?? x.unit_price })).filter((x) => !NOT_THIEF[S.hunt.category.toLowerCase()]?.test(String(x.name).trim()));
+      const kbGender = (x) => D.kb.items.find((i) => i.hubId === x.item_id || i.live?.hubId === x.item_id)?.gender;   // when the row has no game id
+      const rows = wearableRows((r.rows || r.items || []).map((x) => ({ ...x, price: x.price ?? x.unit_price })), getGender(), (x) => genderOf(x.game_id) ?? kbGender(x)).filter((x) => !NOT_THIEF[S.hunt.category.toLowerCase()]?.test(String(x.name).trim()));
       const slotKey = S.hunt.category.toLowerCase();
       // what each listing would do to your average damage (every stat it shows counts, not only the hunted ones): worked out on the hub
       const asks = [];
