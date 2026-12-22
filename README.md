@@ -31,6 +31,12 @@ Sin Builder: the character builder with equips and prices. Character name and lo
 
 <img src="docs/screenshots/sin-builder.png" width="900" alt="Sin Builder">
 
+Wide screens: the same page at 2560 and 3840 wide.
+
+<img src="docs/screenshots/sin-builder-2560.png" width="900" alt="Sin Builder at 2560 wide">
+
+<img src="docs/screenshots/sin-builder-3840.png" width="900" alt="Sin Builder at 3840 wide">
+
 ## Features
 
 ### Equips
