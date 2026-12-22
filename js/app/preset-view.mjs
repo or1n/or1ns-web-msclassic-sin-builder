@@ -1,5 +1,9 @@
 // Sin Builder page: presets, scan panels, model and odds (split from main.mjs).
 import { sinLatest } from "./sin-api.mjs";
+import { cached } from "../../../../../shared/js/data-cache.mjs";
+import { hub } from "../../../../../shared/js/hub.mjs";
+import { lazySection } from "../../../../../shared/js/lazy-section.mjs";
+import { pagePrefetch } from "../../../../../shared/js/prefetch-queue.mjs";
 import { mountMapMobPicker } from "../../../../../shared/js/map-mob-picker.mjs";
 import { fmt } from "./ui.mjs";
 import { html, nothing, render } from "/shared/js/view.mjs";
@@ -33,12 +37,12 @@ export function damageTiles(b, c) {
 // Many handlers call save(); renderBuild() in one go: draw once per frame instead of once per call.
 // "Items to scan": its own block, kept across redraws and placed right under the Character builder (movable like every block)
 export const POOL_PANEL = Object.assign(document.createElement("details"), { id: "scan-pool-panel", className: "tile-surface", open: true });   // open natively always: the shared chevron (collapse.mjs) owns open/closed and remembers it
-render(html`<summary class="tile__head"><div><h2 class="tile__title">Items to scan</h2><p class="tile__sub" id="scan-pool-sum">pick the items "Get new prices" reads</p></div></summary><div class="tile__body" id="scan-pool"><p class="small muted" role="status">Reading the item list from the hub...</p></div>`, POOL_PANEL);
+render(html`<summary class="tile__head"><div><h2 class="tile__title">Items to scan</h2><p class="tile__sub" id="scan-pool-sum">pick the items "Get new prices" reads</p></div></summary><div class="tile__body"><div id="scan-pool-status" class="ui-lazy-status"></div><div id="scan-pool"></div></div>`, POOL_PANEL);
 export const poolEl = (sel) => POOL_PANEL.querySelector(sel);
 // "Where you train": pick the map, then the monster; its level, W.DEF, HP and avoid fill the damage tiles, and every monster on the map shows your hit chance and how many casts it takes
 export const MOB_PANEL = Object.assign(document.createElement("details"), { id: "mob-panel", className: "tile-surface", open: true });
 MOB_PANEL.setAttribute("data-closed", "");   // closed until the user opens it (the shared chevron keeps the choice); natively open so the content is never stuck hidden
-render(html`<summary class="tile__head"><div><h2 class="tile__title">Where you train</h2><p class="tile__sub" id="mob-sum">choose the map and the monster: hit chance, defence and casts to kill</p></div></summary><div class="tile__body" id="mob-pick"><p class="small muted" role="status">Reading the maps and monsters...</p></div>`, MOB_PANEL);
+render(html`<summary class="tile__head"><div><h2 class="tile__title">Where you train</h2><p class="tile__sub" id="mob-sum">choose the map and the monster: hit chance, defence and casts to kill</p></div></summary><div class="tile__body"><div id="mob-status" class="ui-lazy-status"></div><div id="mob-pick"></div></div>`, MOB_PANEL);
 /** The newest answer of POST /api/sin/state: every number the build view draws (the maths runs on the hub). */
 export let MODEL = /** @type {any} */ (null);
 /** The state the hub works from (declared parts only); want asks for the extra parts of the answer. */
@@ -78,7 +82,14 @@ async function fetchOdds() {
   MOBPICK.refresh();
 }
 const oddsPct = (x) => (x >= 0.995 ? "100%" : x < 0.005 ? "0%" : Math.round(x * 100) + "%");
-export const MOBPICK = mountMapMobPicker(MOB_PANEL.querySelector("#mob-pick"), {
+// Game maps and monsters are static: read through the shared stale-while-revalidate cache (data-cache.mjs; a new game-N version drops old shapes), kept in memory for the picker
+const GAME = new Map();
+const gameRead = (path) => GAME.has(path) ? Promise.resolve(GAME.get(path)) : cached("game:" + path, () => hub(path, { ttl: 0 }), { version: "game-1", ttl: 24 * 3600e3, onFresh: (d) => GAME.set(path, d) }).then((v) => { GAME.set(path, v); return v; });
+let picker = /** @type {any} */ (null);
+/** Redraws the monster picker once it exists (the section loads lazily); safe to call before. */
+export const MOBPICK = { refresh: () => picker?.refresh() };
+const mountMobPicker = (host) => { picker = mountMapMobPicker(host, {
+  read: gameRead,
   storeKey: "sin-builder.mobPick",
   selectedId: () => S.character?.mobId ?? null,
   onPick: (mob) => { S.character = { ...S.character, mobId: mob.id, mobLevel: mob.level, mobDef: mob.defense || 0, mobHp: mob.hp, mobAvoid: mob.avoid || 0 }; save(); renderBuild(); },
@@ -92,5 +103,15 @@ export const MOBPICK = mountMapMobPicker(MOB_PANEL.querySelector("#mob-pick"), {
       { label: "1 / 2 / 3 / 4+ casts", cell: m.casts.map(oddsPct).join(" · ") },
     ];
   },
-});
+}); };
+// "Where you train" is closed at the start: its data (map list, your saved map and its monsters) is read in idle time after the first paint, with a percentage on its loading line
+lazySection({ section: MOB_PANEL, status: /** @type {HTMLElement} */ (MOB_PANEL.querySelector("#mob-status")), host: /** @type {HTMLElement} */ (MOB_PANEL.querySelector("#mob-pick")), id: "mob-picker", prefetch: "idle", queue: pagePrefetch(),
+  load: async ({ progress }) => {
+    progress(0.05, "Reading the map list"); await gameRead("/api/game/maps?limit=1000");
+    let saved = 0; try { saved = JSON.parse(localStorage.getItem("sin-builder.mobPick") || "{}").mapId || 0; } catch { /* none */ }
+    if (saved) { progress(0.4, "Reading your map"); const m = await gameRead(`/api/game/maps/${saved}`).catch(() => null), mobs = m?.mobs || []; let n = 0;
+      await Promise.all(mobs.map((x) => gameRead(`/api/game/mobs/${x.id}`).catch(() => null).then(() => progress(0.4 + 0.6 * (++n / mobs.length), `Reading monsters (${n} of ${mobs.length})`)))); }
+    return true;
+  },
+  render: (_, host) => { mountMobPicker(host); MOBPICK.refresh(); } });
 // A stat typed in the character's stat window: only the stat window, the item stats and the plan's "out of date" note are redrawn, never the whole view.

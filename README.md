@@ -155,3 +155,5 @@ Open source, and no credit is taken for any dataset. What the game client does n
 
 ## Rules for changes
 Sections, front end, back end, database and safety follow [`shared/UI-RULES.md`](../../../shared/UI-RULES.md); this app's own rules are in its `AGENTS.md`.
+
+Startup and loading: the page is usable in about 1 to 2 seconds; "Items to scan" and "Where you train" load in the background and from a cache, with a percentage and time left, and the pre-scrolled item prices arrive after first paint.

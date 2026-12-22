@@ -44,6 +44,10 @@ export async function loadAll(log = () => {}) {
   try { out.findings = await getJson("/data/workbook/assassin-findings.json"); } catch { /* optional */ }
   out.hub.online = await hubOnline();
   if (!out.hub.online || !out.kb) return out;
+  // ask everything that does not depend on an earlier answer at once; the reads below then find their answers waiting (the hub client shares one request per path)
+  performance.mark("sin:hub-online");
+  void [hubOverview(), hubSources(), hubAll("/api/items?limit=20000&fields=name,site_sub", { ttl: 60000 }), hubAll("/api/equip", { ttl: 60000 }), hubGameItems({ kind: "Eqp" }),
+    hub(`/api/items/lookup?names=${encodeURIComponent(PET_EQUIPS.join("|"))}`), hub("/api/items?category=Scrolls&limit=500&fields=id,name,usual", { ttl: 60000 })].map((p) => p.catch(() => null));
   try { out.hub.overview = await hubOverview(); } catch (e) { out.hub.error = e.message; }
   try { out.hub.sources = await hubSources(); } catch { /* optional */ }
   // live items per slot: attach prices and icons to the workbook's items, add the site's other items as choices.
@@ -108,6 +112,7 @@ export async function loadAll(log = () => {}) {
   for (const it of out.kb.items) { it.name = it.name.replace(/ +Lv[0-9]+/, ""); if (it.slot === "earring" && it.slots > 5) it.slots = 5; }   // the level is a separate parameter; earrings have 5 upgrade slots
   out.kb.stars = out.kb.stars.filter((x) => !UNRELEASED_STARS.has(x.id));
   for (const x of out.kb.stars) { const u = starIcon(x.id); if (u) x.icon_url = u; }
+  performance.mark("sin:stars");
   // stack sizes and attack from henesys.gg item pages
   try {
     const f = await getJson("/data/knowledge/stars.json");
@@ -117,17 +122,24 @@ export async function loadAll(log = () => {}) {
   try {
     const facts = await getJson("/data/knowledge/scrolls.json").catch(() => null);
     const hubScrolls = (await hub("/api/items?category=Scrolls&limit=500&fields=id,name,usual", { ttl: 60000 })).items;
+    performance.mark("sin:sc-list");
     let market = null; try { market = await scrollMarket(hubScrolls); } catch { /* usual prices then */ }
+    performance.mark("sin:sc-market");
     let npc = {}; try { npc = await loadNpcPrices(getCitizen()); } catch { /* no NPC shop data yet */ }
+    performance.mark("sin:sc-npc");
     out.scrollInputs = { hubScrolls, facts, market };
     buildScrollCatalog(out.kb, hubScrolls, facts, market, npc);
-    out.variants = await addVariants(out.kb);
+    // the pre-scrolled variants need one listings read per item: after the first paint (out.loadVariants, started by the page), never before it
+    out.loadVariants = async (onProgress) => { out.variants = await addVariants(out.kb, 60, onProgress); return out.variants; };
   } catch (e) { out.notes.push("scroll catalogue: " + e.message); }
+  performance.mark("sin:scrolls");
   // every item shows every stat the hub knows for it (W.DEF, M.DEF, accuracy, avoid, speed, jump, HP, MP ...): the hub's clean stats win over the workbook's short list
   try {
     const items = out.kb.items.filter((i) => i.slot !== "pet" && i.name), keys = ["watk", "matk", "luk", "dex", "str", "int", "wdef", "mdef", "acc", "avoid", "speed", "jump", "hp", "mp"];
-    for (let i = 0; i < items.length; i += 40) {
-      const chunk = items.slice(i, i + 40), r = await hub(`/api/item-stats?names=${encodeURIComponent(chunk.map((x) => x.hubName || x.name).join("|"))}`, { ttl: 60000 });
+    const chunks = []; for (let i = 0; i < items.length; i += 40) chunks.push(items.slice(i, i + 40));
+    const answers = await Promise.all(chunks.map((chunk) => hub(`/api/item-stats?names=${encodeURIComponent(chunk.map((x) => x.hubName || x.name).join("|"))}`, { ttl: 60000 })));   // all chunks side by side
+    for (const [ci, chunk] of chunks.entries()) {
+      const r = answers[ci];
       for (const it of chunk) {
         const st = r.stats?.[norm(it.hubName || it.name)] || r.stats?.[it.hubName || it.name] || Object.entries(r.stats || {}).find(([k]) => norm(k) === norm(it.hubName || it.name))?.[1];
         if (!st) continue;
@@ -139,6 +151,7 @@ export async function loadAll(log = () => {}) {
       }
     }
   } catch (e) { out.notes.push("item stats: " + e.message); }
+  performance.mark("sin:itemstats");
   // the game client (hub game tables, by game id): claw and star requirements, stats, the stat range of a clean claw, slots and icons
   try {
     // every equip in the game files (about 4,000, ~100 ms): the client's own numbers are the truth for base stats, ranges, slots and requirements
@@ -175,6 +188,7 @@ export async function loadAll(log = () => {}) {
     }
     out.game = true;
   } catch (e) { out.notes.push("game data: " + e.message); }
+  performance.mark("sin:game");
   // craft or buy
   try { out.craft = await loadCraft(hub); applyCraft(out.kb, out.craft, getCitizen().craft); } catch { /* no recipes yet */ }
   // live claw price tiers (Steel Slain by W.ATT, newest scan)

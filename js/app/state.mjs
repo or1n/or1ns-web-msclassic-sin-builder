@@ -2,6 +2,8 @@
 import { initShell } from "../../../../../shared/js/shell.mjs";
 import { addMathPanel, mathPanelView } from "/shared/js/math-logic.mjs";
 import { mountSourceBar } from "../../../../../shared/js/source-bar.mjs";
+import { lazySection } from "../../../../../shared/js/lazy-section.mjs";
+import { pagePrefetch } from "../../../../../shared/js/prefetch-queue.mjs";
 import { mountItemPool } from "../../../../../shared/js/item-pool.mjs";
 import { hub, hubAll, GAME_SOURCE } from "../../../../../shared/js/hub.mjs";
 import { FAMILY, TIERS as CAT_TIERS, norm } from "../../../../../shared/js/scrolls-catalog.mjs";
@@ -56,6 +58,7 @@ export const starPrice = (s) => s.live_price ?? s.price_per_set;
 
 export let SKILLS = {};   // the skill table from the hub (/api/sin/skills): names, maximum levels and what each level does, as text
 export async function main() {
+  performance.mark("sin:main");
   /** @type {any} */ (window).__appLoading = true;
   await initShell({ appId: "sin-builder", arrange: [{ at: "#view-build", flatten: [".build-mid", "#planner"], block: ".tile-surface" }], liveInputs: true, defaultNav: "left", defaultShape: "soft", footer: { about: "Plans gear, scrolls and stars for a level 50 Assassin. Your data stays on your computer.", sources: [
     { name: "cozy.markets", url: "https://cozy.markets/", used: "Item prices and listings", ageFrom: "cozy" },
@@ -66,11 +69,12 @@ export async function main() {
   status("Loading…"); loading.step("Reading your saved build", 0.45);
   const load0 = startLoad({ label: "Starting Sin Builder" });
   let got = 0, total = 1;
-  const track = (what, p) => { total++; return p.then((v) => { load0.step("Read " + what + " (" + (++got) + " of " + total + " requests)", got, total); return v; }); };
+  const track = (what, p) => { total++; return p.then((v) => { performance.mark("sin:got " + what); load0.step("Read " + what + " (" + (++got) + " of " + total + " requests)", got, total); return v; }); };
   load0.step("Asking the hub (0 of " + total + " requests)", 0, total);
   // one read of the hub's saved build serves both uses: first visit in this browser, and presets/characters this browser lacks
   let rec = { source: "offline" };
   try { rec = await track("saved build", prefs.reconcile()); } catch { /* hub off */ }
+  performance.mark("sin:saved");
   const hubState = rec.source === "hub" ? rec.doc : null;   // the hub's copy was newer than this browser's: it is already in localStorage
   if (hubState) Object.assign(S, hubState);
   // presets and characters the hub kept are never lost: any preset or character this browser does not have yet is added back
@@ -88,6 +92,7 @@ export async function main() {
     track("looks list", fetch("/data/knowledge/looks.json").then((r) => r.json()).catch(() => null)),
     track("items and prices", loadAll().then((v) => ({ ok: v }), (e) => ({ err: e }))),
   ]);
+  performance.mark("sin:data");
   if (buffs) BUFFS = buffs.buffs || [];
   if (catalog) CATALOG = catalog;
   if (looks) LOOKS = looks;
@@ -108,9 +113,10 @@ export async function main() {
   const canWear = (h) => !/^(Equip|Monster Drop|Quest Item|Gem)$/.test(h.site_sub || "") && !OTHER_WEAPON.test(h.site_sub || h.category || "") && forThief(h) && available(h);
   let pool = null, EQ = null;   /* the equip list, read once for the picker and the bar */
   // the equip list plus every throwing star: stars are Use items on the site, so the equip list alone misses most of them
-  const equipList = async () => EQ || (EQ = await (async () => { const eq = (await hubAll("/api/equip", { ttl: 0 })).items || [], have = new Set(eq.map((h) => h.id));
+  let EQP = null;   /* one read at a time, shared by the picker, the bar and the scan */
+  const equipList = (p) => EQ ? Promise.resolve(EQ) : (EQP || (EQP = (async () => { p?.(0.1, "Reading the equipment list from the hub"); const eq = (await hubAll("/api/equip", { ttl: 0 })).items || [], have = new Set(eq.map((h) => h.id)); p?.(0.65, "Reading the throwing stars");
     let stars = []; try { stars = ((await hubAll("/api/items?site_sub=Throwing%20Star&limit=500", { ttl: 60000 })).items || []).filter((h) => h.site_sub === "Throwing Star" && !have.has(h.id)); } catch { /* hub older */ }
-    return [...eq.map((h) => (h.site_sub === "Throwing Star" ? { ...h, category: "Throwing Star" } : h)), ...stars.map((h) => ({ ...h, category: "Throwing Star" }))]; })());
+    return (EQ = [...eq.map((h) => (h.site_sub === "Throwing Star" ? { ...h, category: "Throwing Star" } : h)), ...stars.map((h) => ({ ...h, category: "Throwing Star" }))]); })().finally(() => { EQP = null; })));
   const poolSum = (ids) => { const el = poolEl("#scan-pool-sum"); if (el) el.textContent = ids.length ? `${ids.length} picked: "Get new prices" reads these and their scrolls` : `nothing picked: click items below, "Get new prices" reads only those`; };
   // the item's default stats in one line (cozy.markets' numbers first, else meowdb's): "7 slots · W.ATK 29 · Crit 1"
   const STAT_KEYS = [["Slots", "slots", "upgrade_slots"], ["W.ATK", "watk", "w_atk"], ["M.ATK", "matk", "m_atk"], ["STR", "str"], ["DEX", "dex"], ["INT", "int"], ["LUK", "luk"],
@@ -118,18 +124,21 @@ export async function main() {
   const statLine = (st = {}) => STAT_KEYS.map(([label, ...keys]) => { const v = keys.map((k) => st[k]?.value).find((x) => Number.isFinite(x) && x !== 0); return v == null ? null : `${label} ${v}`; }).filter(Boolean).join(" · ");
   // the numbers behind statLine, under one name per stat (the hub may call W.ATK watk or w_atk), for the picker's stat filter (D1)
   const statValues = (st = {}) => { const o = {}; for (const [, key, ...alts] of STAT_KEYS) { const v = [key, ...alts].map((k) => st[k]?.value).find((x) => Number.isFinite(x)); if (v != null) o[key] = v; } return o; };
-  const mountPool = () => equipList().then((all) => {
-    const eq = all.filter(canWear);
-    pool = mountItemPool(poolEl("#scan-pool"), { storeKey: "sin-builder.scanPool", onChange: (ids) => { poolSum(ids); bar?.refresh?.(); },
-      items: eq.map((h) => ({ id: h.id, name: h.name, icon: h.icon_url, category: h.site_sub || h.category, job: h.job, level: h.level, stats: statLine(h.stats), statValues: statValues(h.stats), price: h.usual ?? h.lowest ?? null, scannedAt: h.last_scanned })),
-      groups: [{ label: "Weapon", types: ["Claw", "Throwing Star"] }, { label: "Face, eyes and ears", types: ["Face Accessory", "Eye Accessory", "Earring"] }, { label: "Clothes and shoes", types: ["Top", "Bottom", "Overall", "Shoes"] }, { label: "Cape, gloves and hat", types: ["Cape", "Gloves", "Hat"] }],
-      presets: [{ label: "My worn items", title: "Pick the items you wear in the builder", test: (h) => Object.values(S.equips || {}).some((e) => e?.item === "hub-" + h.id || itemById(D.kb, e?.item)?.name === h.name) }] });
-    poolSum(scanIdsNow(all)); bar?.refresh?.();   /* the bar counted before the picker was there */
-  }).catch(() => { fresh(html`<p class="small muted">The hub is not running: the item list could not be read.</p>`, poolEl("#scan-pool")); });
-  mountPool(); MOUNT_POOL = mountPool;   /* drawn again when the gender or the level changes */
+  // "Items to scan" loads in idle time after the first paint (lazy section, shared/js/lazy-section.mjs) and draws when the section is open; prices are read live, never cached
+  const poolLazy = lazySection({ section: POOL_PANEL, status: poolEl("#scan-pool-status"), host: poolEl("#scan-pool"), id: "scan-pool", prefetch: "idle", queue: pagePrefetch(),
+    load: async ({ progress }) => { const all = await equipList(progress); progress(0.9, "Sorting the items you can wear"); const eq = all.filter(canWear); poolSum(scanIdsNow(all)); bar?.refresh?.(); return eq; },
+    render: (eq, host) => {
+      pool = mountItemPool(host, { storeKey: "sin-builder.scanPool", onChange: (ids) => { poolSum(ids); bar?.refresh?.(); },
+        items: eq.map((h) => ({ id: h.id, name: h.name, icon: h.icon_url, category: h.site_sub || h.category, job: h.job, level: h.level, stats: statLine(h.stats), statValues: statValues(h.stats), price: h.usual ?? h.lowest ?? null, scannedAt: h.last_scanned })),
+        groups: [{ label: "Weapon", types: ["Claw", "Throwing Star"] }, { label: "Face, eyes and ears", types: ["Face Accessory", "Eye Accessory", "Earring"] }, { label: "Clothes and shoes", types: ["Top", "Bottom", "Overall", "Shoes"] }, { label: "Cape, gloves and hat", types: ["Cape", "Gloves", "Hat"] }],
+        presets: [{ label: "My worn items", title: "Pick the items you wear in the builder", test: (h) => Object.values(S.equips || {}).some((e) => e?.item === "hub-" + h.id || itemById(D.kb, e?.item)?.name === h.name) }] });
+      poolSum(scanIdsNow(EQ || [])); bar?.refresh?.();
+    } });
+  MOUNT_POOL = () => { pool = null; if (EQ) poolSum(scanIdsNow(EQ)); poolLazy.refresh(); };   /* again when the gender or the level changes */
   document.addEventListener("change", (e) => { if (/** @type {any} */ (e.target).id === "level") setTimeout(() => MOUNT_POOL?.(), 0); });
   // only the picked items the character can wear now (a pick from a higher level or the other gender waits until it fits)
-  const scanIdsNow = (all) => { const ok = new Set(all.filter(canWear).map((h) => h.id)); return (pool?.ids() || []).filter((id) => ok.has(id)); };
+  const scanIdsNow = (all) => { const ok = new Set(all.filter(canWear).map((h) => h.id)); return (pool ? pool.ids() : savedPicks()).filter((id) => ok.has(id)); };
+  const savedPicks = () => { try { return (JSON.parse(localStorage.getItem("sin-builder.scanPool")) || []).map(Number); } catch { return []; } };   /* the picks, also while the picker is not open yet */
   const scanIds = async () => scanIdsNow(await equipList());
   // and with them, every scroll that adds Sin damage to those slots (W.ATK, LUK, DEX, crit rate, crit damage, accuracy; speed and jump on shoes), all tiers
   const SCROLL_STATS = ["watk", "luk", "dex", "critRate", "critDmg", "speed", "jump", "acc"];
@@ -148,8 +157,17 @@ export async function main() {
   $("#tabs")?.addEventListener("click", (e) => { const b = /** @type {any} */ (e.target).closest(".tab"); if (b) switchView(b.dataset.view); });
   const start = (location.hash || "").slice(1);
   loading.step("Drawing the builder", 0.9);
+  performance.mark("sin:draw0");
   switchView(renderers[start] ? start : "build");
+  performance.mark("sin:drawn");
+  // the pre-scrolled variants (one listings read per item) load in idle time after the first paint, with their percentage on the status line; the views are drawn again when they arrive
+  if (D.loadVariants) pagePrefetch().add("variants", async () => {
+    const t0 = performance.now(); let last = 0;
+    await D.loadVariants((n, total) => { const f = total ? n / total : 1, left = f > 0.03 ? Math.round(((performance.now() - t0) * (1 - f)) / f / 1000) : null; if (n === total || performance.now() - last > 300) { last = performance.now(); status(`Reading listings of pre-scrolled items: ${Math.round(f * 100)}%${left != null && n < total ? ", about " + left + " s left" : ""}`); } });
+    kbChanged(D.kb); status(D.hub.online ? "Hub connected." : "Hub is off: showing workbook data only."); performance.mark("sin:variants");
+    const v = (location.hash || "").slice(1); switchView(renderers[v] ? v : "build");
+  }).catch(() => { /* cancelled or the hub went away: the build works without the variants */ });
   addMathPanel({ render: () => mathPanelView("sin") });
   setTimeout(() => loading.done(), 80);
-  load0.done();
+  load0.done(); performance.mark("sin:ready");   // measured: startup time, see shared/LAYOUT.md Loading and caching
 }

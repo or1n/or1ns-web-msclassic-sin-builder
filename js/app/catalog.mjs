@@ -118,7 +118,7 @@ async function variantsFor(item, hubId, kb) {
 }
 
 /** Adds the pre-scrolled variants as items of their own ("buy it already scrolled"). */
-export async function addVariants(kb, maxLevel = 60) {
+export async function addVariants(kb, maxLevel = 60, onProgress = (/** @type {number} */ _done, /** @type {number} */ _total) => {}) {
   // one run per hub item, from a clean entry (not a workbook "pre-scrolled" or "roll" entry, which would carry made-up stats)
   const seenHub = new Set();
   const base = kb.items.filter((i) => !i.variantOf && !/pre-scrolled|roll[)]/i.test(i.name) && (i.hubId || i.live?.hubId) && (i.level == null || i.level <= maxLevel) && ["claw", "gloves", "cape", "earring", "hat", "shoes", "top", "bottom", "overall"].includes(i.slot)).filter((i) => { const h = i.hubId || i.live.hubId; if (seenHub.has(h)) return false; seenHub.add(h); return true; });
@@ -126,11 +126,12 @@ export async function addVariants(kb, maxLevel = 60) {
   try { scanned = new Set((await hub("/api/scanned-items?limit=5000", { ttl: 30000 })).items.filter((i) => i.listing_count > 0).map((i) => i.id)); } catch { /* optional */ }
   const todo = base.filter((i) => scanned.has(i.hubId || i.live.hubId));
   const added = [];
-  let idx = 0;
+  let idx = 0, doneN = 0; onProgress(0, todo.length);
   await Promise.all(Array.from({ length: 6 }, async () => {
     while (idx < todo.length) {
       const it = todo[idx++];
-      for (const v of await variantsFor(it, it.hubId || it.live.hubId, kb)) {
+      const vs = await variantsFor(it, it.hubId || it.live.hubId, kb); onProgress(++doneN, todo.length);
+      for (const v of vs) {
         // name it by what the scrolling added compared with a clean one, e.g. "+8 W.ATK, +4 LUK"
         const diff = Object.entries(v.base).map(([k, x]) => /** @type {[string, number]} */ ([k, x - ((v.cleanBase || it.base || {})[k] || 0)])).filter(([, d]) => d > 1e-9).sort((p, q) => q[1] - p[1]).slice(0, 3).map(([k, d]) => (PCT_STATS.has(k) ? "+" + Math.round(d * 100) + "% " : "+" + d + " ") + (STAT_LABEL[k] || k));
         added.push({ ...it, id: `${it.id}@${Object.entries(v.base).map(([k, x]) => k + x).join("")}/${v.slots}`, variantOf: it.id, name: `${v.hubName || it.name} (${diff.length ? diff.join(", ") : "as listed"}, ${v.slots} slots left)`, base: { ...v.base }, slots: v.slots, price: v.price, live: undefined, source: `${v.n} cozy.markets listings (pre-scrolled)`, status: "site data", listing: v.listing, note: "bought already scrolled" });
