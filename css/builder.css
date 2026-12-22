@@ -1,27 +1,17 @@
 /* this app: its views are grids */
 :root { --view-display: grid; --view-gap: var(--space-3); }
-.build-grid { display: grid; gap: var(--space-3); grid-template-columns: minmax(220px, 280px) minmax(0, 1fr); align-items: start; }
-.build-grid > .col { display: grid; gap: var(--space-3); min-width: 0; }
 .build-main { display: grid; gap: var(--space-3); grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); }
 @media (max-width: 1100px) { .build-main { grid-template-columns: minmax(0, 1fr); } }
-@media (max-width: 760px) { .build-grid { grid-template-columns: minmax(0, 1fr); } }
-.warn-list { margin: 0; padding-left: 1.1rem; color: var(--warn, #c80); }
-.sort-table .tt-sort { all: unset; cursor: pointer; font-weight: 600; }
-.sort-table th[aria-sort] .tt-sort::after { content: attr(aria-sort); font-size: 0; }
-.sort-table th[aria-sort="ascending"] .tt-sort::after { content: " ▲"; font-size: .75em; }
-.sort-table th[aria-sort="descending"] .tt-sort::after { content: " ▼"; font-size: .75em; }
 .age { font-size: .8em; }
 .age.fresh { color: var(--good, #2a7); } .age.aging { color: var(--warn, #c80); } .age.stale { color: var(--bad, #c44); }
 .tt-row-icon { display: flex; align-items: center; gap: var(--space-2); }
 .empty { color: var(--muted); margin: 0; }
-.slot-detail { display: grid; gap: var(--space-2); }
 .scroll-pick { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space-2); }
 
 /* Build: pieces and equipment left, character right */
 .build3 { display: grid; gap: var(--space-3); grid-template-columns: minmax(0, 2.3fr) minmax(280px, 1fr); align-items: start; }
 .build3 > .col { display: grid; gap: var(--space-3); min-width: 0; }
 @media (max-width: 1150px) { .build3 { grid-template-columns: minmax(0, 1fr); } }
-.ov-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(5.5rem, 1fr)); gap: var(--space-2); }
 .slot-hero { display: flex; gap: var(--space-3); align-items: center; }
 
 /* builder: plan cards and chart */
@@ -77,14 +67,13 @@
 @media (max-width: 800px) { .build-top__grid { grid-template-rows: none; grid-template-columns: minmax(0, 1fr); grid-template-areas: "all" "worn" "edit" "char" "stats"; } }
 .build-mid { display: grid; gap: var(--space-3); grid-template-columns: repeat(2, minmax(0, 1fr)); }
 @media (max-width: 900px) { .build-mid { grid-template-columns: minmax(0, 1fr); } }
-.budget-row { display: grid; gap: var(--space-2); }
 .pp__filters .field.is-off { opacity: .45; }
 
 /* the character sprite and the chosen piece's icon float: no box, outline or background behind them */
 .bt--char > .avatar-tile { background: none; border: 0; box-shadow: none; }
 .slot-hero .item-icon--lg, .slot-hero .item-icon { background: none; border: 0; box-shadow: none; }
 .range { width: 100%; accent-color: var(--accent); }
-.budget-row, .build-mid, .slot-detail { gap: var(--space-4); }
+.build-mid { gap: var(--space-4); }
 
 .bt--char .character-view { background: none; border: 0; box-shadow: none; }
 .bt--char .avatar-tile { background: none; }
@@ -94,50 +83,32 @@
 .bt--char #statw { padding: 0 var(--space-3) var(--space-3); }
 .bt--edit > .pp__col { height: 100%; }
 .item-stats { display: grid; gap: var(--space-4); padding: var(--space-4); align-content: start; }
-.ov-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(6.5rem, 1fr)); gap: var(--space-4) var(--space-3); }
-.ov-grid .field { display: grid; gap: var(--space-1); }
-.ov-grid .field__label { font-size: var(--text-xs); color: var(--muted); }
 
 .look-buttons { display: flex; gap: var(--space-2); justify-content: center; padding: var(--space-2) var(--space-3) var(--space-3); }
-.look-btn { display: grid; justify-items: center; gap: 2px; padding: var(--space-2) var(--space-3); background: transparent; border: var(--border-w) solid transparent; color: inherit; cursor: pointer; min-width: 4.2rem; }
-.look-btn:hover { border-color: var(--border); } .look-btn.is-on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
-.look-btn img { image-rendering: pixelated; object-fit: contain; width: 32px; height: 32px; }
-.color-row { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .color-btn { padding: var(--space-1); background: transparent; border: var(--border-w) solid transparent; cursor: pointer; } .color-btn:hover { border-color: var(--border); } .color-btn.is-on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
 .color-btn img { image-rendering: pixelated; }
 
 .buff-groups { display: grid; gap: var(--space-3); }
 .buff-groups select { width: 100%; }
 
-.color-btn { display: grid; justify-items: center; gap: 2px; } .color-btn small { font-size: .65rem; color: var(--muted); } .color-btn img, .look-btn img { image-rendering: auto; object-fit: contain; }
+.color-btn { display: grid; justify-items: center; gap: 2px; } .color-btn small { font-size: .65rem; color: var(--muted); } .color-btn img { image-rendering: auto; object-fit: contain; }
 
 /* Look pictures are the game's own small icons (head, hair, face), drawn crisp. */
-.look-btn img, .color-btn img { width: 44px; height: auto; max-height: 44px; object-fit: contain; image-rendering: pixelated; }
+.color-btn img { width: 44px; height: auto; max-height: 44px; object-fit: contain; image-rendering: pixelated; }
 
 /* Presets and the character row */
-.preset-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .preset-chip { display: inline-flex; align-items: center; border-radius: 999px; }
 .preset-chip.is-on .chip-btn { box-shadow: 0 0 0 2px var(--accent); }
-.preset-x { border: 0; background: transparent; color: var(--muted); cursor: pointer; font-size: 1rem; padding: 0 .35rem; } .preset-x:hover { color: var(--bad); }
+.preset-x { border: 0; background: transparent; color: var(--muted); cursor: pointer; font-size: 1rem; padding: 0 .35rem; min-inline-size: 24px; min-block-size: 24px; } .preset-x:hover { color: var(--bad); }
 .preset-new { display: inline-flex; gap: var(--space-2); margin-left: auto; } .preset-new input { width: 11rem; }
-.char-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-2); align-items: center; }
-.char-row .look-buttons { display: flex; gap: var(--space-1); }
-.look-btn { width: 3rem; height: 3rem; padding: 0; display: grid; place-items: center; background: var(--panel-2); border: var(--border-w) solid var(--border); cursor: pointer; }
-.look-btn.is-on { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 45%, transparent); }
 
 /* Smoothness: tiles far down a long list are not drawn until needed */
 .pp__grid .pp-tile { content-visibility: auto; contain-intrinsic-size: 96px 96px; }
 .planner, #bargains-box { content-visibility: auto; contain-intrinsic-size: 600px; }
 
 /* Look row above the equipment list: skin, hair, face as three small squares; gender is a two-button toggle */
-.look-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space-2); margin-bottom: var(--space-2); }
-.look-row .look-btn { width: auto; height: 3.4rem; display: grid; grid-template-columns: 2rem 1fr; gap: var(--space-2); align-items: center; padding: 0 var(--space-2); text-align: left; }
-.look-row .look-btn img { width: 2rem; height: 2rem; object-fit: contain; image-rendering: pixelated; }
-.look-row .look-btn span { font-size: var(--text-sm); }
-.look-btn img[src*="maplestory.io/api/character"] { object-fit: none; object-position: 50% 6%; transform: scale(1.4); transform-origin: 50% 25%; }
 .gender-toggle { display: flex; gap: var(--space-2); margin-top: var(--space-2); }
 .pp-tile__stats { display: block; font-size: .68rem; color: var(--muted); line-height: 1.2; white-space: normal; text-align: center; }
-.look-row { max-width: 32rem; margin: 0 0 var(--space-3); }
 .gender-btn { height: var(--control-h); padding: 0 var(--space-4); border: var(--border-w) solid var(--accent); background: color-mix(in srgb, var(--accent) 18%, var(--panel-2)); color: var(--fg); font: inherit; font-weight: 700; cursor: pointer; border-radius: 999px; }
 .gender-btn:hover { background: color-mix(in srgb, var(--accent) 32%, var(--panel-2)); }
 .avatar-tile #statw .statw { border: 0; box-shadow: none; background: transparent; }
@@ -145,14 +116,12 @@
 /* Buffs and skills across the whole width: many small columns instead of one long list */
 .build-mid { grid-template-columns: minmax(0, 1fr); }
 .buff-groups { grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); }
-.build-mid .form-grid { grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); }
 .citizen-details { margin-top: var(--space-2); } .citizen-details summary { cursor: pointer; font-weight: 700; padding: var(--space-1) 0; }
 .citizen-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(7.5rem, 1fr)); gap: var(--space-2); }
 
 /* Third column: Character title, collapsible Stats and Citizenship blocks, scrolls when they do not fit */
 .bt--char { overflow: auto; }
 .char-title { margin: 0; font-size: var(--text-md); text-align: center; }
-.gender-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-1) var(--space-2); }
 .gender-btn { height: 1.9rem; padding: 0 var(--space-3); }
 .citizen-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .citizen-grid .field__label { font-size: .68rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

@@ -2,6 +2,7 @@
 import { skeletonTable, emptyState, errorBanner } from "/shared/js/data-states.mjs";
 import { statFilterView, loadStatFilter, storeStatFilter } from "../../../../../shared/js/stat-filter-view.mjs";
 import { normalizeFilter, toHubRules, STATS as FILTER_STATS } from "../../../../../shared/js/stat-filter.mjs";
+import { loadHubFilters, saveHubFilters, mergeSaved } from "/shared/js/saved-filters-hub.mjs";
 import { hub, hubUrl } from "../../../../../shared/js/hub.mjs";
 import { sinLatest } from "./sin-api.mjs";
 import { loadForecast, forecastView, forecastSortValue, FORECAST_TITLE } from "/shared/js/forecast.mjs";
@@ -49,7 +50,7 @@ export async function renderMarket() {
   // hunt engine runs them. A hunt saved before this (one stat, one minimum) becomes the first rule.
   const SK = "sin-builder.hunt.filter.v1", HF = loadStatFilter(SK, (s) => { HF.saved = s.saved; drawSF(); });
   if (!HF.filter.rules.length && !localStorage.getItem(SK)) HF.filter = normalizeFilter({ join: "all", rules: [{ stat: S.hunt?.stat || "luk", op: ">=", value: S.hunt?.min ?? 1 }] });
-  const drawSF = () => render(statFilterView({ filter: HF.filter, perPoint: HF.perPoint, saved: HF.saved, onFilter: (f) => { HF.filter = f; storeStatFilter(SK, HF); drawSF(); run(); }, onPerPoint: (s) => { HF.perPoint = s; storeStatFilter(SK, HF); drawSF(); }, onSaved: (l) => { HF.saved = l; storeStatFilter(SK, HF); drawSF(); } }), $("#h-sf"));
+  const drawSF = () => render(statFilterView({ filter: HF.filter, perPoint: HF.perPoint, saved: HF.saved, onFilter: (f) => { HF.filter = f; storeStatFilter(SK, HF); drawSF(); run(); }, onPerPoint: (s) => { HF.perPoint = s; storeStatFilter(SK, HF); drawSF(); }, onSaved: (l) => { HF.saved = l; storeStatFilter(SK, HF); drawSF(); saveHubFilters(l).then((r) => { if (r.fromHub) { HF.saved = r.saved; storeStatFilter(SK, HF); drawSF(); } }); } }), $("#h-sf"));
   const run = async () => {
     const first = HF.filter.rules[0];
     S.hunt = { slots: Number($("#h-slots").value) || 0, clean: $("#h-clean").checked, category: $("#h-cat").value, stat: first?.stat || "", min: first?.value ?? 0, maxLevel: Number($("#h-lvl").value), within: Number($("#h-win").value) }; save();
@@ -95,6 +96,7 @@ export async function renderMarket() {
   $("#h-go").addEventListener("click", run);
   ["#h-cat", "#h-lvl", "#h-win"].forEach((id) => $(id).addEventListener("change", run));
   drawSF();
+  loadHubFilters().then((r) => { if (r.fromHub) { HF.saved = mergeSaved(r.saved, HF.saved); storeStatFilter(SK, HF); drawSF(); if (HF.saved.length > r.saved.length) saveHubFilters(HF.saved); } });
   run();
 }
 

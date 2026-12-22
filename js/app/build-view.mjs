@@ -59,7 +59,7 @@ function renderBuildNow() {
   const left = Math.max(0, S.budget + (S.credit || 0) - b.cost.total);
   const budgetK = Math.round(S.budget / 1000);
   const bc = buffCols();
-  const budgetBody = html`<div class="budget-row"><div class="kpis"><div class="kpi"><b>${meso(b.cost.total)}</b><small>spent</small></div><div class="kpi"><b>${meso(left)}</b><small>left</small></div>${S.credit ? html`<div class="kpi"><b>+${meso(S.credit)}</b><small>from selling old gear</small></div>` : nothing}</div>
+  const budgetBody = html`<div class="ui-stack"><div class="kpis"><div class="kpi"><b>${meso(b.cost.total)}</b><small>spent</small></div><div class="kpi"><b>${meso(left)}</b><small>left</small></div>${S.credit ? html`<div class="kpi"><b>+${meso(S.credit)}</b><small>from selling old gear</small></div>` : nothing}</div>
         <label class="field"><span class="field__label">Budget in thousands (1K and up)</span><input id="budget" type="number" min="1" step="1" value=${budgetK}></label>
         <input id="budget-range" class="range" type="range" min="0" max="100" step="1" value=${Math.round(Math.log10(Math.max(1, budgetK)) / 5 * 100)} aria-label="Budget slider (1K to 100M)"><div class="small muted">Slide between 1K and 100M meso</div>
         <div class="cluster">${[1000, 5000, 10000, 25000, 50000, 100000].map((k) => html`<button type="button" class="btn btn--sm bud-q" data-k=${k}>${k >= 1000 ? k / 1000 + "M" : k + "K"}</button>`)}</div></div><div id="planner" class="planner"></div>`;
