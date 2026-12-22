@@ -23,6 +23,14 @@ Plan Assassin gear, damage and budget: equip a character, see real stats and dam
 
 **Coding methods.** Every number comes from hub routes (`POST /api/sin/state`, a knowledge base cached by SHA-256 so it is uploaded once); in-flight calls are aborted when a newer one replaces them; one suite loader shows progress, time left and the back-end step.
 
+## Screenshots
+
+Dark theme, menu on the left, 1440 x 900. Personal data is covered with black boxes.
+
+Sin Builder: the character builder with equips and prices. Character name and look are covered.
+
+<img src="docs/screenshots/sin-builder.png" width="900" alt="Sin Builder">
+
 ## Features
 
 ### Equips
