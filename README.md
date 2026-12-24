@@ -2,7 +2,7 @@
 
 **Plans the cheapest gear for an assassin's damage target in MapleStory Classic**
 
-![Node 26](https://img.shields.io/badge/Node_26-5FA04E?style=flat-square&logo=nodedotjs&logoColor=white) ![lit-html](https://img.shields.io/badge/lit--html-324FFF?style=flat-square&logo=lit&logoColor=white) ![no build step](https://img.shields.io/badge/no_build_step-555555?style=flat-square) [![Attribution License](https://img.shields.io/badge/licence-Attribution-blue?style=flat-square)](LICENSE)
+![Node 26](https://img.shields.io/badge/Node_26-5FA04E?style=flat-square&logo=nodedotjs&logoColor=white) ![lit-html](https://img.shields.io/badge/lit--html-324FFF?style=flat-square&logo=lit&logoColor=white) ![no build step](https://img.shields.io/badge/no_build_step-555555?style=flat-square) [![Apache 2.0](https://img.shields.io/badge/licence-Apache_2.0-blue?style=flat-square)](LICENSE)
 
 [What it does](#what-it-does) · [Features](#features) · [How it is built](#how-it-is-built) · [Run](#run) · [Security](#security) · [Credits](#credits-and-licence)
 
@@ -47,6 +47,7 @@ Wide screens: the same page at 2560 and 3840 wide.
 | **Where you train** | Choose the map and monster you train against; the damage maths uses its level, defence and HP. |
 | **Math and logic** | The equations behind every number, written out so each result can be checked by hand. |
 | **Loader** | A ring with the percent, the time left, the page title and what is being read while the page starts. |
+| **Assassin workbook** | A companion page with the worked guide. |
 
 <details>
 <summary><b>Feature screenshots (15)</b></summary>
@@ -149,7 +150,7 @@ node msclassic/apps/hub/server.mjs
 
 ## Security
 
-Runs on your own PC and answers only there. No accounts, no secrets in code; your character and budget are never committed.
+Runs on your own PC and answers only there. No accounts, no secrets in code; your character and budget are never committed. The character picture is fetched from maplestory.io.
 
 Report a problem privately through this repository's GitHub security advisories.
 
@@ -163,9 +164,9 @@ Report a problem privately through this repository's GitHub security advisories.
 
 MapleStory and its art, sprites, icons and game data are by **Nexon** (originally Wizet). Used non-commercially, as a fan project not affiliated with or endorsed by Nexon.
 
-Community data comes from [cozy.markets](https://cozy.markets/), [meso.watch](https://meso.watch/), [meowdb](https://meowdb.com/msclassic), [msclassicfashion.com](https://msclassicfashion.com/), [henesys.gg](https://henesys.gg/) and belongs to its makers. Thank you.
+Community data comes from [cozy.markets](https://cozy.markets/), [meso.watch](https://meso.watch/), [meowdb](https://meowdb.com/msclassic), [msclassicfashion.com](https://msclassicfashion.com/), [henesys.gg](https://henesys.gg/), [maplestory.io](https://maplestory.io/) and belongs to its makers. Thank you.
 
-Code and design by or1n. Licensed under the [Attribution License](LICENSE); third-party material is listed in [CREDITS.md](CREDITS.md).
+Code and design by or1n, under the [Apache License 2.0](LICENSE) ([NOTICE](NOTICE)). Third-party material is listed in [CREDITS.md](CREDITS.md) and keeps its own terms.
 
 <!-- shared:begin -->
 > [!NOTE]

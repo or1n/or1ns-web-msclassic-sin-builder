@@ -21,3 +21,4 @@ These sites belong to their makers; their data keeps their terms.
 - [meowdb](https://meowdb.com/msclassic): skill pages
 - [msclassicfashion.com](https://msclassicfashion.com/): character looks
 - [henesys.gg](https://henesys.gg/): the Sin workbook guide
+- [maplestory.io](https://maplestory.io/): the character picture
