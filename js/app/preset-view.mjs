@@ -27,7 +27,7 @@ export function presetBar() {
 export function damageTiles(b, c) {
   const t = MODEL.tiles;
   return [
-    { kind: "pink", label: "LUCKY SEVEN", value: `${fmt(t.hitMin, 0)} – ${fmt(t.critMax, 0)}`, note: `${fmt(t.perCastAvg, 0)} a cast (2 stars)`, title: "Per star at Lv 20 (150%): multiplier 3.0, mastery 0.5, then the monster's W.DEF and level and your crits" },
+    { kind: "pink", label: "LUCKY SEVEN", value: `${fmt(t.hitMin, 0)} – ${fmt(t.critMax, 0)}`, note: `${fmt(t.perCastAvg, 0)} a cast (2 stars)`, title: `Per star at Lucky Seven ${t.l7Pct}%: multiplier 3.0, mastery 0.5, then the monster's W.DEF and level and your crits` },
     { kind: "pink", label: "MOB LV", input: { id: "mobLevel", value: c.mobLevel, min: 0, max: 200 }, note: !c.mobLevel ? "0 = none" : t.levelLessPct != null ? `${t.levelLessPct}% less: ${c.mobLevel - c.level} levels above you` : "no level penalty" },
     { kind: "pink", label: "MOB W.DEF", input: { id: "mobDef", value: c.mobDef, min: 0, max: 9999 }, note: t.defMult != null ? `x ${fmt(t.defMult, 2)}` : "" },
     { kind: "pink", label: "MOB HP", input: { id: "mobHp", value: c.mobHp, min: 0, max: 99999999 }, note: t.kill ? `${t.kill.average} casts (${t.kill.best}–${t.kill.worst})` : "for casts to kill" },
