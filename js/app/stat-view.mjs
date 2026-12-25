@@ -70,7 +70,8 @@ const idOfName = (name) => Object.entries(SKILLS).find(([, k]) => k.name === nam
 // levels by name; an old save (levels by id) is read once into names
 export function skillNames() {
   const c = (S.character = S.character || {});
-  if (!c.skillNames) { const old = { ...SKILL_DEFAULT, ...(c.skills || {}) }; c.skillNames = Object.fromEntries(Object.entries(old).filter(([id, v]) => SKILLS[id] && v).map(([id, v]) => [SKILLS[id].name, v])); }
+  if (!c.skillNames) { if (!Object.keys(SKILLS).length) return {};   // the table did not load: keep nothing, the saved levels stay
+    const old = { ...SKILL_DEFAULT, ...(c.skills || {}) }; c.skillNames = Object.fromEntries(Object.entries(old).filter(([id, v]) => SKILLS[id] && v).map(([id, v]) => [SKILLS[id].name, v])); }
   return c.skillNames;
 }
 export const skillLevels = () => { const n = skillNames(), out = { ...SKILL_DEFAULT }; for (const id of Object.keys(SKILLS)) out[id] = Number(n[SKILLS[id].name]) || 0; return out; };

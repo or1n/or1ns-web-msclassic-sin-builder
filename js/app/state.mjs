@@ -7,7 +7,9 @@ import { pagePrefetch } from "../../../../../shared/js/prefetch-queue.mjs";
 import { mountItemPool } from "../../../../../shared/js/item-pool.mjs";
 import { hub, hubAll, GAME_SOURCE } from "../../../../../shared/js/hub.mjs";
 import { FAMILY, TIERS as CAT_TIERS, norm } from "../../../../../shared/js/scrolls-catalog.mjs";
-import { sinCalc, kbChanged, loadSkills, latency } from "./sin-api.mjs";
+import { kbChanged, loadSkills, latency } from "./sin-api.mjs";
+import { makeSeq } from "./logic.mjs";
+import { renderBuild } from "./build-view.mjs";
 import { html, fresh } from "/shared/js/view.mjs";
 import { errorBanner } from "/shared/js/data-states.mjs";
 import { tileView } from "/shared/js/parts.mjs";
@@ -18,7 +20,7 @@ import { startLoad } from "../../../../../shared/js/loader.mjs";
 import { genderOk, genderOf } from "../../../../../shared/js/gender.mjs";
 import { ensureSkillBuild } from "./stat-view.mjs";
 import { POOL_PANEL, poolEl, syncPreset } from "./preset-view.mjs";
-import { renderers, switchView } from "./market-view.mjs";
+import { renderers, resetHunt, switchView } from "./market-view.mjs";
 
 /** @param {string} s @param {ParentNode} [r] @returns {any} */
 export const $ = (s, r = document) => r.querySelector(s);
@@ -58,6 +60,21 @@ export function applyStarsCustom() {
 export const starPrice = (s) => s.live_price ?? s.price_per_set;
 
 export let SKILLS = {};   // the skill table from the hub (/api/sin/skills): names, maximum levels and what each level does, as text
+const reloads = makeSeq();
+/** After a scan: items, prices, scroll prices and variants are read again (nothing older is kept), then the build is drawn again. */
+async function reloadData() {
+  const run = reloads.next();
+  status("Reading the new prices…");
+  const next = await loadAll(() => {}, { ttl: 0 });
+  if (!reloads.isCurrent(run)) return;
+  if (!next.kb || !next.hub.online) { status("Could not read the new prices: the hub did not answer. Reload the page to try again."); return; }
+  next.starsBase = JSON.parse(JSON.stringify(next.kb.stars));
+  D = next;
+  const redraw = () => { kbChanged(D.kb); HFC.clear(); resetHunt(); PLAN.sig = ""; PLAN.nodes = null; renderBuild(); };
+  redraw();
+  if (D.loadVariants) { await D.loadVariants((n, total) => status(`Reading listings of pre-scrolled items: ${n} of ${total}`)); if (!reloads.isCurrent(run)) return; redraw(); }
+  status("New prices are in.");
+}
 export async function main() {
   performance.mark("sin:main");
   /** @type {any} */ (window).__appLoading = true;
@@ -99,12 +116,11 @@ export async function main() {
   if (looks) LOOKS = looks;
   if (loaded.err) { load0.fail(loaded.err); throw loaded.err; }
   D = loaded.ok;
-  // an earlier version of the preset gave Dark Cleave a DEX +4 it does not have (its bonus is LUK): drop that leftover
-  if (S.equips.gloves?.override?.base?.dex === 4) { delete S.equips.gloves.override; save(); }
+
   if (!D.kb) { load0.done(); status("Could not start: the knowledge file is missing"); fresh(tileView("Cannot start", errorBanner({ message: "The knowledge file is missing", error: { message: D.notes.join("; ") }, onRetry: () => location.reload() })), $("#view-build")); return; }
   D.starsBase = JSON.parse(JSON.stringify(D.kb.stars));
   kbChanged(D.kb);
-  status(D.hub.online ? "Hub connected." : "Hub is off: showing workbook data only.");
+  status(D.hub.online ? "Hub connected." : "The hub is off: prices and damage need it. Start the hub, then reload.");
   // "Items to scan" (under the builder, open unless you close it): only what this character can wear now (Thief or all-class, up to
   // its level, its gender or either, and on the market). "Get new prices" reads exactly the picked items, with their scrolls.
   const forSin = (h) => (!h.job || /thief|any|beginner|all/i.test(h.job)) && genderOk(genderOf(h.game_id));   /* Thief or all-class, your gender or either */
@@ -154,7 +170,7 @@ export async function main() {
     // the count and time: the items "Get new prices" will read (the picked ones, else the default set), their newest scan
     load: async () => { const ids = new Set(await scanIds()), eq = (await equipList()).filter((h) => ids.has(h.id));
       return { capturedAt: eq.map((h) => h.last_scanned).filter(Boolean).sort().pop() || null, count: eq.length }; }, getLabel: "Get new prices",
-    onUpdated: () => { EQ = null; bar.refresh(); } });   /* after a scan: the new scan times */
+    onUpdated: async () => { EQ = null; bar.refresh(); try { await reloadData(); MOUNT_POOL?.(); } catch (e) { status("Could not read the new prices: " + e.message); } } });
   $("#tabs")?.addEventListener("click", (e) => { const b = /** @type {any} */ (e.target).closest(".tab"); if (b) switchView(b.dataset.view); });
   const start = (location.hash || "").slice(1);
   loading.step("Drawing the builder", 0.9);
@@ -165,7 +181,7 @@ export async function main() {
   if (D.loadVariants) pagePrefetch().add("variants", async () => {
     const t0 = performance.now(); let last = 0;
     await D.loadVariants((n, total) => { const f = total ? n / total : 1, left = f > 0.03 ? Math.round(((performance.now() - t0) * (1 - f)) / f / 1000) : null; if (n === total || performance.now() - last > 300) { last = performance.now(); status(`Reading listings of pre-scrolled items: ${Math.round(f * 100)}%${left != null && n < total ? ", about " + left + " s left" : ""}`); } });
-    kbChanged(D.kb); status(D.hub.online ? "Hub connected." : "Hub is off: showing workbook data only."); performance.mark("sin:variants");
+    kbChanged(D.kb); status(D.hub.online ? "Hub connected." : "The hub is off: prices and damage need it. Start the hub, then reload."); performance.mark("sin:variants");
     const v = (location.hash || "").slice(1); switchView(renderers[v] ? v : "build");
   }).catch(() => { /* cancelled or the hub went away: the build works without the variants */ });
   addMathPanel({ render: () => mathPanelView("sin") });

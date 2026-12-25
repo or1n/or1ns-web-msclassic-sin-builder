@@ -47,8 +47,6 @@ Wide screens: the same page at 2560 and 3840 wide.
 | **Where you train** | Choose the map and monster you train against; the damage maths uses its level, defence and HP. |
 | **Math and logic** | The equations behind every number, written out so each result can be checked by hand. |
 | **Loader** | A ring with the percent, the time left, the page title and what is being read while the page starts. |
-| **Assassin workbook** | A companion page with the worked guide. |
-
 <details>
 <summary><b>Feature screenshots (15)</b></summary>
 <br>

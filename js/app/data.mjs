@@ -3,8 +3,7 @@
 import { loadCraft, applyCraft } from "./craft.mjs";
 import { getCitizen, loadNpcPrices } from "../../../../../shared/js/citizen.mjs";
 import { buildScrollCatalog, addVariants } from "./catalog.mjs";
-import { hubOnline, hubOverview, hubEquip, hubSources, hub, hubAll, hubGameItems, hubUrl } from "../../../../../shared/js/hub.mjs";
-import { statChips } from "./ui.mjs";
+import { hubOnline, hub, hubAll, hubGameItems, hubUrl } from "../../../../../shared/js/hub.mjs";
 import { scrollMarket } from "../../../../../shared/js/scroll-market.mjs";
 import { genderOf } from "../../../../../shared/js/gender.mjs";
 
@@ -35,30 +34,27 @@ function fromHub(slot, h) {
   return { id: `hub-${h.id}`, slot, name: h.name, hubId: h.id, base, slots: h.stats?.slots?.value ?? null, price: h.usual ?? null, source: "cozy.markets item data (hub)", req: reqOf(h), job: h.job ?? null, game_id: h.game_id ?? null, status: "site data", asof: h.last_scanned, level: h.level ?? h.stats?.req_level?.value ?? null, icon_url: h.icon_url, note: h.stats?.npc_price?.value ? `NPC price ${h.stats.npc_price.value.toLocaleString("en-US")}` : "" };
 }
 
-export async function loadAll(log = () => {}) {
-  const out = { kb: null, wb: null, findings: null, hub: { online: false, overview: null, sources: [], clawTiers: [], error: null }, notes: [] };
+export async function loadAll(log = () => {}, { ttl = 60000 } = {}) {
+  const out = { kb: null, hub: { online: false }, notes: [] };
   try { out.kb = await getJson("/data/knowledge/sin.json"); } catch (e) { out.notes.push(`knowledge file missing (${e.message})`); }
   // a pre-scrolled or "clean W.ATK n" row is the same item as a market listing (same id and numbers, only scrolled), never an item of its own
   if (out.kb?.items) out.kb.items = out.kb.items.filter((i) => !/[(](pre-scrolled|clean)[)]/i.test(i.name));
-  try { out.wb = await getJson("/data/workbook/assassin-workbook.json"); } catch (e) { out.notes.push(`workbook data missing (${e.message})`); }
-  try { out.findings = await getJson("/data/workbook/assassin-findings.json"); } catch { /* optional */ }
+
   out.hub.online = await hubOnline();
   if (!out.hub.online || !out.kb) return out;
   // ask everything that does not depend on an earlier answer at once; the reads below then find their answers waiting (the hub client shares one request per path)
   performance.mark("sin:hub-online");
-  void [hubOverview(), hubSources(), hubAll("/api/items?limit=20000&fields=name,site_sub", { ttl: 60000 }), hubAll("/api/equip", { ttl: 60000 }), hubGameItems({ kind: "Eqp" }),
-    hub(`/api/items/lookup?names=${encodeURIComponent(PET_EQUIPS.join("|"))}`), hub("/api/items?category=Scrolls&limit=500&fields=id,name,usual", { ttl: 60000 })].map((p) => p.catch(() => null));
-  try { out.hub.overview = await hubOverview(); } catch (e) { out.hub.error = e.message; }
-  try { out.hub.sources = await hubSources(); } catch { /* optional */ }
+  void [hubAll("/api/items?limit=20000&fields=name,site_sub", { ttl }), hubAll("/api/equip", { ttl }), hubGameItems({ kind: "Eqp" }),
+    hub(`/api/items/lookup?names=${encodeURIComponent(PET_EQUIPS.join("|"))}`, { ttl }), hub("/api/items?category=Scrolls&limit=500&fields=id,name,usual", { ttl })].map((p) => p.catch(() => null));
   // live items per slot: attach prices and icons to the workbook's items, add the site's other items as choices.
   // The site's own sub-category decides the slot (the hub may have saved Dark Pilfer under "Equip" and Dark Cleave under "Claw").
   const subOf = new Map();
   let ALL = [];
-  try { ALL = (await hubAll("/api/items?limit=20000&fields=name,site_sub", { ttl: 60000 })).items; for (const h of ALL) if (h.site_sub) subOf.set(h.id, h.site_sub); } catch { /* optional */ }
+  try { ALL = (await hubAll("/api/items?limit=20000&fields=name,site_sub", { ttl })).items; for (const h of ALL) if (h.site_sub) subOf.set(h.id, h.site_sub); } catch { /* optional */ }
   const SLOT_OF_SUB = Object.fromEntries(Object.entries(SLOT_CATEGORY).map(([slot, cat]) => [cat.toLowerCase(), slot]));
   const bySlot = {};
   try {
-    for (const h of (await hubAll("/api/equip", { ttl: 60000 })).items) {
+    for (const h of (await hubAll("/api/equip", { ttl })).items) {
       const sub = String(h.site_sub || subOf.get(h.id) || h.category || "").toLowerCase();
       // the game id is the surest sign of what a piece is (a female "Blue Moon" top had been filed as an earring)
       const slot = SLOT_OF_GID[String(h.game_id || "").slice(0, 3)] || SLOT_OF_SUB[sub];
@@ -90,7 +86,7 @@ export async function loadAll(log = () => {}) {
   }
   // cash-shop pet equips: 3,200 NXC each, 5 slots, tradable once when bought with NX, so they have a market value on cozy.markets
   try {
-    const found = (await hub(`/api/items/lookup?names=${encodeURIComponent(PET_EQUIPS.join("|"))}`)).items || [];
+    const found = (await hub(`/api/items/lookup?names=${encodeURIComponent(PET_EQUIPS.join("|"))}`, { ttl })).items || [];
     for (const name of PET_EQUIPS) {
       const h = found.find((x) => norm(x.name) === norm(name));
       out.kb.items.push({ id: "pet-" + norm(name).replace(/ /g, "-"), slot: "pet", name, base: {}, slots: 5, price: h?.usual ?? null, hubId: h?.id ?? null, icon_url: h?.icon_url ?? (h?.game_id ? `https://meso.watch/data/icons/cash-${String(h.game_id).padStart(8, "0")}.png` : null), game_id: h?.game_id ?? null, level: null, job: null, req: {}, status: h?.usual != null ? "site data" : "unverified", source: h?.usual != null ? "cozy.markets (hub)" : "cash shop", asof: h?.last_scanned ?? null, note: "Cash shop 3,200 NXC · 5 slots · tradable once if bought with NX", live: h ? { usual: h.usual, hubId: h.id, icon_url: h.icon_url } : null });
@@ -100,7 +96,7 @@ export async function loadAll(log = () => {}) {
   try {
     // every throwing star or knife the hub knows (all the stars in the game), not a fixed few
     const names = [...new Set(["Subi", "Wolbi", "Mokbi", "Kumbi", "Tobi", "Steely", "Ilbi"].map((n) => (n === "Steely" ? "Steely Throwing Knives" : n + " Throwing Stars")).concat(["Icicle"], ALL.filter((h) => /throwing (stars|knives)$/i.test(h.name)).map((h) => h.name)))];
-    const found = (await hub(`/api/items/lookup?names=${encodeURIComponent(names.join("|"))}`)).items;
+    const found = (await hub(`/api/items/lookup?names=${encodeURIComponent(names.join("|"))}`, { ttl })).items;
     const slug = (n) => n.toLowerCase().replace(/ throwing (stars|knives)/, "").replace(/[^a-z0-9]+/g, "-");
     for (const h of found) {
       const id = slug(h.name);
@@ -120,14 +116,14 @@ export async function loadAll(log = () => {}) {
   } catch { /* optional */ }
   // the item-stat chunks do not depend on the scroll reads below: ask for them now, read the answers where they are used (side by side with the scroll reads)
   const statChunks = []; { const its = out.kb.items.filter((i) => i.slot !== "pet" && i.name); for (let i = 0; i < its.length; i += 40) statChunks.push(its.slice(i, i + 40)); }
-  const statsP = Promise.all(statChunks.map((chunk) => hub(`/api/item-stats?names=${encodeURIComponent(chunk.map((x) => x.hubName || x.name).join("|"))}`, { ttl: 60000 }))); statsP.catch(() => null);
+  const statsP = Promise.all(statChunks.map((chunk) => hub(`/api/item-stats?names=${encodeURIComponent(chunk.map((x) => x.hubName || x.name).join("|"))}`, { ttl }))); statsP.catch(() => null);
   // every scroll worth using (henesys.gg numbers, cozy.markets prices) and pre-scrolled variants of the items
   try {
     const facts = await getJson("/data/knowledge/scrolls.json").catch(() => null);
-    const hubScrolls = (await hub("/api/items?category=Scrolls&limit=500&fields=id,name,usual", { ttl: 60000 })).items;
+    const hubScrolls = (await hub("/api/items?category=Scrolls&limit=500&fields=id,name,usual", { ttl })).items;
     performance.mark("sin:sc-list");
     // the market read and the NPC read are independent: side by side
-    const [marketR, npcR] = await Promise.allSettled([scrollMarket(hubScrolls), loadNpcPrices(getCitizen())]);
+    const [marketR, npcR] = await Promise.allSettled([scrollMarket(hubScrolls, { ttl }), loadNpcPrices(getCitizen())]);
     const market = marketR.status === "fulfilled" ? marketR.value : null;   /* usual prices then */
     performance.mark("sin:sc-market");
     const npc = npcR.status === "fulfilled" ? npcR.value : {};   /* no NPC shop data yet */
@@ -135,7 +131,7 @@ export async function loadAll(log = () => {}) {
     out.scrollInputs = { hubScrolls, facts, market };
     buildScrollCatalog(out.kb, hubScrolls, facts, market, npc);
     // the pre-scrolled variants need one listings read per item: after the first paint (out.loadVariants, started by the page), never before it
-    out.loadVariants = async (onProgress) => { out.variants = await addVariants(out.kb, 60, onProgress); return out.variants; };
+    out.loadVariants = async (onProgress) => { out.variants = await addVariants(out.kb, 60, onProgress, { ttl }); return out.variants; };
   } catch (e) { out.notes.push("scroll catalogue: " + e.message); }
   performance.mark("sin:scrolls");
   // every item shows every stat the hub knows for it (W.DEF, M.DEF, accuracy, avoid, speed, jump, HP, MP ...): the hub's clean stats win over the workbook's short list
@@ -196,30 +192,13 @@ export async function loadAll(log = () => {}) {
   performance.mark("sin:game");
   // craft or buy
   try { out.craft = await loadCraft(hub); applyCraft(out.kb, out.craft, getCitizen().craft); } catch { /* no recipes yet */ }
-  // live claw price tiers (Steel Slain by W.ATT, newest scan)
-  try {
-    const lookup = await hub(`/api/items/lookup?names=${encodeURIComponent("Steel Slain")}`);
-    const id = lookup.items[0]?.id;
-    if (id) { const t = await hub(`/api/price-by-stat?item_id=${id}&stat=watk`, { ttl: 20000 }); out.hub.clawTiers = t.rows; out.hub.clawScan = t.scan; }
-  } catch { /* optional */ }
+
   return out;
 }
 
 /** A knowledge-base item by id (a lookup in the data, no maths). */
 export const itemById = (kb, id) => kb.items.find((i) => i.id === id) || null;
 
-/** Choices for the equip window: one list per window cell. */
-export function equipChoices(kb) {
-  const cellOf = { claw: "weapon", gloves: "gloves", cape: "cape", earring: "ear", top: "top", bottom: "bottom", hat: "hat", shoes: "shoes", pet: "pet" };
-  const out = {};
-  for (const it of kb.items) {
-    const cell = cellOf[it.slot];
-    if (!cell) continue;
-    (out[cell] ||= []).push({ id: it.id, name: it.id, label: it.name, level: it.level, price: it.live?.usual ?? it.price, icon: it.icon_url ? `${it.icon_url}` : null, stats: statChips(it.base, { slots: it.slots }) });
-  }
-  for (const list of Object.values(out)) list.sort((a, b) => (a.level ?? 99) - (b.level ?? 99) || a.label.localeCompare(b.label));
-  return out;
-}
 
 /** Re-price the scrolls after the citizenship (or grade) changed. */
 export async function repriceScrolls(out) {

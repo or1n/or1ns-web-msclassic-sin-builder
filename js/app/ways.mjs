@@ -6,25 +6,28 @@ import { html, nothing, repeat, draw } from "/shared/js/view.mjs";
 import { tableView } from "/shared/js/table-view.mjs";
 import { errorBanner } from "/shared/js/data-states.mjs";
 
-const BOOKS = new Map();
-const books = (id) => { if (!BOOKS.has(id)) BOOKS.set(id, hub(`/api/variants?item_id=${id}`, { ttl: 300000 }).then((d) => d.books || {}).catch(() => ({}))); return BOOKS.get(id); };
+// no own cache (the hub client's short one is enough): a failed read is asked again next time
+const books = (id) => hub(`/api/variants?item_id=${id}`, { ttl: 30000 }).then((d) => d.books || {}).catch(() => ({}));
+let RUN = 0;
 
 /** host: element; budgetLeft: mesos still free; ask(want): one call to the hub for this build (want: waysPick, ways). */
 export async function renderWays(host, { budgetLeft, ask }) {   // every item this character can wear in a slot is priced (the hub does the maths: POST /api/sin/state)
   host.onclick = async (e) => {
     const g = e.target.closest("[data-gone]");
-    if (g) { g.disabled = true; await hubPost("/api/listing-flags", { item_id: Number(g.dataset.item), sig: g.dataset.gone, price: Number(g.dataset.price), reason: "unavailable" }); const out = g.closest(".asks-now"), a = ASKS.get(out); if (a) { a.match = a.match.filter((l) => l.sig !== g.dataset.gone); drawAsks(out); } BOOKS.delete(Number(g.dataset.item)); return; }   /* gone: never offered again */
+    if (g) { g.disabled = true; await hubPost("/api/listing-flags", { item_id: Number(g.dataset.item), sig: g.dataset.gone, price: Number(g.dataset.price), reason: "unavailable" }); const out = g.closest(".asks-now"), a = ASKS.get(out); if (a) { a.match = a.match.filter((l) => l.sig !== g.dataset.gone); drawAsks(out); } return; }   /* gone: never offered again */
     const b = e.target.closest("[data-asks]"); if (b) showAsks(b);
   };
   draw(html`<p class="small muted">Pricing every way to add damage from the hub's market data…</p>`, host);
   let ways, plan;
+  const my = ++RUN;
   try {
     // 1. which pieces this character can wear per slot (the hub decides), 2. each piece's market book from the hub, 3. the hub prices every way
     const ids = [...new Set(Object.values((await ask({ waysPick: true })).waysPick || {}).flat())];
     const got = await Promise.all(ids.map(async (id) => [id, await books(id)]));
     const R = (await ask({ ways: { budgetLeft: Math.max(0, budgetLeft), books: Object.fromEntries(got) } })).ways;
     ways = R.rows; plan = R.plan;
-  } catch (e) { draw(errorBanner({ message: "The hub could not price the ways", error: e }), host); return; }
+  } catch (e) { if (my === RUN && e?.name !== "AbortError") draw(errorBanner({ message: "The hub could not price the ways", error: e }), host); return; }
+  if (my !== RUN) return;
   const cols = [
     { key: "slot", label: "Slot" }, { key: "kind", label: "Way" },
     { key: "what", label: "What", cell: (w) => html`${w.what}${w.note ? html`<br><span class="small muted">${w.note}</span>` : nothing}${w.hubId && w.want ? html`<br><button type="button" class="btn btn--sm btn--ghost" data-asks=${w.hubId} data-stat=${w.want.stat} data-value=${w.want.value} data-slots=${w.want.slots ?? ""}>Listed now</button><div class="asks-now"></div>` : nothing}` },

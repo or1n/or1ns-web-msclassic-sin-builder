@@ -1,6 +1,6 @@
 @echo off
 title MSClassic Hub
-cd /d "%~dp0"
-if /i not "%~1"=="/noopen" start "" http://127.0.0.1:8770/sin-builder/planner.html
-node server.mjs
-pause
+rem the Sin Builder is served by the hub
+set "PAGE=sin-builder"
+if /i "%~1"=="/noopen" set "PAGE=/noopen"
+call "%~dp0..\hub\Start MSClassic Hub.cmd" %PAGE%

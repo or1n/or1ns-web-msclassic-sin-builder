@@ -5,6 +5,7 @@ import { normalizeFilter, toHubRules, STATS as FILTER_STATS } from "../../../../
 import { loadHubFilters, saveHubFilters, mergeSaved } from "/shared/js/saved-filters-hub.mjs";
 import { hub, hubUrl } from "../../../../../shared/js/hub.mjs";
 import { sinLatest } from "./sin-api.mjs";
+import { makeSeq, needsRun, planSig, savedFromHub } from "./logic.mjs";
 import { loadForecast, forecastView, forecastSortValue, FORECAST_TITLE } from "/shared/js/forecast.mjs";
 import { hubPost } from "../../../../../shared/js/hub.mjs";
 import { fmt, meso, ago, bindSort } from "./ui.mjs";
@@ -19,9 +20,26 @@ import { renderBuild } from "./build-view.mjs";
 import { getGender, genderOf, wearableRows } from "/shared/js/gender.mjs";
 
 // ---------- Market ----------
-export async function renderMarket() {
+// The finder is built once and moved into each redraw of the builder; it reads again only when its filters or your build changed, or its rows are a minute old.
+const BODY = document.createElement("div"), runs = makeSeq(), ROWS = new Map(), UPLOADED = "sin-builder.hunt.filters.uploaded";
+let LAST = null, rerun = null;
+export function resetHunt() { LAST = null; ROWS.clear(); }
+const huntSig = () => JSON.stringify([planSig(S), S.pieceJob, getGender()]);
+async function readHunt(query) {
+  const hit = ROWS.get(query);
+  if (hit && Date.now() - hit.at < 60000) return hit.r;
+  const r = await hub(`/api/hunt?${query}`, { ttl: 0 });
+  ROWS.set(query, { at: Date.now(), r });
+  return r;
+}
+const uploaded = (ok) => { try { ok ? localStorage.setItem(UPLOADED, "1") : localStorage.removeItem(UPLOADED); } catch { /* storage blocked */ } };
+export function renderMarket() {
   const host = $("#bargains");
   if (!host) return;   // the Bargain finder lives in the builder view
+  if (BODY.parentNode !== host) host.replaceChildren(BODY);
+  if (!rerun) mountMarket(); else if (needsRun(LAST, huntSig(), Date.now())) rerun();
+}
+function mountMarket() {
   const opt = (list, cur) => list.map((c) => html`<option ?selected=${c === cur}>${c}</option>`);
   fresh(html`<p class="small muted">Re-filters the scan already saved in the hub: no new page loads. To refresh the scan, use “Get new prices” in the bar above, or the scan buttons in Scroll Lab.</p><div class="form-row">
       <label class="field"><span class="field__label">Category</span><select id="h-cat">${opt(["Earring", "Cape", "Gloves", "Claw", "Hat", "Top", "Bottom", "Overall", "Shoes"], S.hunt?.category || "Earring")}</select></label>
@@ -31,7 +49,7 @@ export async function renderMarket() {
       <label class="field"><span class="field__label">Max level</span><input id="h-lvl" type="number" min="0" .value=${String(S.hunt?.maxLevel ?? 50)}></label>
       <label class="field"><span class="field__label">Listed within (h)</span><input id="h-win" type="number" min="0" .value=${String(S.hunt?.within ?? 1)}></label>
       <button id="h-go" class="btn btn--primary" type="button">Filter</button></div><div id="hunt-out">${skeletonTable({ rows: 5, cols: 4 })}</div>
-    `, host);
+    `, BODY);
   const L = { str: "STR", dex: "DEX", int: "INT", luk: "LUK", watk: "W.ATK", matk: "M.ATK", acc: "ACC", avoid: "AVOID", critRate: "Crit rate", critDamage: "Crit DMG", wdef: "W.DEF", mdef: "M.DEF", speed: "Speed", jump: "Jump" };
   const statsCell = (x) => { const st = x.stats || {}; const s = Object.keys(L).filter((k) => Number.isFinite(st[k]) && st[k] !== 0).map((k) => `${L[k]} ${st[k]}`); if (x.slots != null) s.unshift(`Slots ${x.slots}`); if (!s.length) return "—"; const h = Math.ceil(s.length / 2); return html`<small>${s.slice(0, h).join(" · ")}</small>${s.length > 1 ? html`<br><small>${s.slice(h).join(" · ")}</small>` : nothing}`; };
   const cols = () => [
@@ -50,20 +68,25 @@ export async function renderMarket() {
   // hunt engine runs them. A hunt saved before this (one stat, one minimum) becomes the first rule.
   const SK = "sin-builder.hunt.filter.v1", HF = loadStatFilter(SK, (s) => { HF.saved = s.saved; drawSF(); });
   if (!HF.filter.rules.length && !localStorage.getItem(SK)) HF.filter = normalizeFilter({ join: "all", rules: [{ stat: S.hunt?.stat || "luk", op: ">=", value: S.hunt?.min ?? 1 }] });
-  const drawSF = () => render(statFilterView({ filter: HF.filter, perPoint: HF.perPoint, saved: HF.saved, onFilter: (f) => { HF.filter = f; storeStatFilter(SK, HF); drawSF(); run(); }, onPerPoint: (s) => { HF.perPoint = s; storeStatFilter(SK, HF); drawSF(); }, onSaved: (l) => { HF.saved = l; storeStatFilter(SK, HF); drawSF(); saveHubFilters(l).then((r) => { if (r.fromHub) { HF.saved = r.saved; storeStatFilter(SK, HF); drawSF(); } }); } }), $("#h-sf"));
+  const drawSF = () => render(statFilterView({ filter: HF.filter, perPoint: HF.perPoint, saved: HF.saved, onFilter: (f) => { HF.filter = f; storeStatFilter(SK, HF); drawSF(); run(); }, onPerPoint: (s) => { HF.perPoint = s; storeStatFilter(SK, HF); drawSF(); }, onSaved: (l) => { HF.saved = l; storeStatFilter(SK, HF); drawSF(); saveHubFilters(l).then((r) => { uploaded(r.fromHub); if (r.fromHub) { HF.saved = r.saved; storeStatFilter(SK, HF); drawSF(); } }); } }), $("#h-sf", BODY));
   const run = async () => {
+    const mine = runs.next(), current = () => runs.isCurrent(mine);
+    LAST = { sig: huntSig(), at: Date.now() };
     const first = HF.filter.rules[0];
-    S.hunt = { slots: Number($("#h-slots").value) || 0, clean: $("#h-clean").checked, category: $("#h-cat").value, stat: first?.stat || "", min: first?.value ?? 0, maxLevel: Number($("#h-lvl").value), within: Number($("#h-win").value) }; save();
+    const before = JSON.stringify(S.hunt);
+    S.hunt = { slots: Number($("#h-slots", BODY).value) || 0, clean: $("#h-clean", BODY).checked, category: $("#h-cat", BODY).value, stat: first?.stat || "", min: first?.value ?? 0, maxLevel: Number($("#h-lvl", BODY).value), within: Number($("#h-win", BODY).value) };
+    if (JSON.stringify(S.hunt) !== before) save();
     const hubRules = toHubRules(HF.filter);
     const q = (within) => new URLSearchParams(Object.fromEntries(Object.entries({ ...(S.hunt.slots ? { slots: S.hunt.slots } : {}), ...(S.hunt.clean ? { clean: 1 } : {}), category: S.hunt.category, ...(hubRules.stats ? hubRules : {}), ...(within ? { within } : {}), maxLevel: S.hunt.maxLevel, job: "Thief", limit: 5000 }).map(([k, v]) => [k, String(v)])));   // thief and all-class gear only
-    const out = $("#hunt-out");
+    const out = $("#hunt-out", BODY);
     try {
-      let r = await hub(`/api/hunt?${q(S.hunt.within * 60)}`, { ttl: 0 });   // the hub counts minutes; the box says hours
+      let r = await readHunt(q(S.hunt.within * 60));   // the hub counts minutes; the box says hours
       /** @type {import("lit-html").TemplateResult | typeof nothing} */
       let note = nothing;
       // Only what was listed inside the window: older saved listings are not shown as bargains.
       // nothing inside the window: show the newest older listings (marked by age) instead of an empty table
-      if (!(r.rows || []).length && S.hunt.within) { const old = await hub(`/api/hunt?${q(0)}`, { ttl: 0 }); if ((old.rows || []).length) { r = old; note = html`<p class="small text-warn">Nothing matching was listed in the last ${S.hunt.within} h. Showing the newest older listings instead (see “Listed”); “Get new prices” scans again.</p>`; } }
+      if (!(r.rows || []).length && S.hunt.within) { const old = await readHunt(q(0)); if ((old.rows || []).length) { r = old; note = html`<p class="small text-warn">Nothing matching was listed in the last ${S.hunt.within} h. Showing the newest older listings instead (see “Listed”); “Get new prices” scans again.</p>`; } }
+      if (!current()) return;
       if (!(r.rows || []).length) note = html`<p class="small neg">No saved listing matches at all. Scan the category first (“Get new prices”).</p>`;
       const NOT_THIEF = { claw: /^reef claw$/i };   // Reef Claw is not a thief claw: never a claw bargain
       const kbGender = (x) => D.kb.items.find((i) => i.hubId === x.item_id || i.live?.hubId === x.item_id)?.gender;   // when the row has no game id
@@ -82,7 +105,8 @@ export async function renderMarket() {
       if (asks.length) {
         applyBuffs();
         const M = await sinLatest("/api/sin/state", stateBody({ deltas: asks.slice(0, 3000).map((a) => a.ask) }), { key: "hunt", memo: false });
-        if (M?.deltas) asks.forEach((a, k) => { a.x.delta = M.deltas[k] ?? null; });
+        if (!M || !current()) return;
+        if (M.deltas) asks.forEach((a, k) => { a.x.delta = M.deltas[k] ?? null; });
       }
       const columns = cols();
       const drawT = () => draw(html`${note}${rows.length ? tableView({ columns, rows, sort: sorts.hunt, rowKey: (x) => x.sig || `${x.item_id}-${x.price}` }) : emptyState({ kind: "filtered", what: "saved listings with that stat", hint: "Scan this category first (Scroll Lab: “Scan the shown …”)." })}`, out);
@@ -90,13 +114,20 @@ export async function renderMarket() {
       out._redraw = drawT;   // the sort buttons redraw the latest result
       if (!out.dataset.sortBound) bindSort(out, sorts.hunt, () => out._redraw?.());
       drawT();
-    } catch (e) { draw(errorBanner({ message: "Could not read the hunt from the hub", error: e }), out); }
+    } catch (e) { if (!current()) return; LAST = null; draw(errorBanner({ message: "Could not read the hunt from the hub", error: e }), out); }
   };
-  $("#hunt-out").addEventListener("click", async (e) => { const b = /** @type {any} */ (e.target).closest("[data-gone]"); if (!b) return; await hubPost("/api/listing-flags", { item_id: Number(b.dataset.item), sig: b.dataset.gone, price: Number(b.dataset.price), reason: "unavailable" }); run(); });
-  $("#h-go").addEventListener("click", run);
-  ["#h-cat", "#h-lvl", "#h-win"].forEach((id) => $(id).addEventListener("change", run));
+  rerun = run;
+  const fresher = () => { ROWS.clear(); run(); };
+  $("#hunt-out", BODY).addEventListener("click", async (e) => { const b = /** @type {any} */ (e.target).closest("[data-gone]"); if (!b) return; await hubPost("/api/listing-flags", { item_id: Number(b.dataset.item), sig: b.dataset.gone, price: Number(b.dataset.price), reason: "unavailable" }); fresher(); });
+  $("#h-go", BODY).addEventListener("click", fresher);
+  ["#h-cat", "#h-lvl", "#h-win"].forEach((id) => $(id, BODY).addEventListener("change", run));
   drawSF();
-  loadHubFilters().then((r) => { if (r.fromHub) { HF.saved = mergeSaved(r.saved, HF.saved); storeStatFilter(SK, HF); drawSF(); if (HF.saved.length > r.saved.length) saveHubFilters(HF.saved); } });
+  loadHubFilters().then((r) => {
+    if (!r.fromHub) return;
+    let done = false; try { done = !!localStorage.getItem(UPLOADED); } catch { /* storage blocked */ }
+    HF.saved = savedFromHub(r.saved, done, () => mergeSaved(r.saved, HF.saved)); storeStatFilter(SK, HF); drawSF();
+    if (HF.saved.length > r.saved.length) saveHubFilters(HF.saved).then((w) => uploaded(w.fromHub)); else uploaded(true);
+  });
   run();
 }
 

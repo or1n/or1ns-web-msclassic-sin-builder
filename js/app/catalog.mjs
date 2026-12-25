@@ -74,9 +74,9 @@ function possible(cell, item, facts, kb) {
 // The market the builder looks at: listings of the last 6 hours (older ones are mostly sold), the cheapest of the last hour when there is one.
 export const MARKET_WINDOW_MIN = 6 * 60;
 const MAX_VARIANTS = 12;
-async function variantsFor(item, hubId, kb) {
+async function variantsFor(item, hubId, kb, ttl = 60000) {
   let data, facts = {};
-  try { data = await hub(`/api/listings?item_id=${hubId}`, { ttl: 60000 }); } catch { return []; }
+  try { data = await hub(`/api/listings?item_id=${hubId}`, { ttl }); } catch { return []; }
   try { const h = (await hub(`/api/items/${hubId}`, { ttl: 60000 })).item; item = { ...item, hubName: h?.name || item.name }; const st = await hub(`/api/item-stats?names=${encodeURIComponent(item.hubName)}`, { ttl: 60000 }); facts = Object.values(st.stats || {})[0] || {}; } catch { /* without ranges only the basic checks run */ }
   const day = (data.listings || []).filter((l) => isFresh(l, MARKET_WINDOW_MIN) && l.price > 0);
   // a clean copy (all slots left) sets the floor: a scrolled copy of the same item never really sells far below it
@@ -118,7 +118,7 @@ async function variantsFor(item, hubId, kb) {
 }
 
 /** Adds the pre-scrolled variants as items of their own ("buy it already scrolled"). */
-export async function addVariants(kb, maxLevel = 60, onProgress = (/** @type {number} */ _done, /** @type {number} */ _total) => {}) {
+export async function addVariants(kb, maxLevel = 60, onProgress = (/** @type {number} */ _done, /** @type {number} */ _total) => {}, { ttl = 60000 } = {}) {
   // one run per hub item, from a clean entry (not a workbook "pre-scrolled" or "roll" entry, which would carry made-up stats)
   const seenHub = new Set();
   const base = kb.items.filter((i) => !i.variantOf && !/pre-scrolled|roll[)]/i.test(i.name) && (i.hubId || i.live?.hubId) && (i.level == null || i.level <= maxLevel) && ["claw", "gloves", "cape", "earring", "hat", "shoes", "top", "bottom", "overall"].includes(i.slot)).filter((i) => { const h = i.hubId || i.live.hubId; if (seenHub.has(h)) return false; seenHub.add(h); return true; });
@@ -130,7 +130,7 @@ export async function addVariants(kb, maxLevel = 60, onProgress = (/** @type {nu
   await Promise.all(Array.from({ length: 6 }, async () => {
     while (idx < todo.length) {
       const it = todo[idx++];
-      const vs = await variantsFor(it, it.hubId || it.live.hubId, kb); onProgress(++doneN, todo.length);
+      const vs = await variantsFor(it, it.hubId || it.live.hubId, kb, ttl); onProgress(++doneN, todo.length);
       for (const v of vs) {
         // name it by what the scrolling added compared with a clean one, e.g. "+8 W.ATK, +4 LUK"
         const diff = Object.entries(v.base).map(([k, x]) => /** @type {[string, number]} */ ([k, x - ((v.cleanBase || it.base || {})[k] || 0)])).filter(([, d]) => d > 1e-9).sort((p, q) => q[1] - p[1]).slice(0, 3).map(([k, d]) => (PCT_STATS.has(k) ? "+" + Math.round(d * 100) + "% " : "+" + d + " ") + (STAT_LABEL[k] || k));

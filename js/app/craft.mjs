@@ -7,9 +7,10 @@ export async function loadCraft(hub) {
   for (const r of recipes) if (r.available) { const k = norm(r.name); if (!byName.has(k) || byName.get(k).cost > r.cost) byName.set(k, r); }
   const names = [...new Set(recipes.flatMap((r) => r.ingredients.map((i) => i.name)))];
   const prices = new Map();
-  for (let i = 0; i < names.length; i += 60) {
-    try { const r = await hub(`/api/items/lookup?names=${encodeURIComponent(names.slice(i, i + 60).join("|"))}`, { ttl: 120000 }); for (const x of r.items || []) if (x.usual != null) prices.set(norm(x.name), x.usual); } catch { /* ingredient prices are optional */ }
-  }
+  const chunks = []; for (let i = 0; i < names.length; i += 60) chunks.push(names.slice(i, i + 60));
+  await Promise.all(chunks.map(async (chunk) => {
+    try { const r = await hub(`/api/items/lookup?names=${encodeURIComponent(chunk.join("|"))}`, { ttl: 30000 }); for (const x of r.items || []) if (x.usual != null) prices.set(norm(x.name), x.usual); } catch { /* ingredient prices are optional */ }
+  }));
   return { recipes, byName, prices };
 }
 /** levels: { smithing: 5, ... }. Returns { cost, steps } or null when it cannot be made or an ingredient has no price. */

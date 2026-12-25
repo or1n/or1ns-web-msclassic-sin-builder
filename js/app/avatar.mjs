@@ -27,11 +27,6 @@ export async function idForName(name, category = "", slot = "") {
   return id;
 }
 
-/** Names that match what you typed, for a suggestion list (hair, face). */
-export async function suggestNames(q, category) {
-  if (!q || q.length < 2) return [];
-  try { return [...new Set((await search(q, category)).map((h) => h.name))].slice(0, 12); } catch { return []; }
-}
 
 /** The preview image address for a look and a list of worn item names. */
 export async function avatarSrc({ skinId = 2000, hairName = "", faceName = "", hairId = null, faceId = null, wornNames = [] }) {
@@ -55,7 +50,8 @@ export const SKINS = [["Light", 2000], ["Tan", 2001], ["Dark", 2002], ["Pale", 2
 // hair id = style x 10 + colour (0..7); face id = 20000 + style (0..99) + colour x 100 (thousands keep the style group). Pieces show the base colour; colours are chosen in "Item stats".
 const NAMES_KEY = "sin-builder.lookNames.v1";
 let lookNames = {};
-try { lookNames = JSON.parse(localStorage.getItem(NAMES_KEY)) || {}; } catch { lookNames = {}; }
+try { lookNames = Object.fromEntries(Object.entries(JSON.parse(localStorage.getItem(NAMES_KEY)) || {}).filter(([, v]) => v)); } catch { lookNames = {}; }
+const missed = new Set();   // not found or not answered: asked again on the next visit, never saved
 // Icons are drawn sprites, never the shop icon (it shows a hat on and cuts the hair off, and its skin icons did not match their names):
 // skin = the whole body, hair = the whole hair on a bare head, face = the face on a bare head. Same service as the preview.
 const FASHION = "https://msclassicfashion.com/maple/characters/icons/";
@@ -72,9 +68,9 @@ export const lookName = (id) => (lookNames[id] ? lookNames[id].replace(COLOR, ""
 export const lookColor = (id) => ((lookNames[id] || "").match(COLOR) || (lookNames[id] || "").match(COLOR_SUFFIX) || [])[1] || null;
 /** Looks up the names of the given ids on maplestory.io (6 at a time, remembered); calls done() when new names arrived. */
 export async function fetchLookNames(ids, done) {
-  const todo = ids.filter((id) => !(id in lookNames));
+  const todo = ids.filter((id) => !(id in lookNames) && !missed.has(id));
   let got = 0;
-  await Promise.all(Array.from({ length: 6 }, async () => { for (let id; (id = todo.shift()); ) { try { const r = await fetch(`${API}/item/${id}/name`); if (r.ok) { const j = await r.json(); lookNames[id] = String(j.name || "") || null; got++; } else lookNames[id] = null; } catch { /* try again next time */ } } }));
+  await Promise.all(Array.from({ length: 6 }, async () => { for (let id; (id = todo.shift()); ) { try { const r = await fetch(`${API}/item/${id}/name`); const name = r.ok ? String((await r.json()).name || "") : ""; if (name) { lookNames[id] = name; got++; } else missed.add(id); } catch { /* try again next time */ } } }));
   try { localStorage.setItem(NAMES_KEY, JSON.stringify(lookNames)); } catch { /* storage blocked */ }
   if (got) done?.();
 }

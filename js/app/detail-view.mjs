@@ -80,7 +80,7 @@ export function renderSlotDetail(b) {
   const it = itemById(D.kb, e?.item);
   if (!it) { fresh(tileView(UI_LABEL[slot] || slot, html`<p class="empty">${slot === "pet" ? "No pet equip worn. The hub has few pet items so far: scan them from cozy.markets to see their stats and scroll options." : "Nothing worn here. Pick a piece from All pieces."}</p>`), host); return; }
   const stats = D.kb.scroll_stats[slot] || [];
-  const stat = e.scrollStat || stats[0];
+
   const price = it.live?.usual ?? it.price;
   const base = { ...(it.base || {}), ...(e.override?.base || {}) };
   const slots = e.override?.slots != null ? e.override.slots : it.slots;
@@ -93,11 +93,11 @@ export function renderSlotDetail(b) {
       ${reqLine(it)}
       ${scrollRangeTable(stats, it, base, e)}
       <div class="ui-cells" data-stepper="fill">${ovFields(it, slot, base).map(([k, l, lo, hi]) => html`<label class="field"><span class="field__label">${l}${hi != null ? html` <small class="muted">(${lo}–${hi})</small>` : nothing}</span><input class="ov" data-k=${k} type="number" step="1" min=${lo ?? nothing} value=${pctK(k) ? Math.round((base[k] ?? 0) * 100) : base[k] ?? 0}></label>`)}<label class="field"><span class="field__label">Upgrade slots</span><input id="ov-slots" type="number" min="0" max="12" value=${slots ?? ""} placeholder="?"></label></div>
+      ${e.override ? html`<button type="button" class="btn btn--sm btn--ghost" id="ov-reset" title="Drop your edits and use the item's own stats and slots">Reset to item values</button>` : nothing}
     </div></section>${hubId ? html`<section class="pp__col"><header class="pp__head"><span>Clean variants: buy, scroll, flip</span></header><div id="sin-variants"></div></section>` : nothing}`, host);
   // clean variants of this piece (below average, base, above average), each bought, scrolled and resold from real market data
   if (hubId) mountVariantPanel($("#sin-variants"), { itemId: Number(hubId), slot, target: null, stats: stats.map((k) => (k === "critDmg" ? "critDamage" : k)) });
-  $("#sc-stat")?.addEventListener("change", (ev) => { e.scrollStat = /** @type {any} */ (ev.target).value; e.scrolls = {}; save(); renderStatsOnly(); });
-  host.querySelectorAll(".sc-n").forEach((i) => i.addEventListener("change", () => { e.scrolls = e.scrolls || {}; e.scrolls[i.dataset.t] = Math.max(0, Number(i.value) || 0); e.scrollStat = $("#sc-stat")?.value || stat; save(); renderStatsOnly(); }));
+
   host.querySelectorAll(".ov").forEach((i) => i.addEventListener("change", () => { e.override = e.override || { base: {} }; e.override.base = { ...(e.override.base || {}), [i.dataset.k]: (Number(i.value) || 0) / (i.dataset.k === "critDmg" || i.dataset.k === "critRate" ? 100 : 1) }; save(); renderStatsOnly(); }));
   $("#ov-slots")?.addEventListener("change", (ev) => { e.override = e.override || { base: {} }; e.override.slots = /** @type {any} */ (ev.target).value === "" ? null : Math.max(0, Number(/** @type {any} */ (ev.target).value)); save(); renderStatsOnly(); });
   $("#gone-listing")?.addEventListener("click", async () => { const l = it.listing; await hubPost("/api/listing-flags", { item_id: Number(l.hubId), sig: l.sig, price: l.price, reason: "unavailable" }); location.reload(); });   // the plan is rebuilt from the remaining listings

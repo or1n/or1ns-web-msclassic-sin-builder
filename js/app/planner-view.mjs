@@ -77,8 +77,8 @@ export async function renderPlanner(host, ctx) {
   await loadResaleShare();
   // the build now and the value of one more point of each stat (the hub works them out)
   let M0;
-  try { M0 = await ctx.askState({ points: true }); } catch (e) { fresh(bare("", errorBanner({ message: "The hub could not work out your build", error: e })), host); return; }
-  if (my !== RUN || !M0) return;
+  try { M0 = await ctx.askState({ points: true }); } catch (e) { fresh(bare("", errorBanner({ message: "The hub could not work out your build", error: e, onRetry: ctx.retry })), host); return false; }
+  if (my !== RUN || !M0) return false;
   const base = M0.build;
   // Two ways to pick the budgets: every budget from 1M to 100M at once (no need to set one), or 0.5x to 5x of the budget you set.
   const sweep = (S.planMode || "sweep") === "sweep";
@@ -92,8 +92,8 @@ export async function renderPlanner(host, ctx) {
   let R;
   try {
     R = await askHub({ state: S, char: ctx.char, skillLevels: ctx.skillLevels, gender: ctx.gender, pieceJob: S.pieceJob || "usable", resaleShare: SHARE ?? undefined, budgets: budgets.map((x) => x.budget), extra: Array.from({ length: N }, (_, i) => (S.budget * 5 * (i + 1)) / N), ways: true, optimizeBudget: optBudget });
-  } catch (e) { if (my !== RUN) return; fresh(bare("", errorBanner({ message: "The hub could not work out the plans", error: e })), host); return; }
-  if (my !== RUN || !R) return;
+  } catch (e) { if (my !== RUN) return false; fresh(bare("", errorBanner({ message: "The hub could not work out the plans", error: e, onRetry: ctx.retry })), host); return false; }
+  if (my !== RUN || !R) return false;
   budgets.forEach((bd, i) => { const p = R.plans[i]; plans.push({ ...bd, ...p }); if (sweep) pts.push({ budget: bd.budget, avg: p.end.avg }); });
   for (const p of R.points) pts.push(p);
   // attack: what each budget adds to your weapon attack, as a number, as a percentage, and what one point of it costs
@@ -176,7 +176,7 @@ export async function renderPlanner(host, ctx) {
   }
   host.onclick = (e) => {
     const mb = e.target.closest("[data-plan-mode]");
-    if (mb) { S.planMode = mb.dataset.planMode; ctx.save?.(); renderPlanner(host, ctx).then(() => ctx.after?.()); return; }
+    if (mb) { S.planMode = mb.dataset.planMode; ctx.save?.(); renderPlanner(host, ctx).then((ok) => { if (ok) ctx.after?.(); }); return; }
     const td = e.target.closest(".bcell"); if (!td) return;
     host.querySelectorAll(".bcell.is-sel").forEach((x) => x.classList.remove("is-sel")); td.classList.add("is-sel");
     const p = plans[Number(td.dataset.row)], slot = td.dataset.slot, c = cellOf(p, slot);
@@ -186,6 +186,8 @@ export async function renderPlanner(host, ctx) {
     $d(host.querySelector("#bdetail"), html`<h3>${c ? c.name : slot} · ${p.label} (${meso(p.budget)})</h3>${it ? html`<p class="small muted">${it.level != null ? "Level " + it.level + ". " : ""}${it.slots ? it.slots + " slots. " : ""}Price about ${meso(it.live?.usual ?? it.price)} (${it.live?.usual != null ? "cozy.markets usual price" : it.source || "workbook"}).</p>` : ""}${it?.listing ? html`<h4 class="small">Where to find it</h4>${listingInfoView(it.listing)}` : ""}<ol class="psteps">${lines}</ol>`);
     $d(host.querySelector("#bdiff"), gearDiffView(kb, S, p, { itemById, iconUrl, baseSlots: M0.slots }));
   };
+  host.onkeydown = (e) => { if ((e.key === "Enter" || e.key === " ") && e.target.matches?.(".bcell")) { e.preventDefault(); e.target.click(); } };
+  return true;
 }
 const pageView = (parts) => html`${parts}`;
 const $d = (el, t) => { if (el) draw(t, el); };

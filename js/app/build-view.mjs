@@ -1,6 +1,7 @@
 // Sin Builder page: the build view (split from main.mjs).
 import { keepPosition } from "/shared/js/keep-position.mjs";
-import { skeletonTable } from "/shared/js/data-states.mjs";
+import { skeletonTable, errorBanner } from "/shared/js/data-states.mjs";
+import { isWorn, planSig } from "./logic.mjs";
 import { renderPiecePicker } from "../../../../../shared/js/piece-picker.mjs";
 import { renderStatWindow } from "../../../../../shared/js/stat-window.mjs";
 import { sinLatest, sinCall, kbChanged } from "./sin-api.mjs";
@@ -8,7 +9,7 @@ import { renderPlanner } from "./planner-view.mjs";
 import { renderWays } from "./ways.mjs";
 import { bindSkillBuild, fitLevels } from "/shared/js/skill-build.mjs";
 import { wornPieces } from "./wear.mjs";
-import { avatarSrc, suggestNames, lookPieces, fetchLookNames, lookIcon, hairBase, hairColor, faceBase, faceColor } from "./avatar.mjs";
+import { avatarSrc, lookPieces, fetchLookNames, lookIcon, hairBase, hairColor, faceBase, faceColor } from "./avatar.mjs";
 import { meso, statChips } from "./ui.mjs";
 import { html, nothing, fresh, render, sty } from "/shared/js/view.mjs";
 import { tileView } from "/shared/js/parts.mjs";
@@ -28,13 +29,25 @@ import { renderMarket } from "./market-view.mjs";
 let planTimer = null;
 let SPLIT_MSG = "", SPLIT_T = 0;   // the split button's answer, kept while the page redraws
 export let rbFrame = 0, presetNote = "";
-export function renderBuild() { if (rbFrame) return; rbFrame = 1; queueMicrotask(async () => { rbFrame = 0; if (!MODEL) fresh(skeletonTable({ rows: 8, cols: 4, label: "Working out your build" }), $("#view-build")); const M = await model("build").catch((e) => { status("The hub could not work out the build: " + e.message); return null; }); if (M) keepPosition(document.body, renderBuildNow); }); }
+export function renderBuild() { if (rbFrame) return; rbFrame = 1; queueMicrotask(async () => { rbFrame = 0; if (!MODEL) fresh(skeletonTable({ rows: 8, cols: 4, label: "Working out your build" }), $("#view-build")); const M = await model("build").catch((e) => { status("The hub could not work out the build: " + e.message); if (!MODEL) fresh(errorBanner({ message: "The hub could not work out your build", error: e, onRetry: () => renderBuild() }), $("#view-build")); return null; }); if (M) keepPosition(document.body, renderBuildNow); }); }
 function statInput(id, v) {
   const c = charOf(); const base = ["baseStr", "baseDex", "baseInt", "baseLuk"];
   if (base.includes(id)) { const total = c.startPoints + c.apPerLevel * (c.level - 1); const others = base.filter((k) => k !== id).reduce((a, k) => a + c[k], 0); v = Math.max(4, Math.min(v, total - others)); }   // you cannot spend more AP than you have
-  S.character[id] = v; save(); renderStatsOnly();
+  S.character[id] = v; save();
+  if (id === "level") renderBuild(); else renderStatsOnly();   // a level changes SP and which pieces can be worn: the whole view
 }
-export async function renderStatsOnly() { const M = await model("stats"); if (M) return keepPosition(document.body, renderStatsOnlyNow); }
+export async function renderStatsOnly() { const M = await model("stats").catch((e) => { status("The hub could not work out the build: " + e.message); return null; }); if (M) return keepPosition(document.body, renderStatsOnlyNow); }
+/** Builds the plan for the build as it is now. A failed or replaced run keeps no signature, so it can be built again. */
+function runPlan() {
+  const host = $("#planner");
+  if (!host) return;
+  const sig = planSig(S), keep = () => { PLAN.nodes = [...($("#planner")?.childNodes || [])]; PLAN.onclick = $("#planner")?.onclick; };
+  clearTimeout(planTimer);
+  loading.start("Working out the plans"); loading.step("Comparing upgrades", 0.3);
+  planTimer = setTimeout(() => renderPlanner(host, { kb: D.kb, S, char: charOf(), gender: getGender(), skillLevels: skillLevels(), askState: (want) => sinLatest("/api/sin/state", stateBody(want), { key: "points" }), itemById, iconUrl, save, after: keep, retry: runPlan })
+    .then((ok) => { if (ok) { PLAN.sig = sig; keep(); } else PLAN.sig = ""; }).catch((e) => { PLAN.sig = ""; status("Could not build the plan: " + e.message); }).finally(() => loading.done()), 60);
+}
+function goPlan(e) { const b = e.currentTarget; b.disabled = true; b.textContent = "Building…"; runPlan(); }
 function renderStatsOnlyNow() {
   const b = MODEL.build;
   if ($("#statw")) {
@@ -46,9 +59,9 @@ function renderStatsOnlyNow() {
   }
   if ($("#slot-detail")) renderSlotDetail(b);
   // the plan is not redrawn: only its "out of date" notice follows the change
-  const sig = JSON.stringify([S.equips, S.stars, S.character, S.buffs, S.budget, S.credit, S.planBudget, S.starsCustom]);
+  const sig = planSig(S);
   const stale = $("#planner .plan-stale");
-  if (PLAN.nodes && PLAN.sig !== sig && !stale && $("#planner")) { const n = document.createElement("div"); n.className = "plan-stale"; render(html`<span>You changed something since this plan was built: it is out of date.</span> <button type="button" class="btn btn--primary plan-go" id="plan-go">Build again</button>`, n); $("#planner").prepend(n); $("#plan-go")?.addEventListener("click", () => renderBuild()); }
+  if (PLAN.nodes && PLAN.sig !== sig && !stale && $("#planner")) { const n = document.createElement("div"); n.className = "plan-stale"; render(html`<span>You changed something since this plan was built: it is out of date.</span> <button type="button" class="btn btn--primary plan-go" id="plan-go">Build again</button>`, n); $("#planner").prepend(n); $("#plan-go")?.addEventListener("click", goPlan); }
   else if (stale && PLAN.sig === sig) stale.remove();
 }
 function renderBuildNow() {
@@ -71,7 +84,7 @@ function renderBuildNow() {
       <div class="build-top__grid">
         <div id="eq" class="bt bt--eq"></div>
         <div id="slot-detail" class="bt bt--edit"></div>
-        <div class="bt bt--char"><header class="pp__head"><span>Character</span></header><section class="tile-surface avatar-tile"><div class="avatar-row"><img id="avatar" class="character-view" src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==" alt="Your character wearing the equipment" width="162" height="162"></div><datalist id="dl-hair"></datalist><datalist id="dl-face"></datalist><details class="citizen-details" id="stats-details" open><summary>Stats</summary><div id="statw"></div></details><details class="citizen-details" open><summary>Citizenship and crafting</summary><div id="citizen-host"></div></details></section></div>
+        <div class="bt bt--char"><header class="pp__head"><span>Character</span></header><section class="tile-surface avatar-tile"><div class="avatar-row"><img id="avatar" class="character-view" src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==" alt="Your character wearing the equipment" width="162" height="162"></div><details class="citizen-details" id="stats-details" open><summary>Stats</summary><div id="statw"></div></details><details class="citizen-details" open><summary>Citizenship and crafting</summary><div id="citizen-host"></div></details></section></div>
       </div>
       <div class="build-top__skills" aria-label="Skills and buffs">
         <header class="pp__head"><span>Skills</span><span class="small muted">SP per job at your level · meowdb.com skill pages, through the hub</span></header>
@@ -94,20 +107,16 @@ function renderBuildNow() {
   host.querySelectorAll("[data-c]").forEach((i) => i.addEventListener("change", () => { S.character[i.dataset.c] = Number(i.value) || 0; save(); renderStatsOnly(); }));
   host.querySelectorAll(".icon-toggle[data-buff]").forEach((bt) => bt.addEventListener("click", () => { const k = bt.dataset.buff; S.buffs = { ...(S.buffs || {}), [k]: String((S.buffs || {})[k]) === bt.dataset.id ? null : bt.dataset.id }; applyBuffs(); save(); renderBuild(); }));
   if (SKB) bindSkillBuild($("#skill-build"), SKB, skillNames, (lv) => { S.character.skillNames = lv; applyBuffs(); save(); renderBuild(); });   // never more than the job's SP
-  ensureSkillBuild().then((got) => { if (got) { S.character.skillNames = fitLevels(SKB, skillNames()); renderBuild(); } });
+  ensureSkillBuild().then((got) => { if (got) { if (S.character.skillNames) S.character.skillNames = fitLevels(SKB, skillNames()); renderBuild(); } });
   host.querySelectorAll("[data-cb]").forEach((i) => i.addEventListener("change", () => { S.character[i.dataset.cb] = i.checked; save(); renderBuild(); }));
   const refreshAvatar = async () => {
     const look = S.look || {};
     const worn = wornPieces(Object.fromEntries(Object.entries(S.equips).map(([slot, e]) => [slot, { name: itemById(D.kb, e.item)?.name }])));
     const r = await avatarSrc({ skinId: look.skinId ?? 2000, hairName: look.hairName, faceName: look.faceName, hairId: look.hairId ?? (look.hairName ? null : 30130), faceId: look.faceId ?? (look.faceName ? null : 20021), wornNames: worn });
     const img = $("#avatar"); if (img) { img.src = r.src; img.style.opacity = "1"; }
-    const note = $("#avatar-note"); if (note) note.textContent = `Character art by Nexon (originally Wizet), matched by item name (GMS v83 sprites). ${r.resolved.worn} of ${r.resolved.total} worn pieces found${look.hairName && !r.resolved.hair ? "; hair name not found" : ""}${look.faceName && !r.resolved.face ? "; face name not found" : ""}.`;
   };
   $("#statw")?.addEventListener("click", (e) => { if (!/** @type {any} */ (e.target).closest("#gender-toggle")) return; setGender(getGender() === "female" ? "male" : "female"); renderBuild(); MOUNT_POOL?.(); });
-  false && $("#gender-toggle")?.addEventListener("click", () => { setGender(getGender() === "female" ? "male" : "female"); renderBuild(); });
-  host.querySelectorAll("[data-look]").forEach((i) => i.addEventListener("change", () => { S.look = { ...(S.look || {}), [i.dataset.look]: i.tagName === "SELECT" ? Number(i.value) : i.value }; save(); refreshAvatar(); }));
-  [["hairName", "dl-hair", "Hair"], ["faceName", "dl-face", "Face"]].forEach(([k, dl, cat]) => { const inp = host.querySelector('[data-look="' + k + '"]'); inp?.addEventListener("input", async () => { const names = await suggestNames(inp.value, cat); render(names.map((n) => html`<option value=${n}>`), $("#" + dl)); }); });
-  host.querySelectorAll("[data-look-cat]").forEach((b) => b.addEventListener("click", () => { S.pieceCat = b.dataset.lookCat; S.selected = b.dataset.lookCat; save(); renderBuild(); }));
+
   refreshAvatar();
   $("#avatar").addEventListener("error", (e) => { e.target.style.opacity = ".25"; });
   $("#auto-split").addEventListener("click", () => {
@@ -121,7 +130,7 @@ function renderBuildNow() {
     SPLIT_MSG = msg; const m = $("#split-msg"); if (m) m.textContent = msg; clearTimeout(SPLIT_T); SPLIT_T = /** @type {any} */ (setTimeout)(() => { SPLIT_MSG = ""; const x = $("#split-msg"); if (x) x.textContent = ""; }, 15000);
   });
   $("#budget-range")?.addEventListener("input", (e) => { const k = Math.round(Math.pow(10, Number(/** @type {any} */ (e.target).value) / 100 * 5)); $("#budget").value = k; }); $("#budget-range")?.addEventListener("change", (e) => { S.budget = Math.round(Math.pow(10, Number(/** @type {any} */ (e.target).value) / 100 * 5)) * 1000; save(); renderBuild(); });
-  { const box = $("#ways-box"), draw = () => renderWays($("#ways"), { budgetLeft: left, ask: (want) => sinCall("/api/sin/state", stateBody(want), { key: "ways", memo: false }) }); box?.addEventListener("toggle", () => { S.waysOpen = box.open; save(); if (box.open) draw(); }); if (box?.open) draw(); }
+  { const box = $("#ways-box"), draw = () => renderWays($("#ways"), { budgetLeft: left, ask: (want) => sinCall("/api/sin/state", stateBody(want), { key: "ways", memo: false }) }); box?.addEventListener("toggle", () => { if (!!S.waysOpen !== box.open) { S.waysOpen = box.open; save(); } if (box.open) draw(); }); }   // an open box fires toggle when drawn: the only draw
   $("#budget").addEventListener("change", (e) => { S.budget = Math.max(1, Number(/** @type {any} */ (e.target).value) || 1) * 1000; save(); renderBuild(); });
   host.querySelectorAll(".bud-q").forEach((bt) => bt.addEventListener("click", () => { S.budget = Number(bt.dataset.k) * 1000; save(); renderBuild(); }));
 
@@ -179,6 +188,7 @@ function renderBuildNow() {
     onWear: (slot, id) => {
       if (slot === "skin" || slot === "hair" || slot === "face") { S.look = { ...(S.look || {}) }; if (slot === "skin") S.look.skinId = Number(id); else if (slot === "hair") S.look.hairId = Number(id) + hairColor(S.look.hairId ?? 0); else S.look.faceId = Number(id) + faceColor(S.look.faceId ?? 20021) * 100; S.selected = slot; save(); renderBuild(); return; }
       if (slot === "stars") S.stars = { id, sets: S.stars?.sets || 3 };
+      else if (isWorn(S.equips, slot, id)) { S.selected = slot; save(); renderBuild(); return; }   // already worn: nothing is sold or reset
       else {
         S.stash = S.stash || {};
         sellOwned(slot);
@@ -201,7 +211,7 @@ function renderBuildNow() {
   enhanceInputs($("#view-build"));
   // The plans are only worked out when what they depend on changed (gear, stars, character stats, buffs, budget), never for a new look, selection or filter,
   // and only while the builder is on screen. A finished plan is kept and shown again as it was.
-  const sig = JSON.stringify([S.equips, S.stars, S.character, S.buffs, S.budget, S.credit, S.planBudget, S.starsCustom]);
+  const sig = planSig(S);
   const pl = $("#planner");
   if (pl) {
     if (PLAN.sig === sig && PLAN.nodes) { pl.replaceChildren(...PLAN.nodes); pl.onclick = PLAN.onclick || null; }
@@ -214,13 +224,7 @@ function renderBuildNow() {
       } else
       fresh(bare("", html`<div class="plan-start"><p><strong>The plan is not worked out while you change things.</strong> Set your character, gear, stars and budget first; changing a stat or a piece does nothing slow. When you are ready, press Build: it compares every upgrade, every piece on the market and every scroll mix for this exact character, which takes a few seconds.</p><p class="small muted">${PLAN.nodes ? "You changed something since the last plan: the plan below is out of date until you build again." : "Nothing is built yet."}</p><button type="button" class="btn btn--primary plan-go" id="plan-go">Build</button></div>`), pl);
       clearTimeout(planTimer); PLAN.io?.disconnect();
-      const run = () => {
-        if (!$("#planner")) return;
-        loading.start("Working out the plans"); loading.step("Comparing upgrades", 0.3);
-        planTimer = setTimeout(() => renderPlanner($("#planner"), { kb: D.kb, S, char: charOf(), gender: getGender(), skillLevels: skillLevels(), askState: (want) => sinLatest("/api/sin/state", stateBody(want), { key: "points" }), itemById, iconUrl, save, after: () => { PLAN.nodes = [...($("#planner")?.childNodes || [])]; PLAN.onclick = $("#planner")?.onclick; } })
-          .then(() => { PLAN.sig = sig; PLAN.nodes = [...($("#planner")?.childNodes || [])]; PLAN.onclick = $("#planner")?.onclick; }).catch((e) => console.error(e)).finally(() => loading.done()), 60);
-      };
-      $("#plan-go")?.addEventListener("click", () => { $("#plan-go").disabled = true; $("#plan-go").textContent = "Building…"; run(); });
+      $("#plan-go")?.addEventListener("click", goPlan);
     }
   }
   renderMarket();

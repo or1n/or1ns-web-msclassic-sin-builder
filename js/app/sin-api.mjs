@@ -34,15 +34,19 @@ async function post(path, body, signal) {
 export async function sinCall(path, body, { key = path, memo = true, timeout = 60000 } = {}) {
   if (body.kbHash !== undefined) body = { ...body, kbHash: await hashOf() };
   const sig = memo ? path + JSON.stringify(body) : null;
-  if (sig && MEMO.has(sig)) { latency.memoHits++; const v = MEMO.get(sig); MEMO.delete(sig); MEMO.set(sig, v); return v; }
+  if (sig && MEMO.has(sig)) { INFLIGHT.get(key)?.abort(); INFLIGHT.delete(key); latency.memoHits++; const v = MEMO.get(sig); MEMO.delete(sig); MEMO.set(sig, v); return v; }
   INFLIGHT.get(key)?.abort();
   const ctl = new AbortController(); INFLIGHT.set(key, ctl);
-  const timer = setTimeout(() => ctl.abort(), timeout), t0 = performance.now();
+  let timedOut = false;   // a timeout is an error to show, not "a newer call replaced this one"
+  const timer = setTimeout(() => { timedOut = true; ctl.abort(); }, timeout), t0 = performance.now();
   try {
     const out = await post(path, body, ctl.signal);
     const ms = performance.now() - t0; latency.last = ms; latency.worst = Math.max(latency.worst, ms); latency.count++;
     if (sig) { MEMO.set(sig, out); if (MEMO.size > 60) MEMO.delete(MEMO.keys().next().value); }
     return out;
+  } catch (e) {
+    if (timedOut) throw new Error("the hub did not answer in time");
+    throw e;
   } finally { clearTimeout(timer); if (INFLIGHT.get(key) === ctl) INFLIGHT.delete(key); }
 }
 export const isAbort = (e) => e?.name === "AbortError";
@@ -56,9 +60,4 @@ export function loadSkills() {
   SKILLS_P ||= fetch(hubUrl("/api/sin/skills")).then((r) => (r.ok ? r.json() : Promise.reject(new Error("skills " + r.status)))).then((j) => j.skills);
   return SKILLS_P;
 }
-/** The calculators of the planner and workbook pages. */
-export async function sinCalc(body) {
-  const r = await fetch(hubUrl("/api/sin/calc"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-  if (!r.ok) throw new Error("the hub answered " + r.status);
-  return r.json();
-}
+
