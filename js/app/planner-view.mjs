@@ -14,7 +14,7 @@ let RUN = 0;
 let SHARE = null, SHARE_LOADED = false;
 async function loadResaleShare() {
   if (SHARE_LOADED) return; SHARE_LOADED = true;
-  try { const r = await fetch("/api/market-calibration"); if (r.ok) { const c = await r.json(); const v = c?.priors?._all; if (v > 0.3 && v <= 1) SHARE = v; } } catch { /* hub off: resale stays at the asked price less the fee */ }
+  try { const r = await fetch("/api/market-calibration?view=priors"); if (r.ok) { const c = await r.json(); const v = c?.priors?._all; if (v > 0.3 && v <= 1) SHARE = v; } } catch { /* hub off: resale stays at the asked price less the fee */ }
 }
 /** The whole planner search is one request to the hub (POST /api/sin/plan); a newer run replaces the one in flight (null). The hub keeps the knowledge base by hash. */
 const askHub = (body) => sinLatest("/api/sin/plan", { kbHash: "", ...body }, { key: "plan", memo: false });
