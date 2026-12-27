@@ -4,6 +4,7 @@ import { mountVariantPanel } from "/shared/js/variant-panel.mjs";
 import { hubPost } from "../../../../../shared/js/hub.mjs";
 import { SKINS, fetchLookNames, lookColor, lookName, lookIcon, hairBase, faceBase } from "./avatar.mjs";
 import { fmt, meso, pct } from "./ui.mjs";
+import { toast } from "/shared/js/feedback.mjs";
 import { html, nothing, fresh } from "/shared/js/view.mjs";
 import { itemIcon } from "/shared/js/item-icon.mjs";
 import { tileView } from "/shared/js/parts.mjs";
@@ -64,10 +65,12 @@ function scrollRangeTable(stats, it, base, e) {
   const fx = MODEL.slots[S.selected]?.fx;
   const pctStat = (k) => k === "critDmg" || k === "critRate";
   const f = (k, v) => (pctStat(k) ? pct(v, 0) : fmt(v, 0));
-  const gain = (k, tier) => { const hp = k === "hp" || k === "mp"; const g = hp ? { lesser: 10, intermediate: 15, greater: 20 }[tier] : { lesser: 1, intermediate: 2, greater: 3 }[tier]; return pctStat(k) ? g / 100 : g; };
+  // the gains come from the same scroll facts the planner uses; a tier with no known scroll shows a dash
+  const gain = (k, tier) => D.kb.scrolls.find((s) => s.slot === S.selected && s.stat === k && s.tier === tier)?.gain ?? null;
+  const top = (k, clean, tier) => (gain(k, tier) == null ? "—" : f(k, clean + n * gain(k, tier)));
   const rows = stats.map((k) => {
     const clean = Number(it.base?.[k]) || 0, planned = (Number(base[k]) || 0) + (fx?.stat === k ? fx.gain : 0);
-    return html`<tr><th>${STAT_LABEL[k] || k}</th><td class="num">${f(k, clean)}</td><td class="num">${f(k, planned)}${planned !== clean ? html` <small class="muted">(+${f(k, planned - clean)})</small>` : nothing}</td><td class="num">${f(k, clean + n * gain(k, "lesser"))}</td><td class="num">${f(k, clean + n * gain(k, "intermediate"))}</td><td class="num">${f(k, clean + n * gain(k, "greater"))}</td></tr>`;
+    return html`<tr><th>${STAT_LABEL[k] || k}</th><td class="num">${f(k, clean)}</td><td class="num">${f(k, planned)}${planned !== clean ? html` <small class="muted">(+${f(k, planned - clean)})</small>` : nothing}</td><td class="num">${top(k, clean, "lesser")}</td><td class="num">${top(k, clean, "intermediate")}</td><td class="num">${top(k, clean, "greater")}</td></tr>`;
   });
   return html`<div class="table-wrap st-compact"><table class="sort-table"><thead><tr><th>Stat</th><th class="num">Clean</th><th class="num" title="What this piece has now: your edits and planned scrolls">Now</th><th class="num" title=${n + " slots of 100% scrolls"}>100%ed</th><th class="num" title=${n + " slots of 60% scrolls, if all succeed"}>60%ed</th><th class="num" title=${n + " slots of 10% scrolls, if all succeed"}>10%ed</th></tr></thead><tbody>${rows}</tbody></table></div><p class="small muted">Maximums assume every one of the ${n} slots succeeds.</p>`;
 }
@@ -78,7 +81,7 @@ export function renderSlotDetail(b) {
   if (slot === "stars") return renderStarsEditor(host);
   const e = S.equips[slot];
   const it = itemById(D.kb, e?.item);
-  if (!it) { fresh(tileView(UI_LABEL[slot] || slot, html`<p class="empty">${slot === "pet" ? "No pet equip worn. The hub has few pet items so far: scan them from cozy.markets to see their stats and scroll options." : "Nothing worn here. Pick a piece from All pieces."}</p>`), host); return; }
+  if (!it) { fresh(tileView(UI_LABEL[slot] || slot, html`<p class="empty">${slot === "pet" ? "No pet equip worn. The hub has few pet items so far: scan them from cozy.markets to see their stats and scroll options." : "Nothing worn here. Pick a piece from the Equips list."}</p>`), host); return; }
   const stats = D.kb.scroll_stats[slot] || [];
 
   const price = it.live?.usual ?? it.price;
@@ -100,7 +103,7 @@ export function renderSlotDetail(b) {
 
   host.querySelectorAll(".ov").forEach((i) => i.addEventListener("change", () => { e.override = e.override || { base: {} }; e.override.base = { ...(e.override.base || {}), [i.dataset.k]: (Number(i.value) || 0) / (i.dataset.k === "critDmg" || i.dataset.k === "critRate" ? 100 : 1) }; save(); renderStatsOnly(); }));
   $("#ov-slots")?.addEventListener("change", (ev) => { e.override = e.override || { base: {} }; e.override.slots = /** @type {any} */ (ev.target).value === "" ? null : Math.max(0, Number(/** @type {any} */ (ev.target).value)); save(); renderStatsOnly(); });
-  $("#gone-listing")?.addEventListener("click", async () => { const l = it.listing; await hubPost("/api/listing-flags", { item_id: Number(l.hubId), sig: l.sig, price: l.price, reason: "unavailable" }); location.reload(); });   // the plan is rebuilt from the remaining listings
+  $("#gone-listing")?.addEventListener("click", async () => { const l = it.listing; await hubPost("/api/listing-flags", { item_id: Number(l.hubId), sig: l.sig, price: l.price, reason: "unavailable" }); toast("Listing left out of the plan.", { tone: "ok", action: { label: "Undo", run: async () => { await hubPost("/api/listing-flags", { item_id: Number(l.hubId), sig: l.sig, restore: true }); location.reload(); } } }); setTimeout(() => location.reload(), 8000); });   // the plan is rebuilt from the remaining listings
   $("#ov-reset")?.addEventListener("click", () => { delete e.override; save(); renderStatsOnly(); });
   enhanceInputs(host);
 }

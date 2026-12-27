@@ -1,5 +1,6 @@
 // Sin Builder page: presets, scan panels, model and odds (split from main.mjs).
 import { sinLatest } from "./sin-api.mjs";
+import { afterTax } from "/shared/js/market-tax.mjs";
 import { cached } from "../../../../../shared/js/data-cache.mjs";
 import { hub } from "../../../../../shared/js/hub.mjs";
 import { lazySection } from "../../../../../shared/js/lazy-section.mjs";
@@ -13,7 +14,7 @@ import { CHAR0, D, S, applyStarsCustom, charOf, save } from "./state.mjs";
 import { applyBuffs, buffVal, skillLevels } from "./stat-view.mjs";
 import { presetNote, renderBuild } from "./build-view.mjs";
 
-export function sellOwned(slot) { const e = S.equips[slot]; if (!e?.owned) return; const it = itemById(D.kb, e.item); if (it?.price) S.credit = (S.credit || 0) + it.price; }
+export function sellOwned(slot) { const e = S.equips[slot]; if (!e?.owned) return; const it = itemById(D.kb, e.item); if (it?.price) S.credit = (S.credit || 0) + Math.round(afterTax(it.price)); }
 
 // ---- presets: named sets of equipment, stars, character and look. The selected one is outlined and follows every change ----
 export const snapshot = () => JSON.parse(JSON.stringify({ equips: S.equips, stash: S.stash || {}, stars: S.stars, character: S.character, look: S.look || {}, buffs: S.buffs || {}, credit: S.credit || 0 }));

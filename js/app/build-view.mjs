@@ -2,6 +2,8 @@
 import { keepPosition } from "/shared/js/keep-position.mjs";
 import { skeletonTable, errorBanner } from "/shared/js/data-states.mjs";
 import { isWorn, planSig } from "./logic.mjs";
+import { toast } from "/shared/js/feedback.mjs";
+import { ask } from "/shared/js/dialog.mjs";
 import { renderPiecePicker } from "../../../../../shared/js/piece-picker.mjs";
 import { renderStatWindow } from "../../../../../shared/js/stat-window.mjs";
 import { sinLatest, sinCall, kbChanged } from "./sin-api.mjs";
@@ -41,7 +43,7 @@ export async function renderStatsOnly() { const M = await model("stats").catch((
 function runPlan() {
   const host = $("#planner");
   if (!host) return;
-  const sig = planSig(S), keep = () => { PLAN.nodes = [...($("#planner")?.childNodes || [])]; PLAN.onclick = $("#planner")?.onclick; };
+  const sig = planSig(S, getGender()), keep = () => { PLAN.nodes = [...($("#planner")?.childNodes || [])]; PLAN.onclick = $("#planner")?.onclick; };
   clearTimeout(planTimer);
   loading.start("Working out the plans"); loading.step("Comparing upgrades", 0.3);
   planTimer = setTimeout(() => renderPlanner(host, { kb: D.kb, S, char: charOf(), gender: getGender(), skillLevels: skillLevels(), askState: (want) => sinLatest("/api/sin/state", stateBody(want), { key: "points" }), itemById, iconUrl, save, after: keep, retry: runPlan })
@@ -59,7 +61,7 @@ function renderStatsOnlyNow() {
   }
   if ($("#slot-detail")) renderSlotDetail(b);
   // the plan is not redrawn: only its "out of date" notice follows the change
-  const sig = planSig(S);
+  const sig = planSig(S, getGender());
   const stale = $("#planner .plan-stale");
   if (PLAN.nodes && PLAN.sig !== sig && !stale && $("#planner")) { const n = document.createElement("div"); n.className = "plan-stale"; render(html`<span>You changed something since this plan was built: it is out of date.</span> <button type="button" class="btn btn--primary plan-go" id="plan-go">Build again</button>`, n); $("#planner").prepend(n); $("#plan-go")?.addEventListener("click", goPlan); }
   else if (stale && PLAN.sig === sig) stale.remove();
@@ -135,7 +137,7 @@ function renderBuildNow() {
   host.querySelectorAll(".bud-q").forEach((bt) => bt.addEventListener("click", () => { S.budget = Number(bt.dataset.k) * 1000; save(); renderBuild(); }));
 
   // Equipment: every piece on the left, what you wear on the right (Overall and Top+Bottom exclude each other)
-  $("#preset")?.addEventListener("click", () => {
+  $("#preset")?.addEventListener("click", async () => {
     const find = (slot, ...names) => D.kb.items.find((i) => i.slot === slot && !i.variantOf && genderOk(i.gender) && names.some((n) => i.name.toLowerCase().includes(n)));
     /** @type {[string, string[], ({ base: Record<string, number>, slots?: number } | null)][]} */
     const want = [
@@ -149,6 +151,7 @@ function renderBuildNow() {
       ["claw", ["steel avarice"], { base: { watk: 35 }, slots: 0 }],
     ];
     const missing = [];
+    if (Object.keys(S.equips || {}).length && !(await ask({ title: "Replace your equipment?", text: "Every piece you have chosen is replaced by the level 47 set. Save it as a preset first to keep it.", ok: "Replace" }))) return;
     S.equips = {};
     for (const [slot, names, ov] of want) { const it = find(slot, ...names); if (it) S.equips[slot] = ov ? { item: it.id, scrolls: {}, override: ov } : { item: it.id, scrolls: {} }; else missing.push(names[0]); }
     S.character = { ...S.character, level: 47, baseStr: 4, baseDex: 28, baseInt: 4, baseLuk: 219 };
@@ -159,7 +162,7 @@ function renderBuildNow() {
   });
   $("#preset-save")?.addEventListener("click", () => { const n = $("#preset-name").value.trim(); if (!n) { presetNote = "Give the preset a name first."; renderBuild(); return; } for (const e of Object.values(S.equips)) if (e.owned === undefined) { e.owned = true; e.ownedScrolls = JSON.stringify(e.scrolls || {}); } S.presets = { ...(S.presets || {}), [n]: snapshot() }; S.activePreset = n; save(); renderBuild(); });
   host.querySelector(".preset-bar")?.addEventListener("click", (e) => {
-    const d = /** @type {any} */ (e.target).closest("[data-preset-del]"); if (d) { delete S.presets[d.dataset.presetDel]; if (d.dataset.presetDel === "My level 47 Sin") S.hideSeed = true; if (S.activePreset === d.dataset.presetDel) S.activePreset = null; save(); renderBuild(); return; }
+    const d = /** @type {any} */ (e.target).closest("[data-preset-del]"); if (d) { const name = d.dataset.presetDel, kept = S.presets[name]; toast(`Preset "${name}" deleted.`, { action: { label: "Undo", run: () => { S.presets = { ...(S.presets || {}), [name]: kept }; if (name === "My level 47 Sin") S.hideSeed = false; save(); renderBuild(); } } }); delete S.presets[name]; if (d.dataset.presetDel === "My level 47 Sin") S.hideSeed = true; if (S.activePreset === d.dataset.presetDel) S.activePreset = null; save(); renderBuild(); return; }
     const b = /** @type {any} */ (e.target).closest("[data-preset]"); if (!b) return; const p = S.presets?.[b.dataset.preset]; if (!p) return;
     Object.assign(S, JSON.parse(JSON.stringify(p))); S.activePreset = b.dataset.preset; save(); renderBuild();
   });
@@ -211,7 +214,7 @@ function renderBuildNow() {
   enhanceInputs($("#view-build"));
   // The plans are only worked out when what they depend on changed (gear, stars, character stats, buffs, budget), never for a new look, selection or filter,
   // and only while the builder is on screen. A finished plan is kept and shown again as it was.
-  const sig = planSig(S);
+  const sig = planSig(S, getGender());
   const pl = $("#planner");
   if (pl) {
     if (PLAN.sig === sig && PLAN.nodes) { pl.replaceChildren(...PLAN.nodes); pl.onclick = PLAN.onclick || null; }

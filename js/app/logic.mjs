@@ -10,7 +10,7 @@ export function makeSeq() {
 export const isWorn = (equips, slot, id) => equips?.[slot]?.item === id;
 
 /** What a budget plan depends on. */
-export const planSig = (S) => JSON.stringify([S.equips, S.stars, S.character, S.buffs, S.budget, S.credit, S.planBudget, S.starsCustom]);
+export const planSig = (S, gender) => JSON.stringify([gender, S.pieceJob, S.starsTarget, S.equips, S.stars, S.character, S.buffs, S.budget, S.credit, S.planBudget, S.starsCustom]);
 
 /** Run a market read again: nothing read yet, its inputs changed, or it is older than maxAge ms. */
 export const needsRun = (prev, sig, now, maxAge = 60000) => !prev || prev.sig !== sig || now - prev.at > maxAge;
