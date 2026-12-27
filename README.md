@@ -53,27 +53,27 @@ Wide screens: the same page at 2560 and 3840 wide.
 
 **Equips**
 
-<img src="docs/screenshots/f1-equips.png" width="900" alt="Equips">
+<img src="docs/screenshots/f1-equips.png" width="530" alt="Equips">
 
 **Equip inventory**
 
-<img src="docs/screenshots/f2-equip-inventory.png" width="900" alt="Equip inventory">
+<img src="docs/screenshots/f2-equip-inventory.png" width="360" alt="Equip inventory">
 
 **Item stats**
 
-<img src="docs/screenshots/f3-item-stats.png" width="900" alt="Item stats">
+<img src="docs/screenshots/f3-item-stats.png" width="530" alt="Item stats">
 
 **Clean variants**
 
-<img src="docs/screenshots/f4-clean-variants.png" width="900" alt="Clean variants">
+<img src="docs/screenshots/f4-clean-variants.png" width="530" alt="Clean variants">
 
 **Character and stats**
 
-<img src="docs/screenshots/f5-character-stats.png" width="900" alt="Character and stats">
+<img src="docs/screenshots/f5-character-stats.png" width="360" alt="Character and stats">
 
 **Citizenship and crafting**
 
-<img src="docs/screenshots/f6-citizenship.png" width="900" alt="Citizenship and crafting">
+<img src="docs/screenshots/f6-citizenship.png" width="600" alt="Citizenship and crafting">
 
 **Skills**
 
@@ -85,7 +85,7 @@ Wide screens: the same page at 2560 and 3840 wide.
 
 **Bargain finder**
 
-<img src="docs/screenshots/f9-bargains.png" width="900" alt="Bargain finder">
+<img src="docs/screenshots/f9-bargains.png" width="690" alt="Bargain finder">
 
 **Budget and builder**
 
@@ -97,7 +97,7 @@ Wide screens: the same page at 2560 and 3840 wide.
 
 **Items to scan**
 
-<img src="docs/screenshots/f12-items-to-scan.png" width="900" alt="Items to scan">
+<img src="docs/screenshots/f12-items-to-scan.png" width="700" alt="Items to scan">
 
 **Where you train**
 
@@ -109,7 +109,7 @@ Wide screens: the same page at 2560 and 3840 wide.
 
 **Loader**
 
-<img src="docs/screenshots/f15-loader.png" width="900" alt="Loader">
+<img src="docs/screenshots/f15-loader.png" width="435" alt="Loader">
 
 </details>
 
