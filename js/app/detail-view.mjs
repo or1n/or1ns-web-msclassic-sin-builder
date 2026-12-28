@@ -2,7 +2,7 @@
 import { STAT_LABEL } from "../../../../../shared/js/scrolls-catalog.mjs";
 import { mountVariantPanel } from "/shared/js/variant-panel.mjs";
 import { hubPost } from "../../../../../shared/js/hub.mjs";
-import { SKINS, fetchLookNames, lookColor, lookName, lookIcon, hairBase, faceBase } from "./avatar.mjs";
+import { SKINS, DEFAULT_LOOK, skinOf, lookColor, lookName, lookIcon, hairBase, faceBase } from "./avatar.mjs";
 import { fmt, meso, pct } from "./ui.mjs";
 import { toast } from "/shared/js/feedback.mjs";
 import { html, nothing, fresh } from "/shared/js/view.mjs";
@@ -46,16 +46,15 @@ function renderStarsEditor(host) {
   $("#st-use")?.addEventListener("click", () => { S.stars = { ...S.stars, sets: need }; save(); renderBuild(); });
 }
 
-const catName = (id) => (CATALOG?.rows || []).find((r) => r.id === Number(id))?.name?.replace(/ Hair$/, "") || null;   // the name msclassicfashion gives the style
+const catName = (id) => (CATALOG?.rows || []).find((r) => r.id === Number(id))?.name?.replace(/ Hair$/, "") || null;   // the name in the appearance catalogue
 function renderLookEditor(host, kind) {
-  const L = S.look || {}, id = kind === "hair" ? L.hairId ?? 30130 : kind === "face" ? L.faceId ?? 20021 : L.skinId ?? 2000;
-  const base = kind === "hair" ? hairBase(id) : kind === "face" ? faceBase(id) : id, n = kind === "skin" ? 0 : 8;
+  const L = S.look || {}, id = kind === "hair" ? L.hairId ?? DEFAULT_LOOK.hair : kind === "face" ? L.faceId ?? DEFAULT_LOOK.face : skinOf(L);
+  const base = kind === "hair" ? hairBase(id) : kind === "face" ? faceBase(id) : id, n = kind === "skin" ? 0 : kind === "face" ? 9 : 8;
   const colorId = (c) => (kind === "hair" ? base + c : base + c * 100);
-  if (kind !== "skin") fetchLookNames(Array.from({ length: 8 }, (_, c) => colorId(c)), () => { if (S.selected === kind) renderLookEditor(host, kind); });
   const have = new Set((kind === "hair" ? LOOKS?.hair : LOOKS?.face) || []);
   const lookTitle = kind === "skin" ? (SKINS.find(([, s]) => s === id) || ["Skin"])[0] : (catName(base) || lookName(base) || "Style " + (kind === "hair" ? Math.floor(base / 10) : base - 20000));
   const colors = Array.from({ length: n }, (_, c) => c).filter((c) => have.has(colorId(c)));
-  fresh(html`<section class="pp__col"><header class="pp__head"><span>Item stats</span><span class="pp__count">${kind[0].toUpperCase() + kind.slice(1)}</span></header><div class="item-stats"><div class="slot-hero">${itemIcon({ icon: lookIcon(id, kind) }, { size: 48, cls: "item-icon--lg" })}<div><b>${lookTitle}</b><div class="muted small">${kind === "skin" ? "Skin tone" : "Colour: " + (lookColor(id) || "…")}</div></div></div></div>${n ? html`<div class="cluster" role="group" aria-label="Colour">${colors.map((c) => html`<button type="button" class=${"color-btn" + (colorId(c) === id ? " is-on" : "")} data-color=${colorId(c)} title=${lookColor(colorId(c)) || "Colour " + (c + 1)}>${itemIcon({ icon: lookIcon(colorId(c), kind) }, { size: 48 })}<small>${lookColor(colorId(c)) || ""}</small></button>`)}</div>` : nothing}</div></section>`, host);
+  fresh(html`<section class="pp__col"><header class="pp__head"><span>Item stats</span><span class="pp__count">${kind[0].toUpperCase() + kind.slice(1)}</span></header><div class="item-stats"><div class="slot-hero">${itemIcon({ icon: lookIcon(id) }, { size: 48, cls: "item-icon--lg" })}<div><b>${lookTitle}</b><div class="muted small">${kind === "skin" ? "Skin tone" : "Colour: " + (lookColor(id) || "…")}</div></div></div></div>${n ? html`<div class="cluster" role="group" aria-label="Colour">${colors.map((c) => html`<button type="button" class=${"color-btn" + (colorId(c) === id ? " is-on" : "")} data-color=${colorId(c)} title=${lookColor(colorId(c)) || "Colour " + (c + 1)}>${itemIcon({ icon: lookIcon(colorId(c)) }, { size: 48 })}<small>${lookColor(colorId(c)) || ""}</small></button>`)}</div>` : nothing}</div></section>`, host);
   host.querySelectorAll("[data-color]").forEach((b) => b.addEventListener("click", () => { S.look = { ...(S.look || {}), [kind === "hair" ? "hairId" : "faceId"]: Number(b.dataset.color) }; save(); renderBuild(); }));
 }
 /** Clean stats against what the slots can make: planned scrolls, and the maximum with Lesser (100%), Intermediate (60%) and Greater (10%) scrolls on every slot. */

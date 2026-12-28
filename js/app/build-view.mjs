@@ -10,8 +10,9 @@ import { sinLatest, sinCall, kbChanged } from "./sin-api.mjs";
 import { renderPlanner } from "./planner-view.mjs";
 import { renderWays } from "./ways.mjs";
 import { bindSkillBuild, fitLevels } from "/shared/js/skill-build.mjs";
-import { wornPieces } from "./wear.mjs";
-import { avatarSrc, lookPieces, fetchLookNames, lookIcon, hairBase, hairColor, faceBase, faceColor } from "./avatar.mjs";
+import { wornPieces, gameIdFor } from "./wear.mjs";
+import { hubGameItems } from "../../../../../shared/js/hub.mjs";
+import { avatarSrc, lookPieces, lookIcon, skinOf, hairBase, hairColor, faceBase, faceColor, DEFAULT_LOOK } from "./avatar.mjs";
 import { meso, statChips } from "./ui.mjs";
 import { html, nothing, fresh, render, sty } from "/shared/js/view.mjs";
 import { tileView } from "/shared/js/parts.mjs";
@@ -86,7 +87,7 @@ function renderBuildNow() {
       <div class="build-top__grid">
         <div id="eq" class="bt bt--eq"></div>
         <div id="slot-detail" class="bt bt--edit"></div>
-        <div class="bt bt--char"><header class="pp__head"><span>Character</span></header><section class="tile-surface avatar-tile"><div class="avatar-row"><img id="avatar" class="character-view" src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==" alt="Your character wearing the equipment" width="162" height="162"></div><details class="citizen-details" id="stats-details" open><summary>Stats</summary><div id="statw"></div></details><details class="citizen-details" open><summary>Citizenship and crafting</summary><div id="citizen-host"></div></details></section></div>
+        <div class="bt bt--char"><header class="pp__head"><span>Character</span></header><section class="tile-surface avatar-tile"><div class="avatar-row"><img id="avatar" class="character-view" src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==" alt="Your character wearing the equipment" width="192" height="192"></div><p id="avatar-note" class="small muted" role="status" hidden></p><details class="citizen-details" id="stats-details" open><summary>Stats</summary><div id="statw"></div></details><details class="citizen-details" open><summary>Citizenship and crafting</summary><div id="citizen-host"></div></details></section></div>
       </div>
       <div class="build-top__skills" aria-label="Skills and buffs">
         <header class="pp__head"><span>Skills</span><span class="small muted">SP per job at your level · meowdb.com skill pages, through the hub</span></header>
@@ -112,15 +113,21 @@ function renderBuildNow() {
   ensureSkillBuild().then((got) => { if (got) { if (S.character.skillNames) S.character.skillNames = fitLevels(SKB, skillNames()); renderBuild(); } });
   host.querySelectorAll("[data-cb]").forEach((i) => i.addEventListener("change", () => { S.character[i.dataset.cb] = i.checked; save(); renderBuild(); }));
   const refreshAvatar = async () => {
-    const look = S.look || {};
-    const worn = wornPieces(Object.fromEntries(Object.entries(S.equips).map(([slot, e]) => [slot, { name: itemById(D.kb, e.item)?.name }])));
-    const r = await avatarSrc({ skinId: look.skinId ?? 2000, hairName: look.hairName, faceName: look.faceName, hairId: look.hairId ?? (look.hairName ? null : 30130), faceId: look.faceId ?? (look.faceName ? null : 20021), wornNames: worn });
-    const img = $("#avatar"); if (img) { img.src = r.src; img.style.opacity = "1"; }
+    const worn = wornPieces(Object.fromEntries(Object.entries(S.equips).map(([slot, e]) => { const it = itemById(D.kb, e.item); return [slot, { name: it?.name, gameId: it?.game_id }]; })));
+    // a piece without a game id of its own is looked up by name in the hub's game items
+    const unknown = worn.some((p) => !p.gameId) ? await hubGameItems({ kind: "Eqp" }).catch(() => []) : [];
+    const ids = worn.map((p) => p.gameId ?? gameIdFor(p.name, p.slot, unknown));
+    const img = $("#avatar"), note = $("#avatar-note");
+    if (!img || !note) return;
+    const show = (text) => { note.textContent = text; note.hidden = !text; img.hidden = !!text; };
+    if (!LOOKS?.available) return show(D.hub.online ? "No character pictures yet: run the hub's game extract, then reload." : "The hub is off: start it to see your character.");
+    img.onload = () => show("");
+    img.onerror = () => show("The hub could not draw this character: run the hub's game extract, then reload.");
+    img.src = avatarSrc(S.look, ids.filter(Boolean));
   };
   $("#statw")?.addEventListener("click", (e) => { if (!/** @type {any} */ (e.target).closest("#gender-toggle")) return; setGender(getGender() === "female" ? "male" : "female"); renderBuild(); MOUNT_POOL?.(); });
 
   refreshAvatar();
-  $("#avatar").addEventListener("error", (e) => { e.target.style.opacity = ".25"; });
   $("#auto-split").addEventListener("click", () => {
     const c = charOf(); const auto = MODEL.build;   // the DEX the gear needs does not depend on manual or auto stats
     const total = c.startPoints + c.apPerLevel * (c.level - 1), baseDex = Math.max(4, auto.autoBaseDex);
@@ -184,12 +191,12 @@ function renderBuildNow() {
   const seenPiece = new Set();
   const clean = D.kb.items.filter((i) => SLOT_ORDER_UI.includes(i.slot) && !i.variantOf && !/pre-scrolled|roll[)]/i.test(i.name)).filter((i) => { const k = i.slot + "|" + (i.hubId || i.live?.hubId || i.name.toLowerCase()) + "|" + (i.gender || ""); if (seenPiece.has(k)) return false; seenPiece.add(k); return true; });   // the catalogue: each clean item once; your own stats never change it
   const equipPieces = [...clean.map(pieceOf), ...D.kb.stars.map(starPiece)];
-  wornMap.hair = { id: String(hairBase(S.look?.hairId ?? 30130)) }; wornMap.face = { id: String(faceBase(S.look?.faceId ?? 20021)) }; wornMap.skin = { id: String(S.look?.skinId ?? 2000) };
+  wornMap.hair = { id: String(hairBase(S.look?.hairId ?? DEFAULT_LOOK.hair)) }; wornMap.face = { id: String(faceBase(S.look?.faceId ?? DEFAULT_LOOK.face)) }; wornMap.skin = { id: String(skinOf(S.look)) };
   const filters = { job: S.pieceJob || "usable", lvMin: S.pieceLvMin || 0, lvMax: S.pieceLvMax || 0, gender: getGender(), sort: S.pieceSort || "level" };
   const draw = (keepFocus = false) => renderPiecePicker($("#eq"), {
-    slots: slotsList, worn: wornMap, pieces: [...equipPieces, ...lookPieces(LOOKS, { gender: getGender(), catalog: CATALOG })], category: S.pieceCat || S.selected || "all", query: S.pieceQ || "", keepFocus, filters, allFirst: true, look: [["skin", "Skin", S.look?.skinId ?? 2000], ["hair", "Hair", S.look?.hairId ?? 30130], ["face", "Face", S.look?.faceId ?? 20021]].map(([key, label, id]) => ({ key, label, icon: lookIcon(id, key) })), wornTitle: "Equip inventory", allTitle: "Equips", extraCats: [{ key: "skin", label: "Skin" }, { key: "hair", label: "Hair" }, { key: "face", label: "Face" }],
+    slots: slotsList, worn: wornMap, pieces: [...equipPieces, ...lookPieces(LOOKS, { gender: getGender(), catalog: CATALOG })], category: S.pieceCat || S.selected || "all", query: S.pieceQ || "", keepFocus, filters, allFirst: true, look: [["skin", "Skin", skinOf(S.look)], ["hair", "Hair", S.look?.hairId ?? DEFAULT_LOOK.hair], ["face", "Face", S.look?.faceId ?? DEFAULT_LOOK.face]].map(([key, label, id]) => ({ key, label, icon: lookIcon(id) })), wornTitle: "Equip inventory", allTitle: "Equips", extraCats: [{ key: "skin", label: "Skin" }, { key: "hair", label: "Hair" }, { key: "face", label: "Face" }],
     onWear: (slot, id) => {
-      if (slot === "skin" || slot === "hair" || slot === "face") { S.look = { ...(S.look || {}) }; if (slot === "skin") S.look.skinId = Number(id); else if (slot === "hair") S.look.hairId = Number(id) + hairColor(S.look.hairId ?? 0); else S.look.faceId = Number(id) + faceColor(S.look.faceId ?? 20021) * 100; S.selected = slot; save(); renderBuild(); return; }
+      if (slot === "skin" || slot === "hair" || slot === "face") { S.look = { ...(S.look || {}) }; if (slot === "skin") S.look.skin = Number(id); else if (slot === "hair") S.look.hairId = Number(id) + hairColor(S.look.hairId ?? 0); else S.look.faceId = Number(id) + faceColor(S.look.faceId ?? DEFAULT_LOOK.face) * 100; S.selected = slot; save(); renderBuild(); return; }
       if (slot === "stars") S.stars = { id, sets: S.stars?.sets || 3 };
       else if (isWorn(S.equips, slot, id)) { S.selected = slot; save(); renderBuild(); return; }   // already worn: nothing is sold or reset
       else {
@@ -203,7 +210,7 @@ function renderBuildNow() {
       S.selected = slot; save(); renderBuild();
     },
     onClear: (slot) => { if (slot === "stars") S.stars = { id: null, sets: 0 }; else { sellOwned(slot); delete S.equips[slot]; if (slot === "overall" && S.stash) for (const k of ["top", "bottom"]) if (S.stash[k] && !S.equips[k]) { S.equips[k] = S.stash[k]; delete S.stash[k]; } } save(); renderBuild(); },
-    onCategory: (c) => { if (c === "hair" || c === "face") fetchLookNames([...new Set((LOOKS?.[c] || []).map(c === "hair" ? hairBase : faceBase))], () => draw()); S.pieceCat = c; if (c !== "all") S.selected = c; save(); draw(); renderSlotDetail(MODEL.build); },
+    onCategory: (c) => { S.pieceCat = c; if (c !== "all") S.selected = c; save(); draw(); renderSlotDetail(MODEL.build); },
     onQuery: (t) => { S.pieceQ = t; draw(true); },
     onFilter: (f) => { S.pieceJob = f.job; S.pieceSort = f.sort; S.pieceLvMin = f.lvMin; S.pieceLvMax = f.lvMax; setGender(f.gender); save(); },
     onSelect: (slot) => { S.selected = slot; save(); renderSlotDetail(MODEL.build); },

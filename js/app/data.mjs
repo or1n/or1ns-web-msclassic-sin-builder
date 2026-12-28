@@ -14,7 +14,7 @@ const norm = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").tr
 // Stars that are not released yet are left out; the game id (2070xxx) gives the icon
 const UNRELEASED_STARS = new Set(["ilbi", "hwabi"]);
 const STAR_GAME_ID = { subi: 2070000, wolbi: 2070001, mokbi: 2070002, kumbi: 2070003, tobi: 2070004, steely: 2070005, snowball: 2070008, "wooden-top": 2070009, icicle: 2070010 };
-export const starIcon = (id) => (STAR_GAME_ID[id] ? `https://maplestory.io/api/GMS/83/item/${STAR_GAME_ID[id]}/icon` : null);
+export const starIcon = (id) => (STAR_GAME_ID[id] ? hubUrl(`/data/icons/game/${STAR_GAME_ID[id]}.png`) : null);
 export const PET_EQUIPS = ["Red Ribbon", "Yellow Hat", "Red Hat", "Black Hat", "Pink Laced Cap", "Sky Blue Laced Cap", "Blue Top Hat", "Red Top Hat"];
 const SLOT_OF_GID = { 100: "hat", 101: "hat", 103: "earring", 104: "top", 105: "overall", 106: "bottom", 107: "shoes", 108: "gloves", 110: "cape", 147: "claw" };
 export const SLOT_CATEGORY = { claw: "Claw", gloves: "Gloves", cape: "Cape", earring: "Earring", top: "Top", bottom: "Bottom", hat: "Hat", overall: "Overall", shoes: "Shoes", pet: "Pet" };

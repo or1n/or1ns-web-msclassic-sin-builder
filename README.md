@@ -28,6 +28,7 @@ Wide screens: the same page at 2560 and 3840 wide.
 
 | Feature | What you get |
 | --- | --- |
+| **Character preview** | Your character wearing the chosen pieces, with skin, hair, face and colours, drawn by the hub from the extracted game files. Without the extract a note says what to run (`node tools/wz/extract-sprites.mjs --only=character,items` in the hub). |
 | **Equips** | Every thief piece that can be worn, filtered by job, level range and slot, searched by name and sorted by level, name or price. The hub supplies the items, their stats and the newest saved price. |
 | **Equip inventory** | The pieces you own. Replacing a piece adds its sale price to the budget, kept apart from gear you already have. |
 | **Item stats** | The selected piece with its needs, and its stats clean, scrolled and at the maximum, with the upgrade slots left. |
@@ -128,7 +129,7 @@ node msclassic/apps/hub/server.mjs
 
 ## Security
 
-Runs on your own PC and answers only there. No accounts, no secrets in code; your character and budget are never committed. The character picture is fetched from maplestory.io.
+Runs on your own PC and answers only there. No accounts, no secrets in code; your character and budget are never committed. The character picture, and the skin, hair and face pictures, are drawn by the hub from your own game files: no other website is asked for them.
 
 Report a problem privately through this repository's GitHub security advisories.
 
@@ -142,7 +143,7 @@ Report a problem privately through this repository's GitHub security advisories.
 
 MapleStory and its art, sprites, icons and game data are by **Nexon** (originally Wizet). Used non-commercially, as a fan project not affiliated with or endorsed by Nexon.
 
-Community data comes from [cozy.markets](https://cozy.markets/), [meso.watch](https://meso.watch/), [meowdb](https://meowdb.com/msclassic), [msclassicfashion.com](https://msclassicfashion.com/), [henesys.gg](https://henesys.gg/), [maplestory.io](https://maplestory.io/) and belongs to its makers. Thank you.
+Community data comes from [cozy.markets](https://cozy.markets/), [meso.watch](https://meso.watch/), [meowdb](https://meowdb.com/msclassic), [msclassicfashion.com](https://msclassicfashion.com/), [henesys.gg](https://henesys.gg/) and belongs to its makers. Thank you.
 
 Code and design by or1n, under the [Apache License 2.0](LICENSE) ([NOTICE](NOTICE)). Third-party material is listed in [CREDITS.md](CREDITS.md) and keeps its own terms.
 

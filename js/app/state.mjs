@@ -1,4 +1,5 @@
 // Sin Builder page: state, helpers and start (split from main.mjs).
+import { loadLooks } from "./avatar.mjs";
 import { initShell } from "../../../../../shared/js/shell.mjs";
 import { addMathPanel, mathPanelView } from "/shared/js/math-logic.mjs";
 import { mountSourceBar } from "../../../../../shared/js/source-bar.mjs";
@@ -38,8 +39,8 @@ export const save = () => {
 
 export const S = Object.assign({ character: {}, equips: {}, stars: { id: "wolbi", sets: 5 }, starsCustom: {}, budget: 10000000, selected: "claw", planBudget: 10 }, load() || {});
 export let MOUNT_POOL = null, BUFFS = [], HFC = new Map();   // HFC: look-alike forecast per item id for the bargain hunt   // SKB: the character's skill build from the hub (/api/skill-build), shared with the Maple Watch       // potions, food and blessings with effect, duration, conflicts, shops and drops (hub /api/buffs, from meowdb + cozy.markets)
-export let CATALOG = null;     // faces and hairs of the appearance catalogue (msclassicfashion.com, via the hub)
-export let LOOKS = null;      // every skin, hair and face id the msclassicfashion.com index can draw (data/knowledge/looks.json)
+export let CATALOG = null;     // faces and hairs you can get today (the hub's appearance catalogue)
+export let LOOKS = null;      // every hair and face the hub can draw from the game files ({ available, hair, face })
 export let D = null;          // everything loaded (knowledge, workbook, hub)
 /** @type {any} */ (window).__sin = { S, get D() { return D; }, latency };
 export const sorts = { items: { key: "slot", dir: 1 }, plan: { key: "A", dir: 1 }, hunt: { key: "price", dir: 1 } };
@@ -107,7 +108,7 @@ export async function main() {
     track("buffs", hub("/api/buffs", { ttl: 60000 }).catch(() => null)),
     track("skill build", ensureSkillBuild()),
     track("looks catalogue", hub("/api/looks-catalog", { ttl: 300000 }).catch(() => null)),
-    track("looks list", fetch("/data/knowledge/looks.json").then((r) => r.json()).catch(() => null)),
+    track("looks list", loadLooks()),
     track("items and prices", loadAll().then((v) => ({ ok: v }), (e) => ({ err: e }))),
   ]);
   performance.mark("sin:data");

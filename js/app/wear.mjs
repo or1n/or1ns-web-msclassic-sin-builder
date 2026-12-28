@@ -1,4 +1,4 @@
-// Pure rules for which worn pieces go into the preview and which names to look up (DOM-free, tested in tests/wear.test.mjs).
+// Pure rules for which worn pieces go into the preview and which game item a name stands for (DOM-free, tested in wear.test.mjs).
 
 /** Names to try for one worn piece, best first. The game calls a top just "Green China" where the hub says "Green China Top". */
 export function nameVariants(name, slot = "") {
@@ -10,22 +10,24 @@ export function nameVariants(name, slot = "") {
   return out;
 }
 
-/** The pieces to draw from a slot -> { name } map: an overall replaces top and bottom; a top and a bottom are both kept. Returns [{ slot, name }]. */
+/** The pieces to draw from a slot -> { name, gameId } map: an overall replaces top and bottom; a top and a bottom are both kept. */
 export function wornPieces(equips) {
-  const list = Object.entries(equips || {}).map(([slot, e]) => ({ slot, name: e?.name || "" })).filter((p) => p.name);
+  const list = Object.entries(equips || {}).map(([slot, e]) => ({ slot, name: e?.name || "", gameId: e?.gameId ?? null })).filter((p) => p.name);
   if (list.some((p) => p.slot === "overall")) return list.filter((p) => p.slot !== "top" && p.slot !== "bottom");
   return list;
 }
 
-/** The maplestory.io sub-category a worn slot belongs to (used to accept a close name match for a top, bottom or overall). */
-export const SUBCATEGORY = { top: "Top", bottom: "Bottom", overall: "Overall" };
+/** The first three digits of the game ids of each worn slot. */
+const SLOT_PREFIX = { hat: "100", earring: "103", top: "104", overall: "105", bottom: "106", shoes: "107", gloves: "108", cape: "110", claw: "147" };
 
-/** Picks the hit for a piece: an exact name first, then (tops, bottoms, overalls only) a hit of the right sub-category whose words contain every word of the base name. */
-export function pickHit(hits, name, slot = "") {
+/** The game id of a piece known only by name: an exact name among the game items of that slot, or null. */
+export function gameIdFor(name, slot, items) {
   const norm = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
-  const sub0 = SUBCATEGORY[slot]; const exact = hits.find((h) => norm(h.name) === norm(name) && (!sub0 || h.sub === sub0));
-  if (exact) return exact;
-  const sub = SUBCATEGORY[slot]; if (!sub) return null;
-  const words = norm(name).replace(/ (top|shirt|overall|bottom|skirt|pants)$/, "").split(" ").filter(Boolean);
-  return hits.find((h) => h.sub === sub && words.every((x) => norm(h.name).split(" ").includes(x))) || null;
+  const prefix = SLOT_PREFIX[slot];
+  if (!prefix) return null;
+  for (const variant of nameVariants(name, slot)) {
+    const hit = (items || []).find((g) => String(g.game_id).startsWith(prefix) && norm(g.name) === norm(variant));
+    if (hit) return hit.game_id;
+  }
+  return null;
 }

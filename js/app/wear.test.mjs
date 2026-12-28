@@ -17,15 +17,16 @@ test("an overall replaces top and bottom; a top with a bottom keeps both", () =>
   assert.deepEqual(wornPieces({ top: { name: "" } }), []);
 });
 
-import { pickHit } from "./wear.mjs";
-test("pickHit finds a top and a pants by sub-category when the name differs", () => {
-  const hits = [{ id: 1, name: "Green China", sub: "Top" }, { id: 2, name: "Green China Pants", sub: "Bottom" }];
-  assert.equal(pickHit(hits, "Green China Top", "top")?.id, 1);
-  assert.equal(pickHit(hits, "Green China Bottom", "bottom")?.id, 2);
-  assert.equal(pickHit(hits, "Green China Top", "hat"), null);
+import { gameIdFor } from "./wear.mjs";
+test("a name is matched among the game items of its slot", () => {
+  const items = [{ game_id: 1040001, name: "Green China" }, { game_id: 1060001, name: "Green China Pants" }, { game_id: 1002001, name: "Green China" }];
+  assert.equal(gameIdFor("Green China Top", "top", items), 1040001);
+  assert.equal(gameIdFor("Green China Pants", "bottom", items), 1060001);
+  assert.equal(gameIdFor("Green China (top)", "top", items), 1040001);
+  assert.equal(gameIdFor("Green China", "shoes", items), null);
+  assert.equal(gameIdFor("Green China", "pet", items), null);
 });
-test("a worn name with the hub's (top) suffix resolves to the top, not the bottom", () => {
-  assert.deepEqual(nameVariants("Green China (top)", "top"), ["Green China"]);
-  const hits = [{ id: 1, name: "Green China", sub: "Top" }, { id: 2, name: "Green China Pants", sub: "Bottom" }];
-  assert.equal(pickHit(hits, "Green China", "bottom")?.id, 2);
+
+test("a worn piece keeps its game id", () => {
+  assert.deepEqual(wornPieces({ hat: { name: "H", gameId: 1002001 } }), [{ slot: "hat", name: "H", gameId: 1002001 }]);
 });
