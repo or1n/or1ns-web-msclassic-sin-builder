@@ -16,17 +16,13 @@
 
 Screenshots use a demo character; names are covered; dark theme.
 
-<details>
-<summary><b>More screenshots (2)</b></summary>
-<br>
+### More screenshots
 
 Wide screens: the same page at 2560 and 3840 wide.
 
 <img src="docs/screenshots/sin-builder-2560.png" width="900" alt="Sin Builder">
 
 <img src="docs/screenshots/sin-builder-3840.png" width="900" alt="Sin Builder">
-
-</details>
 
 ## Features
 
@@ -47,71 +43,59 @@ Wide screens: the same page at 2560 and 3840 wide.
 | **Where you train** | Choose the map and monster you train against; the damage maths uses its level, defence and HP. |
 | **Math and logic** | The equations behind every number, written out so each result can be checked by hand. |
 | **Loader** | A ring with the percent, the time left, the page title and what is being read while the page starts. |
-<details>
-<summary><b>Feature screenshots (15)</b></summary>
-<br>
+### Feature screenshots
 
-**Equips**
+<table>
+<tr>
+<td valign="top"><b>Equips</b><br><br><img src="docs/screenshots/f1-equips.png" width="228" alt="Equips"></td>
+<td valign="top"><b>Equip inventory</b><br><br><img src="docs/screenshots/f2-equip-inventory.png" width="191" alt="Equip inventory"></td>
+<td valign="top"><b>Item stats</b><br><br><img src="docs/screenshots/f3-item-stats.png" width="228" alt="Item stats"></td>
+</tr>
+</table>
 
-<img src="docs/screenshots/f1-equips.png" width="530" alt="Equips">
-
-**Equip inventory**
-
-<img src="docs/screenshots/f2-equip-inventory.png" width="360" alt="Equip inventory">
-
-**Item stats**
-
-<img src="docs/screenshots/f3-item-stats.png" width="530" alt="Item stats">
-
-**Clean variants**
-
-<img src="docs/screenshots/f4-clean-variants.png" width="530" alt="Clean variants">
-
-**Character and stats**
-
-<img src="docs/screenshots/f5-character-stats.png" width="360" alt="Character and stats">
-
-**Citizenship and crafting**
-
-<img src="docs/screenshots/f6-citizenship.png" width="600" alt="Citizenship and crafting">
+<table>
+<tr>
+<td valign="top"><b>Clean variants</b><br><br><img src="docs/screenshots/f4-clean-variants.png" width="228" alt="Clean variants"></td>
+<td valign="top"><b>Character and stats</b><br><br><img src="docs/screenshots/f5-character-stats.png" width="190" alt="Character and stats"></td>
+<td valign="top"><b>Citizenship and crafting</b><br><br><img src="docs/screenshots/f6-citizenship.png" width="215" alt="Citizenship and crafting"></td>
+</tr>
+</table>
 
 **Skills**
 
-<img src="docs/screenshots/f7-skills.png" width="900" alt="Skills">
+<img src="docs/screenshots/f7-skills.png" width="605" alt="Skills">
 
 **Buffs**
 
-<img src="docs/screenshots/f8-buffs.png" width="900" alt="Buffs">
+<img src="docs/screenshots/f8-buffs.png" width="605" alt="Buffs">
 
 **Bargain finder**
 
-<img src="docs/screenshots/f9-bargains.png" width="690" alt="Bargain finder">
+<img src="docs/screenshots/f9-bargains.png" width="626" alt="Bargain finder">
 
 **Budget and builder**
 
-<img src="docs/screenshots/f10-budget.png" width="900" alt="Budget and builder">
+<img src="docs/screenshots/f10-budget.png" width="626" alt="Budget and builder">
 
 **Every way to add damage**
 
-<img src="docs/screenshots/f11-damage-ways.png" width="900" alt="Every way to add damage">
+<img src="docs/screenshots/f11-damage-ways.png" width="582" alt="Every way to add damage">
 
 **Items to scan**
 
-<img src="docs/screenshots/f12-items-to-scan.png" width="700" alt="Items to scan">
+<img src="docs/screenshots/f12-items-to-scan.png" width="626" alt="Items to scan">
 
 **Where you train**
 
-<img src="docs/screenshots/f13-where-you-train.png" width="900" alt="Where you train">
+<img src="docs/screenshots/f13-where-you-train.png" width="601" alt="Where you train">
 
 **Math and logic**
 
-<img src="docs/screenshots/f14-math.png" width="900" alt="Math and logic">
+<img src="docs/screenshots/f14-math.png" width="713" alt="Math and logic">
 
 **Loader**
 
-<img src="docs/screenshots/f15-loader.png" width="435" alt="Loader">
-
-</details>
+<img src="docs/screenshots/f15-loader.png" width="122" alt="Loader">
 
 ## How it is built
 
@@ -126,15 +110,11 @@ Wide screens: the same page at 2560 and 3840 wide.
 | **Safety** | Shared server guard: security headers, cross-site write check, rate limit with timed blocks; personal data stays in the user data folder |
 | **Quality** | `node:test` files next to the code; type check, lint, raw-HTML and secret scan before every release |
 
-<details>
-<summary><b>Coding notes</b></summary>
-<br>
+### Coding notes
 
 - All damage, build, ranking and search maths lives on the hub (`formulas/sin/`), tested beside the code.
 - A knowledge base is cached by SHA-256, so it is uploaded once; a newer request aborts the one it replaces.
 - The page is usable in about 1 to 2 seconds; the two slow lists load in the background with percent and time left.
-
-</details>
 
 ## Run
 
