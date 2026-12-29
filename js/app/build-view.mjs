@@ -90,7 +90,7 @@ function renderBuildNow() {
         <div class="bt bt--char"><header class="pp__head"><span>Character</span></header><section class="tile-surface avatar-tile"><div class="avatar-row"><img id="avatar" class="character-view" src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==" alt="Your character wearing the equipment" width="192" height="192"></div><p id="avatar-note" class="small muted" role="status" hidden></p><details class="citizen-details" id="stats-details" open><summary>Stats</summary><div id="statw"></div></details><details class="citizen-details" open><summary>Citizenship and crafting</summary><div id="citizen-host"></div></details></section></div>
       </div>
       <div class="build-top__skills" aria-label="Skills and buffs">
-        <header class="pp__head"><span>Skills</span><span class="small muted">SP per job at your level · meowdb.com skill pages, through the hub</span></header>
+        <header class="pp__head"><span>Skills</span><span class="small muted">SP per job at your level · skills from the game files, through the hub</span></header>
         <div id="skill-build">${skillsBoxView()}</div>
         <header class="pp__head"><span>Buffs</span><span class="small muted">Click a buff's icon to use it; one per kind</span></header>
         <div class="cols-4 cols-4--buffs"><div id="buff-col-a" class="buff-col">${bc.a}</div><div id="buff-col-b" class="buff-col">${bc.b}</div></div>

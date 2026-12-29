@@ -35,7 +35,7 @@ Wide screens: the same page at 2560 and 3840 wide.
 | **Clean variants** | Clean listings of the selected piece, compared against the average of what has been listed. |
 | **Character and stats** | Level, AP, base stats, gear totals, speed and jump, average damage, Lucky Seven range, crit rate and crit damage, with the mob level, defence and HP you train against. The hub does all the maths; the page only draws the answers. |
 | **Citizenship and crafting** | Citizenship town, grade and discount, and the crafting levels that change what a plan costs. |
-| **Skills** | Skill points per job at your level, with each skill's effect, maximum level and buff length. The skill pages come from meowdb through the hub. |
+| **Skills** | Skill points per job at your level, with each skill's effect, maximum level and buff length. The skills come from the game files through the hub. |
 | **Buffs** | One buff per kind (attack, crit, accuracy, avoid, speed, jump, defence) to include in the damage maths. A clash between two buffs of one kind is shown. |
 | **Bargain finder** | The cheapest thief gear by one stat in the hub's saved listings, with what each piece would do to your damage. It filters the scan already saved: it loads no new pages. |
 | **Budget and builder** | Set a budget in meso (1K to 100M) and the planner works out the whole build for it: pieces, scrolls and stars, what is spent and what is left. |

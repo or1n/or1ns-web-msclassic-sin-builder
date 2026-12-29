@@ -18,6 +18,6 @@ These sites belong to their makers; their data keeps their terms.
 
 - [cozy.markets](https://cozy.markets/): item prices
 - [meso.watch](https://meso.watch/): item prices
-- [meowdb](https://meowdb.com/msclassic): skill pages
+- [meowdb](https://meowdb.com/msclassic): damage formulas and price history
 - [msclassicfashion.com](https://msclassicfashion.com/): which hair and face styles were offered in which period
 - [henesys.gg](https://henesys.gg/): the Sin workbook guide
